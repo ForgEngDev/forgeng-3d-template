@@ -1,0 +1,220 @@
+{
+  "method": "Local Vite development build, IAB, same stationary ground-floor Y80 night corridor, compact seed 1, 948x650 canvas. Two 10 s samples after 5 s warmup each; no concurrent tests/build during capture. Wall-clock frame interval and scene-update CPU duration, not hardware GPU timestamps. Hardware power state was not controlled. Old agent preview tabs cleaned before both runs. Render quality unchanged.",
+  "baseline": [
+    {
+      "samples": 593,
+      "frameMs": {
+        "median": 16.200000017881393,
+        "p95": 24
+      },
+      "sceneCpuMs": {
+        "median": 3.2000000178813934,
+        "p95": 7.699999988079071
+      },
+      "canvas": [
+        948,
+        650
+      ],
+      "context": {
+        "family": "supertall",
+        "night": true,
+        "walking": true,
+        "level": 0
+      }
+    },
+    {
+      "samples": 595,
+      "frameMs": {
+        "median": 16.099999994039536,
+        "p95": 24
+      },
+      "sceneCpuMs": {
+        "median": 3.199999988079071,
+        "p95": 7.9000000059604645
+      },
+      "canvas": [
+        948,
+        650
+      ],
+      "context": {
+        "family": "supertall",
+        "night": true,
+        "walking": true,
+        "level": 0
+      }
+    }
+  ],
+  "candidate": [
+    {
+      "samples": 600,
+      "frameMs": {
+        "median": 15.400000005960464,
+        "p95": 24.30000001192093
+      },
+      "sceneCpuMs": {
+        "median": 0.6000000238418579,
+        "p95": 1.4000000059604645
+      },
+      "canvas": [
+        948,
+        650
+      ],
+      "context": {
+        "family": "supertall",
+        "night": true,
+        "walking": true,
+        "level": 0
+      }
+    },
+    {
+      "samples": 597,
+      "frameMs": {
+        "median": 15.5,
+        "p95": 25.200000017881393
+      },
+      "sceneCpuMs": {
+        "median": 0.6000000238418579,
+        "p95": 1.4000000059604645
+      },
+      "canvas": [
+        948,
+        650
+      ],
+      "context": {
+        "family": "supertall",
+        "night": true,
+        "walking": true,
+        "level": 0
+      }
+    }
+  ],
+  "raster": {
+    "region": [
+      30,
+      215,
+      785,
+      625
+    ],
+    "meanAbsoluteRgb": [
+      0.09479,
+      0.09249,
+      0.10141
+    ],
+    "rmsRgb": [
+      0.36924,
+      0.34939,
+      0.39384
+    ],
+    "note": "JPEG screenshots, 8-bit channels; excludes overlay. A narrow same-view raster check, not a proof for every camera."
+  },
+  "collision": {
+    "method": "CPU collision update only; same process, 600 stationary updates per run, one warmup and four alternating measured runs. Not GPU/FPS.",
+    "rows": [
+      {
+        "family": "house",
+        "legacyMs": 0.5217645000000001,
+        "indexedMs": 0.35250033333333325,
+        "legacyCandidates": 659,
+        "indexedCandidates": 351,
+        "samples": {
+          "legacy": [
+            0.5217645000000001,
+            0.5136686666666667,
+            0.5242881666666669,
+            0.504375166666667
+          ],
+          "indexed": [
+            0.35250033333333325,
+            0.34699333333333354,
+            0.3744675000000003,
+            0.3456101666666662
+          ]
+        }
+      },
+      {
+        "family": "residential",
+        "legacyMs": 0.737824333333333,
+        "indexedMs": 0.3483816666666674,
+        "legacyCandidates": 1210,
+        "indexedCandidates": 330,
+        "samples": {
+          "legacy": [
+            0.7078703333333336,
+            0.737824333333333,
+            0.7547734999999997,
+            0.7068994999999996
+          ],
+          "indexed": [
+            0.335615833333333,
+            0.36291766666666564,
+            0.3483816666666674,
+            0.3340005000000004
+          ]
+        }
+      },
+      {
+        "family": "office",
+        "legacyMs": 0.44609899999999925,
+        "indexedMs": 0.19080499999999878,
+        "legacyCandidates": 862,
+        "indexedCandidates": 208,
+        "samples": {
+          "legacy": [
+            0.448140999999999,
+            0.42256933333333413,
+            0.4428951666666671,
+            0.44609899999999925
+          ],
+          "indexed": [
+            0.19488149999999982,
+            0.1815456666666675,
+            0.18749966666666598,
+            0.19080499999999878
+          ]
+        }
+      },
+      {
+        "family": "tower",
+        "legacyMs": 1.6241018333333341,
+        "indexedMs": 0.2944923333333342,
+        "legacyCandidates": 3004,
+        "indexedCandidates": 302,
+        "samples": {
+          "legacy": [
+            1.6255684999999993,
+            1.5522811666666652,
+            1.5031241666666666,
+            1.6241018333333341
+          ],
+          "indexed": [
+            0.2666911666666662,
+            0.275341166666667,
+            0.2944923333333342,
+            0.30078833333333327
+          ]
+        }
+      },
+      {
+        "family": "supertall",
+        "legacyMs": 3.084449333333335,
+        "indexedMs": 0.075925166666669,
+        "legacyCandidates": 4895,
+        "indexedCandidates": 84,
+        "samples": {
+          "legacy": [
+            3.0970989999999983,
+            3.084449333333335,
+            3.0579866666666686,
+            3.0246409999999986
+          ],
+          "indexed": [
+            0.07491899999999987,
+            0.075925166666669,
+            0.0652086666666643,
+            0.07851350000000214
+          ]
+        }
+      }
+    ]
+  }
+}

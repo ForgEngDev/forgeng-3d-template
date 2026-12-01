@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="sr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>ForgeNG · Obala — proceduralni kvart</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <button id="settings-toggle" aria-controls="settings-panel" aria-expanded="false">Podešavanja</button>
+    <aside id="settings-panel" aria-label="Podešavanja ostrva">
+      <header>
+        <span class="brand">FORGE<span>NG</span> / WORLD LAB</span
+        ><span class="tag">PROTOTIP 01</span>
+        <h1>Obala<span>.</span></h1>
+        <p>Dva grada, ostrvski zaliv i šumske staze.</p>
+      </header>
+      <section>
+        <label><input type="checkbox" id="landscape-sound" checked /> Zvuk u obilasku</label>
+        <div class="section-title">01 / Svet <span>12 288 × 12 288 m</span></div>
+        <label for="settlement">Naselja i predeli</label>
+          <select id="settlement" disabled><option value="">Izaberi naselje</option></select>
+          <label for="seed">Seed sveta</label>
+        <div class="seed-row">
+          <input id="seed" value="ForgeNG-42" spellcheck="false" /><button
+            id="regenerate"
+            title="Ponovi isti seed"
+          >
+            ↻
+          </button>
+        </div>
+        <label for="relief"
+          >Intenzitet reljefa <output id="relief-value">1.00</output></label
+        ><input
+          id="relief"
+          type="range"
+          min="0.3"
+          max="1.8"
+          step="0.05"
+          value="1"
+        />
+        <label for="water"
+          >Nivo vode <output id="water-value">0.0 m</output></label
+        ><input
+          id="water"
+          type="range"
+          min="-2"
+          max="3"
+          step="0.25"
+          value="0"
+        />
+        <label for="wind">Vetar <output id="wind-value">70%</output></label>
+        <input id="wind" type="range" min="0" max="100" step="5" value="70" />
+        <label for="daylight">Doba dana</label>
+        <select id="daylight">
+          <option value="day">Popodne</option>
+          <option value="dusk">Sumrak</option>
+          <option value="night">Noć</option>
+        </select>
+        <label for="visibility">Vidljivost</label>
+        <select id="visibility"><option value="clear">Vedro</option><option value="hazy">Izmaglica</option></select>
+        <label for="density"
+          >Cilj parcela <output id="density-value">12</output></label
+        ><input
+          id="density"
+          type="range"
+          min="8"
+          max="16"
+          step="1"
+          value="12"
+        />
+        <label for="frame-target">Ciljni broj kadrova</label>
+        <select id="frame-target"><option value="30">30 FPS</option><option value="60">60 FPS</option></select>
+        <label><input id="idle-saving" type="checkbox" checked /> Pauziraj prikaz posle 30 s mirovanja</label>
+        <details>
+          <summary>Pravila prototipa</summary>
+          <label for="grade"
+            >Maks. nagib ulice <output id="grade-value">18%</output></label
+          ><input
+            id="grade"
+            type="range"
+            min="8"
+            max="25"
+            step="1"
+            value="18"
+          />
+          <p class="fine">
+            Podesive granice za igru. Nisu građevinski niti zakonski standardi.
+          </p>
+        </details>
+      </section>
+      <section>
+        <div class="section-title">02 / Slojevi</div>
+        <div class="layers">
+          <label
+            ><input type="checkbox" data-layer="terrain" checked />Teren</label
+          ><label><input type="checkbox" data-layer="vegetation" checked />Vegetacija</label
+          ><label><input type="checkbox" data-layer="slope" />Nagib</label
+          ><label
+            ><input type="checkbox" data-layer="roads" checked />Ulice i
+            prilazi</label
+          ><label
+            ><input
+              type="checkbox"
+              data-layer="buildings"
+              checked
+            />Zgrade</label
+            ><label><input type="checkbox" data-layer="section" />Presek podruma</label
+          ><label
+            ><input type="checkbox" data-layer="fences" checked />Ograde</label
+          ><label><input type="checkbox" data-layer="parcels" />Parcele</label
+          ><label
+            ><input type="checkbox" data-layer="zones" />Zone gradnje</label
+          ><label><input type="checkbox" data-layer="rejected" />Odbačene</label
+          ><label
+            ><input type="checkbox" data-layer="water" checked />Voda</label
+          >
+        </div>
+        <div class="legend"><span>Blago</span><i></i><span>Strmo</span></div>
+      </section>
+      <section>
+        <div class="section-title">
+          03 / Parcele <span id="plot-count">—</span>
+        </div>
+        <p class="fine">
+          Izaberite parcelu za položaj, pristup i razlog odbijanja.
+        </p>
+        <div id="plots"></div>
+      </section>
+      <footer>
+        <details class="phone-link">
+          <summary>Otvori na telefonu</summary>
+          <img src="./src/assets/obala-qr.png" width="148" height="148" alt="QR kod za otvaranje Obale na telefonu" />
+          <a href="https://play.forgeng.dev/obala/">play.forgeng.dev/obala/</a>
+        </details>
+        ForgeNG WebGPU · generator 0.13.0<br /><a
+          href="https://play.forgeng.dev/buildings/current/"
+          target="_blank"
+          rel="noreferrer"
+          >Generator zgrada ↗</a
+        >
+      </footer>
+    </aside>
+    <main id="viewport">
+      <canvas id="game" tabindex="-1"></canvas>
+      <div class="top">
+        <span><i class="dot"></i> PROCEDURAL NEIGHBORHOOD</span>
+        <div>
+          <button id="plan-view" aria-haspopup="dialog" disabled>Plan grada</button
+          ><button id="network-view" aria-haspopup="dialog" disabled>Saobraćaj</button
+          ><button id="harbor-view" hidden>Zaliv</button
+          ><button id="coastal-heights-view" hidden>Vile</button
+          ><button id="neighborhood">Kvart</button
+          ><button id="road-view">Autoput</button
+          ><button id="trail-view">Šumska staza</button
+          ><button id="mountain-view">Planinski uspon</button
+          ><button id="city">Gradić</button
+          ><button id="river-view">Rečna dolina</button
+          ><button id="overview">Cela mapa</button
+          ><button id="walk">Obilazak</button>
+          <a id="map-to-island" href="?view=island" hidden>Otvori 3D ostrvo</a>
+        </div>
+      </div>
+      <dialog id="transport-map" aria-labelledby="network-title">
+        <div class="network-head"><h2 id="network-title">Saobraćaj ostrva</h2><button id="network-close" aria-label="Zatvori kartu">Zatvori</button></div>
+        <div class="network-chart-wrap">
+          <canvas width="800" height="800" id="transport-chart" aria-label="Karta autoputa, regionalnih puteva, železnice i aerodroma. Odredišta su dostupna i u izboru ispod."></canvas>
+          <div class="network-zoom"><button id="network-zoom-in" aria-label="Uvećaj kartu">+</button><button id="network-zoom-out" aria-label="Umanji kartu">−</button></div>
+        </div>
+        <div class="network-legend"><span data-network="road">Autoput A1</span><span data-network="highway">Regionalni put</span><span data-network="regional">R1</span><span data-network="branch">RB3 · West Inlet</span><span data-network="lowerTerrace">RB4 · Lower Terrace</span><span data-network="works">RE1 · Works Shuttle</span><span data-network="metro">Metro</span><span data-network="air">Avio-veza</span><span data-network="airports">Aerodrom</span></div>
+        <p id="plan-block-info" aria-live="polite" hidden></p>
+        <div id="plan-key" hidden><div id="canal-key"><span class="open-channel">Otvoreni kanal</span><span class="storm-pipe">Podzemni kolektor</span><span class="street-inlet">Ulični slivnik</span><span class="sea-outlet">Ispust u more</span></div><div id="plan-uses"></div><label><input type="checkbox" id="plan-buildings" checked> Obrisi zgrada</label>
+          <label><input type="checkbox" id="plan-growth" checked> Planirano proširenje</label><div id="growth-uses"></div>
+          <details><summary>Pravila plana i izvori</summary>
+            <p>Oko glavnog tornja okupljeni su poslovi i javne ustanove. U širem pojasu preovlađuju višespratni stambeni blokovi. Ka obodu rastu udeo porodičnih kuća i veličina vrtova. Radni kvart na Ušću koristi prilaz regionalnom putu za dostavu.</p>
+            <p>Šrafura označava površine za sledeću fazu. One se nastavljaju na postojeće ulice, uz proveru nagiba, vode, jezerskog parka, aerodroma i saobraćajnih koridora. Uz stanicu je predviđena mešovita namena, a uz prilaze M2 ostavljen je prostor za gradske servise.</p>
+            <p>Fasade i ulazi prate trotoar. Kod stambenih blokova prostor iza uličnog fronta služi za dvorište. Na karti se zauzetost i indeks izgrađenosti računaju prema celoj površini bloka do osa ulica. Zauzetost meri površinu osnova, a indeks ukupnu površinu etaža podeljenu površinom bloka.</p>
+            <table id="plan-limits"><caption>Projektne gornje granice za redovne blokove</caption><thead><tr><th>Namena</th><th>Zauzetost</th><th>Indeks izgrađenosti</th></tr></thead><tbody></tbody></table>
+            <p id="plan-extent"></p>
+            <p>Kišni kanal prikuplja vodu sa ulica. Na karti odaberi kanal da vidiš tok kroz basene i podzemne kolektore do obale. <a href="https://www.nyc.gov/site/dep/water/municipal-separate-storm-sewer-system.page" target="_blank" rel="noopener">Kako radi odvojena kišna odvodnja</a></p>
+            <p>Projektantske reference su britanski vodič za urbanističke kodove i međunarodni vodič za gradske ulice. <a href="https://www.gov.uk/guidance/national-model-design-code/national-model-design-code-part-2-guidance-notes-html-accessible-version" target="_blank" rel="noopener">National Model Design Code</a> · <a href="https://globaldesigningcities.org/publication/global-street-design-guide/resources/appendix/assumptions-intersection-dimensions/" target="_blank" rel="noopener">Global Street Design Guide</a></p>
+          </details>
+        </div>
+        <label for="transport-place">Odredište</label>
+        <div class="network-picker"><select id="transport-place"></select></div>
+        <div id="white-city-addresses" hidden>
+          <label for="white-city-search">Adrese u White Cityju</label>
+          <input type="search" id="white-city-search" placeholder="Ulica, broj ili četvrt" autocomplete="off">
+          <select id="white-city-results" aria-label="Pronađene adrese"></select>
+        </div>
+        <button id="network-go">Otvori pogled</button>
+        <p id="regional-itinerary" aria-live="polite" hidden></p>
+      </dialog>
+      <div id="loading">Pokretanje ForgeNG prikaza…</div>
+      <a id="loading-map" href="?view=plan&feature=white-city" hidden>Otvori kartu White Cityja</a>
+      <a id="island-photo" hidden>Pogledaj sliku ostrva</a>
+      <button id="ferry-action" hidden></button>
+      <button id="motorway-camera" type="button" hidden>Pogled iza auta</button>
+      <div id="walk-pad" aria-label="Kretanje" role="group" hidden>
+        <button data-step="w" aria-label="Napred">↑</button>
+        <button data-step="a" aria-label="Levo">←</button>
+        <button data-step="s" aria-label="Nazad">↓</button>
+        <button data-step="d" aria-label="Desno">→</button>
+      </div>
+      <div id="flight-height" aria-label="Visina kamere" role="group" hidden>
+        <button data-step="e" aria-label="Podigni kameru">Gore</button>
+        <button data-step="q" aria-label="Spusti kameru">Dole</button>
+      </div>
+      <div class="bottom">
+        <div>
+          <strong id="status">Priprema sveta</strong>
+          <p id="hint">
+            WASD za kretanje · E gore, Q dole · Shift za brži let · Prevuci za pogled
+          </p>
+        </div>
+        <output id="metrics">—</output>
+      </div>
+      <div id="plot-detail" hidden></div>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

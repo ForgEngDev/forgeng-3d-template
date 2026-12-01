@@ -1,0 +1,13 @@
+{
+  "name": "forgeng-world-prototype",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 3010 --strictPort",
+    "build": "tsc -p tsconfig.json && vite build",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "msgpackr": "2.1.4"
+  }
+}

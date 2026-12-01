@@ -1,0 +1,52 @@
+[
+  {
+    "id": "uehgfgag",
+    "uniqueSourceRegions": 44,
+    "pitchMetres": [
+      0.2603,
+      0.0586
+    ],
+    "normalLengthError": 0.006392486168711242,
+    "invertedRelief": false
+  },
+  {
+    "id": "vcwhagu",
+    "uniqueSourceRegions": 64,
+    "pitchMetres": [
+      0.2266,
+      0.125
+    ],
+    "normalLengthError": 0.006402657720362193,
+    "invertedRelief": false
+  },
+  {
+    "id": "tgzpcj3bw",
+    "uniqueSourceRegions": 39,
+    "pitchMetres": [
+      0.3926,
+      0.1445
+    ],
+    "normalLengthError": 0.005842219128255444,
+    "invertedRelief": true
+  },
+  {
+    "id": "uizjbdpew",
+    "uniqueSourceRegions": 60,
+    "pitchMetres": [
+      0.2852,
+      0.1426
+    ],
+    "normalLengthError": 0.005907491519452468,
+    "invertedRelief": false
+  },
+  {
+    "id": "tgshdjwk",
+    "uniqueSourceRegions": 24,
+    "pitchMetres": [
+      0.4795,
+      0.25
+    ],
+    "normalLengthError": 0.006270230608479643,
+    "invertedRelief": false
+  }
+]

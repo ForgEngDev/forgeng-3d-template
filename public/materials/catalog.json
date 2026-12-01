@@ -1,0 +1,1729 @@
+[
+  {
+    "id": "uismeddl",
+    "name": "Arabescato Marble Tiles",
+    "roles": [
+      "floor",
+      "facade"
+    ],
+    "metres": [
+      1.2,
+      1.2
+    ],
+    "heightMetres": 0.002,
+    "sourceHeight": "Arabescato_Marble_Tiles_uismeddl_2K_Bump.jpg",
+    "sourceArchive": "arabescato_marble_tiles_uismeddl_2k.zip",
+    "sourceSha256": "0f5baf1044f32545f57937557d12f499cee288b9815e184caed93078bd57638b",
+    "sourceMaps": {
+      "basecolor": "Arabescato_Marble_Tiles_uismeddl_2K_BaseColor.jpg",
+      "normal": "Arabescato_Marble_Tiles_uismeddl_2K_Normal.jpg",
+      "roughness": "Arabescato_Marble_Tiles_uismeddl_2K_Roughness.jpg",
+      "ao": "Arabescato_Marble_Tiles_uismeddl_2K_AO.jpg",
+      "displacement": null,
+      "bump": "Arabescato_Marble_Tiles_uismeddl_2K_Bump.jpg"
+    },
+    "normalConvention": "source",
+    "resolution": [
+      2048,
+      1024
+    ],
+    "license": "User supplied; original asset license applies",
+    "reduceRepeat": false,
+    "masonryAtlas": false,
+    "stochasticStone": false,
+    "atlasPitch": [
+      0,
+      0
+    ],
+    "roofAtlas": false,
+    "roofPitch": [
+      0,
+      0
+    ],
+    "roofStagger": false
+  },
+  {
+    "id": "tgjpcanc",
+    "name": "Bardiglio Marble",
+    "roles": [
+      "floor",
+      "facade"
+    ],
+    "metres": [
+      0.49,
+      0.49
+    ],
+    "heightMetres": 0,
+    "sourceHeight": null,
+    "sourceArchive": "bardiglio_marble_tgjpcanc_2k.zip",
+    "sourceSha256": "4439d87c48c942352d8c9d4d747a10747f855ea718428545cc924cb60063868a",
+    "sourceMaps": {
+      "basecolor": "Bardiglio_Marble_tgjpcanc_2K_BaseColor.jpg",
+      "normal": "Bardiglio_Marble_tgjpcanc_2K_Normal.jpg",
+      "roughness": "Bardiglio_Marble_tgjpcanc_2K_Roughness.jpg",
+      "ao": null,
+      "displacement": null,
+      "bump": null
+    },
+    "normalConvention": "source",
+    "resolution": [
+      2048,
+      1024
+    ],
+    "license": "User supplied; original asset license applies",
+    "reduceRepeat": false,
+    "masonryAtlas": false,
+    "stochasticStone": false,
+    "atlasPitch": [
+      0,
+      0
+    ],
+    "roofAtlas": false,
+    "roofPitch": [
+      0,
+      0
+    ],
+    "roofStagger": false
+  },
+  {
+    "id": "tjxmceco",
+    "name": "Basket Weave Parquet",
+    "roles": [
+      "floor"
+    ],
+    "metres": [
+      2.0,
+      2.0
+    ],
+    "heightMetres": 0.004,
+    "sourceHeight": "Basket_Weave_Parquet_tjxmceco_2K_Displacement.jpg",
+    "sourceArchive": "basket_weave_parquet_tjxmceco_2k.zip",
+    "sourceSha256": "07f73857df5128cb0d652cb7862de72714841dcf22616357616811f492f703c0",
+    "sourceMaps": {
+      "basecolor": "Basket_Weave_Parquet_tjxmceco_2K_BaseColor.jpg",
+      "normal": "Basket_Weave_Parquet_tjxmceco_2K_Normal.jpg",
+      "roughness": "Basket_Weave_Parquet_tjxmceco_2K_Roughness.jpg",
+      "ao": "Basket_Weave_Parquet_tjxmceco_2K_AO.jpg",
+      "displacement": "Basket_Weave_Parquet_tjxmceco_2K_Displacement.jpg",
+      "bump": "Basket_Weave_Parquet_tjxmceco_2K_Bump.jpg"
+    },
+    "normalConvention": "source",
+    "resolution": [
+      2048,
+      1024
+    ],
+    "license": "User supplied; original asset license applies",
+    "reduceRepeat": false,
+    "masonryAtlas": false,
+    "stochasticStone": false,
+    "atlasPitch": [
+      0,
+      0
+    ],
+    "roofAtlas": false,
+    "roofPitch": [
+      0,
+      0
+    ],
+    "roofStagger": false
+  },
+  {
+    "id": "uehgfgag",
+    "name": "Black Brick Facade",
+    "roles": [
+      "facade"
+    ],
+    "metres": [
+      1.0,
+      1.0
+    ],
+    "heightMetres": 0.013,
+    "sourceHeight": "Black_Brick_Facade_uehgfgag_2K_Displacement.jpg",
+    "sourceArchive": "black_brick_facade_uehgfgag_2k.zip",
+    "sourceSha256": "8c7a490121d175813230391caa2d596b8d8876157dd1a9d10e401cf65f18b786",
+    "sourceMaps": {
+      "basecolor": "Black_Brick_Facade_uehgfgag_2K_BaseColor.jpg",
+      "normal": "Black_Brick_Facade_uehgfgag_2K_Normal.jpg",
+      "roughness": "Black_Brick_Facade_uehgfgag_2K_Roughness.jpg",
+      "ao": "Black_Brick_Facade_uehgfgag_2K_AO.jpg",
+      "displacement": "Black_Brick_Facade_uehgfgag_2K_Displacement.jpg",
+      "bump": "Black_Brick_Facade_uehgfgag_2K_Bump.jpg"
+    },
+    "normalConvention": "source",
+    "resolution": [
+      2048,
+      1024
+    ],
+    "license": "User supplied; original asset license applies",
+    "reduceRepeat": true,
+    "colorConditioning": {
+      "method": "periodic log-luminance equalization",
+      "radiusMetres": 0.04,
+      "strength": 0.85,
+      "sourceSha256": "3393ccb1c814de072e51a276ac44d4e36be3a905adb8b95e5a56b881cb4e55af",
+      "outputSha256": "24d79c0415686025d0854bb797d2c2e754946d97ad239419bf40aa359bc55caf"
+    },
+    "masonryAtlas": true,
+    "stochasticStone": false,
+    "atlasPitch": [
+      0.2603,
+      0.0586
+    ],
+    "roofAtlas": false,
+    "roofPitch": [
+      0,
+      0
+    ],
+    "roofStagger": false
+  },
+  {
+    "id": "tkogehsi",
+    "name": "Black Marble Tiles",
+    "roles": [
+      "floor",
+      "facade"
+    ],
+    "metres": [
+      2.0,
+      2.0
+    ],
+    "heightMetres": 0.002,
+    "sourceHeight": "Black_Marble_Tiles_tkogehsi_2K_Displacement.jpg",
+    "sourceArchive": "black_marble_tiles_tkogehsi_2k.zip",
+    "sourceSha256": "5bbfa9c16af71725c120fddaca37c799150ff5e5b71fe4cfe000769779355f43",
+    "sourceMaps": {
+      "basecolor": "Black_Marble_Tiles_tkogehsi_2K_BaseColor.jpg",
+      "normal": "Black_Marble_Tiles_tkogehsi_2K_Normal.jpg",
+      "roughness": "Black_Marble_Tiles_tkogehsi_2K_Roughness.jpg",
+      "ao": null,
+      "displacement": "Black_Marble_Tiles_tkogehsi_2K_Displacement.jpg",
+      "bump": "Black_Marble_Tiles_tkogehsi_2K_Bump.jpg"
+    },
+    "normalConvention": "source",
+    "resolution": [
+      2048,
+      1024
+    ],
+    "license": "User supplied; original asset license applies",
+    "reduceRepeat": false,
+    "masonryAtlas": false,
+    "stochasticStone": false,
+    "atlasPitch": [
+      0,
+      0
+    ],
+    "roofAtlas": false,
+    "roofPitch": [
+      0,
+      0
+    ],
+    "roofStagger": false
+  },
+  {
+    "id": "thqjdc2g",
+    "name": "Brick Wall",
+    "roles": [
+      "facade"
+    ],
+    "metres": [
+      2.0,
+      2.0
+    ],
+    "heightMetres": 0.012,
+    "sourceHeight": "Brick_Wall_thqjdc2g_2K_Displacement.jpg",
+    "sourceArchive": "brick_wall_thqjdc2g_2k.zip",
+    "sourceSha256": "f90c4799b79b28e6949e9a2484ef3b07441596bdd50f738aaeb7c50ba01a1da4",
+    "sourceMaps": {
+      "basecolor": "Brick_Wall_thqjdc2g_2K_BaseColor.jpg",
+      "normal": "Brick_Wall_thqjdc2g_2K_Normal.jpg",
+      "roughness": "Brick_Wall_thqjdc2g_2K_Roughness.jpg",
+      "ao": "Brick_Wall_thqjdc2g_2K_AO.jpg",
+      "displacement": "Brick_Wall_thqjdc2g_2K_Displacement.jpg",
+      "bump": "Brick_Wall_thqjdc2g_2K_Bump.jpg"
+    },
+    "normalConvention": "source",
+    "resolution": [
+      2048,
+      1024
+    ],
+    "license": "User supplied; original asset license applies",
+    "reduceRepeat": false,
+    "masonryAtlas": false,
+    "stochasticStone": false,
+    "atlasPitch": [
+      0,
+      0
+    ],
+    "roofAtlas": false,
+    "roofPitch": [
+      0,
+      0
+    ],
+    "roofStagger": false
+  },
+  {
+    "id": "sexkaitb",
+    "name": "Brick Wall Worn",
+    "roles": [
+      "facade"
+    ],
+    "metres": [
+      2.0,
+      1.0
+    ],
+    "heightMetres": 0.043,
+    "sourceHeight": "Brick_Wall_Worn_sexkaitb_2K_Bump.jpg",
+    "sourceArchive": "brick_wall_worn_sexkaitb_2k.zip",
+    "sourceSha256": "0470f37a2ef7d1c16f35ba29a84d1841d8fab08ddc9de19b79430950e47b148d",
+    "sourceMaps": {
+      "basecolor": "Brick_Wall_Worn_sexkaitb_2K_BaseColor.jpg",
+      "normal": "Brick_Wall_Worn_sexkaitb_2K_Normal.jpg",
+      "roughness": "Brick_Wall_Worn_sexkaitb_2K_Roughness.jpg",
+      "ao": null,
+      "displacement": null,
+      "bump": "Brick_Wall_Worn_sexkaitb_2K_Bump.jpg"
+    },
+    "normalConvention": "source",
+    "resolution": [
+      2048,
+      1024
+    ],
+    "license": "User supplied; original asset license applies",
+    "reduceRepeat": true,
+    "colorConditioning": {
+      "method": "periodic log-luminance equalization",
+      "radiusMetres": 0.04,
+      "strength": 0.85,
+      "sourceSha256": "f380abe8f462b6ec1463a4f2d9cebfd04593938127897f58ccccc8ed9ffca4a6",
+      "outputSha256": "0d3b2dd08f88503d46b822bbd4c2a282b71777c15fd37c964d9ff31f8dbfcec1"
+    },
+    "masonryAtlas": true,
+    "stochasticStone": false,
+    "atlasPitch": [
+      0.18,
+      0.06
+    ],
+    "roofAtlas": false,
+    "roofPitch": [
+      0,
+      0
+    ],
+    "roofStagger": false
+  },
+  {
+    "id": "tdblbcyt",
+    "name": "Castle Floor Stone",
+    "roles": [
+      "floor"
+    ],
+    "metres": [
+      2.0,
+      2.0
+    ],
+    "heightMetres": 0.062,
+    "sourceHeight": "Castle_Floor_Stone_tdblbcyt_2K_Displacement.jpg",
+    "sourceArchive": "castle_floor_stone_tdblbcyt_2k.zip",
+    "sourceSha256": "0cd4283bef8d9da12507ae1d9c98e839c16f63727965b422004451773b69ccf3",
+    "sourceMaps": {
+      "basecolor": "Castle_Floor_Stone_tdblbcyt_2K_BaseColor.jpg",
+      "normal": "Castle_Floor_Stone_tdblbcyt_2K_Normal.jpg",
+      "roughness": "Castle_Floor_Stone_tdblbcyt_2K_Roughness.jpg",
+      "ao": "Castle_Floor_Stone_tdblbcyt_2K_AO.jpg",
+      "displacement": "Castle_Floor_Stone_tdblbcyt_2K_Displacement.jpg",
+      "bump": "Castle_Floor_Stone_tdblbcyt_2K_Bump.jpg"
+    },
+    "normalConvention": "source",
+    "resolution": [
+      2048,
+      1024
+    ],
+    "license": "User supplied; original asset license applies",
+    "reduceRepeat": false,
+    "masonryAtlas": false,
+    "stochasticStone": true,
+    "atlasPitch": [
+      0,
+      0
+    ],
+    "roofAtlas": false,
+    "roofPitch": [
+      0,
+      0
+    ],
+    "roofStagger": false
+  },
+  {
+    "id": "sbqk0ip0",
+    "name": "Concrete Surface",
+    "roles": [
+      "floor",
+      "facade"
+    ],
+    "metres": [
+      0.39,
+      0.39
+    ],
+    "heightMetres": 0.011,
+    "sourceHeight": "Concrete_Surface_sbqk0ip0_2K_Displacement.jpg",
+    "sourceArchive": "concrete_surface_sbqk0ip0_2k.zip",
+    "sourceSha256": "170939bbd4535c6b33cfc3b3cfbf198ff40330d1140a904852cb3b7964acfb11",
+    "sourceMaps": {
+      "basecolor": "Concrete_Surface_sbqk0ip0_2K_BaseColor.jpg",
+      "normal": "Concrete_Surface_sbqk0ip0_2K_Normal.jpg",
+      "roughness": "Concrete_Surface_sbqk0ip0_2K_Roughness.jpg",
+      "ao": "Concrete_Surface_sbqk0ip0_2K_AO.jpg",
+      "displacement": "Concrete_Surface_sbqk0ip0_2K_Displacement.jpg",
+      "bump": "Concrete_Surface_sbqk0ip0_2K_Bump.jpg"
+    },
+    "normalConvention": "source",
+    "resolution": [
+      2048,
+      1024
+    ],
+    "license": "User supplied; original asset license applies",
+    "reduceRepeat": false,
+    "masonryAtlas": false,
+    "stochasticStone": false,
+    "atlasPitch": [
+      0,
+      0
+    ],
+    "roofAtlas": false,
+    "roofPitch": [
+      0,
+      0
+    ],
+    "roofStagger": false
+  },
+  {
+    "id": "vhjldck",
+    "name": "Concrete Wall",
+    "roles": [
+      "facade"
+    ],
+    "metres": [
+      1.0,
+      0.5
+    ],
+    "heightMetres": 0.001,
+    "sourceHeight": "Concrete_Wall_vhjldck_2K_Displacement.jpg",
+    "sourceArchive": "concrete_wall_vhjldck_2k.zip",
+    "sourceSha256": "f69118cdf05ea4136c37e84744159fc714427ba24962f681cd2253acd7875afa",
+    "sourceMaps": {
+      "basecolor": "Concrete_Wall_vhjldck_2K_BaseColor.jpg",
+      "normal": "Concrete_Wall_vhjldck_2K_Normal.jpg",
+      "roughness": "Concrete_Wall_vhjldck_2K_Roughness.jpg",
+      "ao": "Concrete_Wall_vhjldck_2K_AO.jpg",
+      "displacement": "Concrete_Wall_vhjldck_2K_Displacement.jpg",
+      "bump": "Concrete_Wall_vhjldck_2K_Bump.jpg"
+    },
+    "normalConvention": "source",
+    "resolution": [
+      2048,
+      1024
+    ],
+    "license": "User supplied; original asset license applies",
+    "reduceRepeat": false,
+    "masonryAtlas": false,
+    "stochasticStone": false,
+    "atlasPitch": [
+      0,
+      0
+    ],
+    "roofAtlas": false,
+    "roofPitch": [
+      0,
+      0
+    ],
+    "roofStagger": false
+  },
+  {
+    "id": "vjqifhu",
+    "name": "Curated Stone Facade",
+    "roles": [
+      "facade"
+    ],
+    "metres": [
+      2.0,
+      2.0
+    ],
+    "heightMetres": 0.078,
+    "sourceHeight": "Curated_Stone_Facade_vjqifhu_2K_Displacement.jpg",
+    "sourceArchive": "curated_stone_facade_vjqifhu_2k.zip",
+    "sourceSha256": "71731261dad26584e26e6a0203aca8f8b40ce206cff3b0a2a7d7d967921d1dce",
+    "sourceMaps": {
+      "basecolor": "Curated_Stone_Facade_vjqifhu_2K_BaseColor.jpg",
+      "normal": "Curated_Stone_Facade_vjqifhu_2K_Normal.jpg",
+      "roughness": "Curated_Stone_Facade_vjqifhu_2K_Roughness.jpg",
+      "ao": "Curated_Stone_Facade_vjqifhu_2K_AO.jpg",
+      "displacement": "Curated_Stone_Facade_vjqifhu_2K_Displacement.jpg",
+      "bump": "Curated_Stone_Facade_vjqifhu_2K_Bump.jpg"
+    },
+    "normalConvention": "source",
+    "resolution": [
+      2048,
+      1024
+    ],
+    "license": "User supplied; original asset license applies",
+    "reduceRepeat": false,
+    "masonryAtlas": false,
+    "stochasticStone": true,
+    "atlasPitch": [
+      0,
+      0
+    ],
+    "roofAtlas": false,
+    "roofPitch": [
+      0,
+      0
+    ],
+    "roofStagger": false
+  },
+  {
+    "id": "umekaebfw",
+    "name": "Decorative Stone Tiles",
+    "roles": [
+      "floor",
+      "facade"
+    ],
+    "metres": [
+      2.0,
+      2.0
+    ],
+    "heightMetres": 0.03,
+    "sourceHeight": "Decorative_Stone_Tiles_umekaebfw_2K_Displacement.jpg",
+    "sourceArchive": "decorative_stone_tiles_umekaebfw_2k.zip",
+    "sourceSha256": "2d85e6612a0352ab8b39df113dbfc2effc86983235cb86c3fe91944476e03437",
+    "sourceMaps": {
+      "basecolor": "Decorative_Stone_Tiles_umekaebfw_2K_BaseColor.jpg",
+      "normal": "Decorative_Stone_Tiles_umekaebfw_2K_Normal.jpg",
+      "roughness": "Decorative_Stone_Tiles_umekaebfw_2K_Roughness.jpg",
+      "ao": "Decorative_Stone_Tiles_umekaebfw_2K_AO.jpg",
+      "displacement": "Decorative_Stone_Tiles_umekaebfw_2K_Displacement.jpg",
+      "bump": "Decorative_Stone_Tiles_umekaebfw_2K_Bump.jpg"
+    },
+    "normalConvention": "source",
+    "resolution": [
+      2048,
+      1024
+    ],
+    "license": "User supplied; original asset license applies",
+    "reduceRepeat": false,
+    "masonryAtlas": false,
+    "stochasticStone": false,
+    "atlasPitch": [
+      0,
+      0
+    ],
+    "roofAtlas": false,
+    "roofPitch": [
+      0,
+      0
+    ],
+    "roofStagger": false
+  },
+  {
+    "id": "wckscdz",
+    "name": "Dusty Concrete Floor",
+    "roles": [
+      "floor"
+    ],
+    "metres": [
+      2.0,
+      2.0
+    ],
+    "heightMetres": 0.004,
+    "sourceHeight": "Dusty_Concrete_Floor_wckscdz_2K_Displacement.jpg",
+    "sourceArchive": "dusty_concrete_floor_wckscdz_2k.zip",
+    "sourceSha256": "bf22b4e3aee017085ad411175f4e7eba7d1baddb9df4559cad078a88e80f7e49",
+    "sourceMaps": {
+      "basecolor": "Dusty_Concrete_Floor_wckscdz_2K_BaseColor.jpg",
+      "normal": "Dusty_Concrete_Floor_wckscdz_2K_Normal.jpg",
+      "roughness": "Dusty_Concrete_Floor_wckscdz_2K_Roughness.jpg",
+      "ao": "Dusty_Concrete_Floor_wckscdz_2K_AO.jpg",
+      "displacement": "Dusty_Concrete_Floor_wckscdz_2K_Displacement.jpg",
+      "bump": "Dusty_Concrete_Floor_wckscdz_2K_Bump.jpg"
+    },
+    "normalConvention": "source",
+    "resolution": [
+      2048,
+      1024
+    ],
+    "license": "User supplied; original asset license applies",
+    "reduceRepeat": false,
+    "masonryAtlas": false,
+    "stochasticStone": false,
+    "atlasPitch": [
+      0,
+      0
+    ],
+    "roofAtlas": false,
+    "roofPitch": [
+      0,
+      0
+    ],
+    "roofStagger": false
+  },
+  {
+    "id": "udgkcenl",
+    "name": "English Mahogany Parquet",
+    "roles": [
+      "floor"
+    ],
+    "metres": [
+      2.0,
+      2.0
+    ],
+    "heightMetres": 0.001,
+    "sourceHeight": "English_Mahogany_Parquet_udgkcenl_2K_Bump.jpg",
+    "sourceArchive": "english_mahogany_parquet_udgkcenl_2k.zip",
+    "sourceSha256": "c25368d0272c9b4e7fd8101bdfa682936bf3c4b9fcf5f2ebad1226f848a39290",
+    "sourceMaps": {
+      "basecolor": "English_Mahogany_Parquet_udgkcenl_2K_BaseColor.jpg",
+      "normal": "English_Mahogany_Parquet_udgkcenl_2K_Normal.jpg",
+      "roughness": "English_Mahogany_Parquet_udgkcenl_2K_Roughness.jpg",
+      "ao": "English_Mahogany_Parquet_udgkcenl_2K_AO.jpg",
+      "displacement": null,
+      "bump": "English_Mahogany_Parquet_udgkcenl_2K_Bump.jpg"
+    },
+    "normalConvention": "source",
+    "resolution": [
+      2048,
+      1024
+    ],
+    "license": "User supplied; original asset license applies",
+    "reduceRepeat": false,
+    "masonryAtlas": false,
+    "stochasticStone": false,
+    "atlasPitch": [
+      0,
+      0
+    ],
+    "roofAtlas": false,
+    "roofPitch": [
+      0,
+      0
+    ],
+    "roofStagger": false
+  },
+  {
+    "id": "tg2ldb2bw",
+    "name": "Flaked Wood Planks",
+    "roles": [
+      "floor"
+    ],
+    "metres": [
+      2.0,
+      2.0
+    ],
+    "heightMetres": 0.055,
+    "sourceHeight": "Flaked_Wood_Planks_tg2ldb2bw_2K_Displacement.jpg",
+    "sourceArchive": "flaked_wood_planks_tg2ldb2bw_2k.zip",
+    "sourceSha256": "0ef53dceaac8f594e7f40c0057d9c37136dce44ad6ec92f5553ba7a633e1f0cc",
+    "sourceMaps": {
+      "basecolor": "Flaked_Wood_Planks_tg2ldb2bw_2K_BaseColor.jpg",
+      "normal": "Flaked_Wood_Planks_tg2ldb2bw_2K_Normal.jpg",
+      "roughness": "Flaked_Wood_Planks_tg2ldb2bw_2K_Roughness.jpg",
+      "ao": "Flaked_Wood_Planks_tg2ldb2bw_2K_AO.jpg",
+      "displacement": "Flaked_Wood_Planks_tg2ldb2bw_2K_Displacement.jpg",
+      "bump": "Flaked_Wood_Planks_tg2ldb2bw_2K_Bump.jpg"
+    },
+    "normalConvention": "source",
+    "resolution": [
+      2048,
+      1024
+    ],
+    "license": "User supplied; original asset license applies",
+    "reduceRepeat": false,
+    "masonryAtlas": false,
+    "stochasticStone": false,
+    "atlasPitch": [
+      0,
+      0
+    ],
+    "roofAtlas": false,
+    "roofPitch": [
+      0,
+      0
+    ],
+    "roofStagger": false
+  },
+  {
+    "id": "thxkdinl",
+    "name": "Herringbone Walnut Parquet",
+    "roles": [
+      "floor"
+    ],
+    "metres": [
+      2.0,
+      2.0
+    ],
+    "heightMetres": 0.001,
+    "sourceHeight": "Herringbone_Walnut_Parquet_thxkdinl_2K_Bump.jpg",
+    "sourceArchive": "herringbone_walnut_parquet_thxkdinl_2k.zip",
+    "sourceSha256": "a52c6661cb1f2f50377eafaeeea37047a768c5f992ab919ea39ee0efe8944e16",
+    "sourceMaps": {
+      "basecolor": "Herringbone_Walnut_Parquet_thxkdinl_2K_BaseColor.jpg",
+      "normal": "Herringbone_Walnut_Parquet_thxkdinl_2K_Normal.jpg",
+      "roughness": "Herringbone_Walnut_Parquet_thxkdinl_2K_Roughness.jpg",
+      "ao": "Herringbone_Walnut_Parquet_thxkdinl_2K_AO.jpg",
+      "displacement": null,
+      "bump": "Herringbone_Walnut_Parquet_thxkdinl_2K_Bump.jpg"
+    },
+    "normalConvention": "source",
+    "resolution": [
+      2048,
+      1024
+    ],
+    "license": "User supplied; original asset license applies",
+    "reduceRepeat": false,
+    "masonryAtlas": false,
+    "stochasticStone": false,
+    "atlasPitch": [
+      0,
+      0
+    ],
+    "roofAtlas": false,
+    "roofPitch": [
+      0,
+      0
+    ],
+    "roofStagger": false
+  },
+  {
+    "id": "vcwhagu",
+    "name": "Industrial BrickRuin Wall Brick Rough 03",
+    "roles": [
+      "facade"
+    ],
+    "metres": [
+      2.0,
+      2.0
+    ],
+    "heightMetres": 0.044,
+    "sourceHeight": "vcwhagu_2K_Displacement.jpg",
+    "sourceArchive": "industrial_brickruin_wall_brick_rough_03_vcwhagu_2k.zip",
+    "sourceSha256": "9f6b9a6464a1f3d7671b55007d4ad470b0fd1cd28e86e75fe6546e7bf6569354",
+    "sourceMaps": {
+      "basecolor": "vcwhagu_2K_Basecolor.jpg",
+      "normal": "vcwhagu_2K_Normal.jpg",
+      "roughness": "vcwhagu_2K_Roughness.jpg",
+      "ao": "vcwhagu_2K_AO.jpg",
+      "displacement": "vcwhagu_2K_Displacement.jpg",
+      "bump": "vcwhagu_2K_Bump.jpg"
+    },
+    "normalConvention": "source",
+    "resolution": [
+      2048,
+      1024
+    ],
+    "license": "User supplied; original asset license applies",
+    "reduceRepeat": true,
+    "colorConditioning": {
+      "method": "periodic log-luminance equalization",
+      "radiusMetres": 0.04,
+      "strength": 0.85,
+      "sourceSha256": "83c2b2cafc30a92da36ae02ceeeefe4b481a42695e41a5203dcfc636e0864434",
+      "outputSha256": "93933ea696c4fce788f5856ba4150e4c0cc497719516d18a17947de847a58493"
+    },
+    "masonryAtlas": true,
+    "stochasticStone": false,
+    "atlasPitch": [
+      0.2266,
+      0.125
+    ],
+    "roofAtlas": false,
+    "roofPitch": [
+      0,
+      0
+    ],
+    "roofStagger": false
+  },
+  {
+    "id": "vfgjddcew",
+    "name": "Japanese Roof Tiles",
+    "roles": [
+      "roof"
+    ],
+    "metres": [
+      2.0,
+      2.0
+    ],
+    "heightMetres": 0.091,
+    "sourceHeight": "Japanese_Roof_Tiles_vfgjddcew_2K_Displacement.jpg",
+    "sourceArchive": "japanese_roof_tiles_vfgjddcew_2k.zip",
+    "sourceSha256": "79f092129775bb08377ac52f8db311746609313ca2f345595b83a5180dd2a061",
+    "sourceMaps": {
+      "basecolor": "Japanese_Roof_Tiles_vfgjddcew_2K_BaseColor.jpg",
+      "normal": "Japanese_Roof_Tiles_vfgjddcew_2K_Normal.jpg",
+      "roughness": "Japanese_Roof_Tiles_vfgjddcew_2K_Roughness.jpg",
+      "ao": "Japanese_Roof_Tiles_vfgjddcew_2K_AO.jpg",
+      "displacement": "Japanese_Roof_Tiles_vfgjddcew_2K_Displacement.jpg",
+      "bump": "Japanese_Roof_Tiles_vfgjddcew_2K_Bump.jpg"
+    },
+    "normalConvention": "source",
+    "resolution": [
+      2048,
+      1024
+    ],
+    "license": "User supplied; original asset license applies",
+    "reduceRepeat": false,
+    "masonryAtlas": false,
+    "stochasticStone": false,
+    "atlasPitch": [
+      0,
+      0
+    ],
+    "roofAtlas": true,
+    "roofPitch": [
+      0.2857142857142857,
+      0.2857142857142857
+    ],
+    "roofStagger": false
+  },
+  {
+    "id": "tjemebuew",
+    "name": "Marble Tiles",
+    "roles": [
+      "floor",
+      "facade"
+    ],
+    "metres": [
+      2.0,
+      2.0
+    ],
+    "heightMetres": 0.007,
+    "sourceHeight": "Marble_Tiles_tjemebuew_2K_Displacement.jpg",
+    "sourceArchive": "marble_tiles_tjemebuew_2k.zip",
+    "sourceSha256": "4e088e2cbdc234b427de41f15292e4e088dcaf46612a1bce33d7dabee6e07ea9",
+    "sourceMaps": {
+      "basecolor": "Marble_Tiles_tjemebuew_2K_BaseColor.jpg",
+      "normal": "Marble_Tiles_tjemebuew_2K_Normal.jpg",
+      "roughness": "Marble_Tiles_tjemebuew_2K_Roughness.jpg",
+      "ao": "Marble_Tiles_tjemebuew_2K_AO.jpg",
+      "displacement": "Marble_Tiles_tjemebuew_2K_Displacement.jpg",
+      "bump": "Marble_Tiles_tjemebuew_2K_Bump.jpg"
+    },
+    "normalConvention": "source",
+    "resolution": [
+      2048,
+      1024
+    ],
+    "license": "User supplied; original asset license applies",
+    "reduceRepeat": false,
+    "masonryAtlas": false,
+    "stochasticStone": false,
+    "atlasPitch": [
+      0,
+      0
+    ],
+    "roofAtlas": false,
+    "roofPitch": [
+      0,
+      0
+    ],
+    "roofStagger": false
+  },
+  {
+    "id": "tihlbh2l",
+    "name": "Monticello Rosewood Parquet",
+    "roles": [
+      "floor"
+    ],
+    "metres": [
+      2.0,
+      2.0
+    ],
+    "heightMetres": 0.001,
+    "sourceHeight": "Monticello_Rosewood_Parquet_tihlbh2l_2K_Bump.jpg",
+    "sourceArchive": "monticello_rosewood_parquet_tihlbh2l_2k.zip",
+    "sourceSha256": "7a8714f4143196b27b46ed5a51dce0f97353dd57c5b9e0e765aa29fbbb550e25",
+    "sourceMaps": {
+      "basecolor": "Monticello_Rosewood_Parquet_tihlbh2l_2K_BaseColor.jpg",
+      "normal": "Monticello_Rosewood_Parquet_tihlbh2l_2K_Normal.jpg",
+      "roughness": "Monticello_Rosewood_Parquet_tihlbh2l_2K_Roughness.jpg",
+      "ao": "Monticello_Rosewood_Parquet_tihlbh2l_2K_AO.jpg",
+      "displacement": null,
+      "bump": "Monticello_Rosewood_Parquet_tihlbh2l_2K_Bump.jpg"
+    },
+    "normalConvention": "source",
+    "resolution": [
+      2048,
+      1024
+    ],
+    "license": "User supplied; original asset license applies",
+    "reduceRepeat": false,
+    "masonryAtlas": false,
+    "stochasticStone": false,
+    "atlasPitch": [
+      0,
+      0
+    ],
+    "roofAtlas": false,
+    "roofPitch": [
+      0,
+      0
+    ],
+    "roofStagger": false
+  },
+  {
+    "id": "ucsmdjiew",
+    "name": "Painted Roof Tiles",
+    "roles": [
+      "roof"
+    ],
+    "metres": [
+      2.0,
+      2.0
+    ],
+    "heightMetres": 0.09,
+    "sourceHeight": "Painted_Roof_Tiles_ucsmdjiew_2K_Displacement.jpg",
+    "sourceArchive": "painted_roof_tiles_ucsmdjiew_2k.zip",
+    "sourceSha256": "6cd7336a3d77db31451cb66795d949b57070f16217700448692799558921b117",
+    "sourceMaps": {
+      "basecolor": "Painted_Roof_Tiles_ucsmdjiew_2K_BaseColor.jpg",
+      "normal": "Painted_Roof_Tiles_ucsmdjiew_2K_Normal.jpg",
+      "roughness": "Painted_Roof_Tiles_ucsmdjiew_2K_Roughness.jpg",
+      "ao": "Painted_Roof_Tiles_ucsmdjiew_2K_AO.jpg",
+      "displacement": "Painted_Roof_Tiles_ucsmdjiew_2K_Displacement.jpg",
+      "bump": "Painted_Roof_Tiles_ucsmdjiew_2K_Bump.jpg"
+    },
+    "normalConvention": "source",
+    "resolution": [
+      2048,
+      1024
+    ],
+    "license": "User supplied; original asset license applies",
+    "reduceRepeat": false,
+    "masonryAtlas": false,
+    "stochasticStone": false,
+    "atlasPitch": [
+      0,
+      0
+    ],
+    "roofAtlas": true,
+    "roofPitch": [
+      0.10526315789473684,
+      0.2222222222222222
+    ],
+    "roofStagger": true
+  },
+  {
+    "id": "sjdm2ml",
+    "name": "Rectangular Marble Tiles",
+    "roles": [
+      "floor",
+      "facade"
+    ],
+    "metres": [
+      2.0,
+      2.0
+    ],
+    "heightMetres": 0.019,
+    "sourceHeight": "Rectangular_Marble_Tiles_sjdm2ml_2K_Bump.jpg",
+    "sourceArchive": "rectangular_marble_tiles_sjdm2ml_2k.zip",
+    "sourceSha256": "2184d8747ad3c8f1807495154e5c64b070d1e8959547ce6bf0075891a65491ac",
+    "sourceMaps": {
+      "basecolor": "Rectangular_Marble_Tiles_sjdm2ml_2K_BaseColor.jpg",
+      "normal": "Rectangular_Marble_Tiles_sjdm2ml_2K_Normal.jpg",
+      "roughness": "Rectangular_Marble_Tiles_sjdm2ml_2K_Roughness.jpg",
+      "ao": "Rectangular_Marble_Tiles_sjdm2ml_2K_AO.jpg",
+      "displacement": null,
+      "bump": "Rectangular_Marble_Tiles_sjdm2ml_2K_Bump.jpg"
+    },
+    "normalConvention": "source",
+    "resolution": [
+      2048,
+      1024
+    ],
+    "license": "User supplied; original asset license applies",
+    "reduceRepeat": false,
+    "masonryAtlas": false,
+    "stochasticStone": false,
+    "atlasPitch": [
+      0,
+      0
+    ],
+    "roofAtlas": false,
+    "roofPitch": [
+      0,
+      0
+    ],
+    "roofStagger": false
+  },
+  {
+    "id": "tgzpcj3bw",
+    "name": "Red Brick Wall",
+    "roles": [
+      "facade"
+    ],
+    "metres": [
+      2.0,
+      2.0
+    ],
+    "heightMetres": 0.04,
+    "sourceHeight": "Red_Brick_Wall_tgzpcj3bw_2K_Displacement.jpg",
+    "sourceArchive": "red_brick_wall_tgzpcj3bw_2k.zip",
+    "sourceSha256": "812b41ba832669110f7cf7d35532e7550dda9be0b4d1af5414c5ee3dfc3d2028",
+    "sourceMaps": {
+      "basecolor": "Red_Brick_Wall_tgzpcj3bw_2K_BaseColor.jpg",
+      "normal": "Red_Brick_Wall_tgzpcj3bw_2K_Normal.jpg",
+      "roughness": "Red_Brick_Wall_tgzpcj3bw_2K_Roughness.jpg",
+      "ao": "Red_Brick_Wall_tgzpcj3bw_2K_AO.jpg",
+      "displacement": "Red_Brick_Wall_tgzpcj3bw_2K_Displacement.jpg",
+      "bump": "Red_Brick_Wall_tgzpcj3bw_2K_Bump.jpg"
+    },
+    "normalConvention": "source",
+    "resolution": [
+      2048,
+      1024
+    ],
+    "license": "User supplied; original asset license applies",
+    "reduceRepeat": true,
+    "colorConditioning": {
+      "method": "periodic log-luminance equalization",
+      "radiusMetres": 0.04,
+      "strength": 0.85,
+      "sourceSha256": "02c1e3bca7b907a8af5e75a22212e110e4bd42d47ebbcfa1a5525d11cd99dfa0",
+      "outputSha256": "f79e6c51780ccc3a0f1015753d07619d6d6115dd2c852bb764b1615b441441d5"
+    },
+    "masonryAtlas": true,
+    "stochasticStone": false,
+    "atlasPitch": [
+      0.3926,
+      0.1445
+    ],
+    "roofAtlas": false,
+    "roofPitch": [
+      0,
+      0
+    ],
+    "roofStagger": false
+  },
+  {
+    "id": "tg0kaaal",
+    "name": "Roman Mosaic",
+    "roles": [
+      "floor"
+    ],
+    "metres": [
+      1.0,
+      2.0
+    ],
+    "heightMetres": 0.026,
+    "sourceHeight": "Roman_Mosaic_tg0kaaal_2K_Displacement.jpg",
+    "sourceArchive": "roman_mosaic_tg0kaaal_2k.zip",
+    "sourceSha256": "8b25ffc27d5d994792d76a9a2c79c254c583df4ef8b7a4bb0c52f8c0a1d79ba2",
+    "sourceMaps": {
+      "basecolor": "Roman_Mosaic_tg0kaaal_2K_BaseColor.jpg",
+      "normal": "Roman_Mosaic_tg0kaaal_2K_Normal.jpg",
+      "roughness": "Roman_Mosaic_tg0kaaal_2K_Roughness.jpg",
+      "ao": "Roman_Mosaic_tg0kaaal_2K_AO.jpg",
+      "displacement": "Roman_Mosaic_tg0kaaal_2K_Displacement.jpg",
+      "bump": "Roman_Mosaic_tg0kaaal_2K_Bump.jpg"
+    },
+    "normalConvention": "source",
+    "resolution": [
+      2048,
+      1024
+    ],
+    "license": "User supplied; original asset license applies",
+    "reduceRepeat": false,
+    "masonryAtlas": false,
+    "stochasticStone": false,
+    "atlasPitch": [
+      0,
+      0
+    ],
+    "roofAtlas": false,
+    "roofPitch": [
+      0,
+      0
+    ],
+    "roofStagger": false
+  },
+  {
+    "id": "tk4gcgldy",
+    "name": "Roof Tiles",
+    "roles": [
+      "roof"
+    ],
+    "metres": [
+      2.0,
+      2.0
+    ],
+    "heightMetres": 0.014,
+    "sourceHeight": "Roof_Tiles_tk4gcgldy_2K_Displacement.jpg",
+    "sourceArchive": "roof_tiles_tk4gcgldy_2k.zip",
+    "sourceSha256": "42202cfe65d58126e6b1eb9608c962c964687e5a56bc654c13745bb47cf53d8d",
+    "sourceMaps": {
+      "basecolor": "Roof_Tiles_tk4gcgldy_2K_BaseColor.jpg",
+      "normal": "Roof_Tiles_tk4gcgldy_2K_Normal.jpg",
+      "roughness": "Roof_Tiles_tk4gcgldy_2K_Roughness.jpg",
+      "ao": "Roof_Tiles_tk4gcgldy_2K_AO.jpg",
+      "displacement": "Roof_Tiles_tk4gcgldy_2K_Displacement.jpg",
+      "bump": "Roof_Tiles_tk4gcgldy_2K_Bump.jpg"
+    },
+    "normalConvention": "source",
+    "resolution": [
+      2048,
+      1024
+    ],
+    "license": "User supplied; original asset license applies",
+    "reduceRepeat": false,
+    "masonryAtlas": false,
+    "stochasticStone": false,
+    "atlasPitch": [
+      0,
+      0
+    ],
+    "roofAtlas": true,
+    "roofPitch": [
+      0.25,
+      0.2222222222222222
+    ],
+    "roofStagger": true
+  },
+  {
+    "id": "tlolfgwfw",
+    "name": "Roof Tiles",
+    "roles": [
+      "roof"
+    ],
+    "metres": [
+      1.0,
+      1.0
+    ],
+    "heightMetres": 0.095,
+    "sourceHeight": "Roof_Tiles_tlolfgwfw_2K_Displacement.jpg",
+    "sourceArchive": "roof_tiles_tlolfgwfw_2k.zip",
+    "sourceSha256": "726a2eb7a377b0308645decce834514686d9c1cf91d813b457ce2efce20c72ee",
+    "sourceMaps": {
+      "basecolor": "Roof_Tiles_tlolfgwfw_2K_BaseColor.jpg",
+      "normal": "Roof_Tiles_tlolfgwfw_2K_Normal.jpg",
+      "roughness": "Roof_Tiles_tlolfgwfw_2K_Roughness.jpg",
+      "ao": "Roof_Tiles_tlolfgwfw_2K_AO.jpg",
+      "displacement": "Roof_Tiles_tlolfgwfw_2K_Displacement.jpg",
+      "bump": "Roof_Tiles_tlolfgwfw_2K_Bump.jpg"
+    },
+    "normalConvention": "source",
+    "resolution": [
+      2048,
+      1024
+    ],
+    "license": "User supplied; original asset license applies",
+    "reduceRepeat": false,
+    "masonryAtlas": false,
+    "stochasticStone": false,
+    "atlasPitch": [
+      0,
+      0
+    ],
+    "roofAtlas": true,
+    "roofPitch": [
+      0.16666666666666666,
+      0.3333333333333333
+    ],
+    "roofStagger": false
+  },
+  {
+    "id": "uekndggo",
+    "name": "Roof Tiles",
+    "roles": [
+      "roof"
+    ],
+    "metres": [
+      1.0,
+      1.0
+    ],
+    "heightMetres": 0.076,
+    "sourceHeight": "Roof_Tiles_uekndggo_2K_Displacement.jpg",
+    "sourceArchive": "roof_tiles_uekndggo_2k.zip",
+    "sourceSha256": "07a57af8792a45018ad2b5e224504b78d191a12085970b9edb2eba7106056d07",
+    "sourceMaps": {
+      "basecolor": "Roof_Tiles_uekndggo_2K_BaseColor.jpg",
+      "normal": "Roof_Tiles_uekndggo_2K_Normal.jpg",
+      "roughness": "Roof_Tiles_uekndggo_2K_Roughness.jpg",
+      "ao": "Roof_Tiles_uekndggo_2K_AO.jpg",
+      "displacement": "Roof_Tiles_uekndggo_2K_Displacement.jpg",
+      "bump": "Roof_Tiles_uekndggo_2K_Bump.jpg"
+    },
+    "normalConvention": "source",
+    "resolution": [
+      2048,
+      1024
+    ],
+    "license": "User supplied; original asset license applies",
+    "reduceRepeat": false,
+    "masonryAtlas": false,
+    "stochasticStone": false,
+    "atlasPitch": [
+      0,
+      0
+    ],
+    "roofAtlas": true,
+    "roofPitch": [
+      0.2,
+      0.3333333333333333
+    ],
+    "roofStagger": false
+  },
+  {
+    "id": "uekoaezo",
+    "name": "Roof Tiles",
+    "roles": [
+      "roof"
+    ],
+    "metres": [
+      1.0,
+      1.0
+    ],
+    "heightMetres": 0.108,
+    "sourceHeight": "Roof_Tiles_uekoaezo_2K_Displacement.jpg",
+    "sourceArchive": "roof_tiles_uekoaezo_2k.zip",
+    "sourceSha256": "85e2e850a0cddf93e0c38d1a71bd1f0e6a3d8445598937eaa297755bed04e9c0",
+    "sourceMaps": {
+      "basecolor": "Roof_Tiles_uekoaezo_2K_BaseColor.jpg",
+      "normal": "Roof_Tiles_uekoaezo_2K_Normal.jpg",
+      "roughness": "Roof_Tiles_uekoaezo_2K_Roughness.jpg",
+      "ao": "Roof_Tiles_uekoaezo_2K_AO.jpg",
+      "displacement": "Roof_Tiles_uekoaezo_2K_Displacement.jpg",
+      "bump": "Roof_Tiles_uekoaezo_2K_Bump.jpg"
+    },
+    "normalConvention": "source",
+    "resolution": [
+      2048,
+      1024
+    ],
+    "license": "User supplied; original asset license applies",
+    "reduceRepeat": false,
+    "masonryAtlas": false,
+    "stochasticStone": false,
+    "atlasPitch": [
+      0,
+      0
+    ],
+    "roofAtlas": true,
+    "roofPitch": [
+      0.2,
+      0.3333333333333333
+    ],
+    "roofStagger": false
+  },
+  {
+    "id": "wgildfbv",
+    "name": "Seychelles Beige Marble Tiles",
+    "roles": [
+      "floor",
+      "facade"
+    ],
+    "metres": [
+      0.6,
+      0.6
+    ],
+    "heightMetres": 0.003,
+    "sourceHeight": "Seychelles_Beige_Marble_Tiles_wgildfbv_2K_Displacement.jpg",
+    "sourceArchive": "seychelles_beige_marble_tiles_wgildfbv_2k.zip",
+    "sourceSha256": "32b592e50d22cb403dbafd89bf9ff263395f55b28c93ddf1ae7b01f9002cee7b",
+    "sourceMaps": {
+      "basecolor": "Seychelles_Beige_Marble_Tiles_wgildfbv_2K_BaseColor.jpg",
+      "normal": "Seychelles_Beige_Marble_Tiles_wgildfbv_2K_Normal.jpg",
+      "roughness": "Seychelles_Beige_Marble_Tiles_wgildfbv_2K_Roughness.jpg",
+      "ao": "Seychelles_Beige_Marble_Tiles_wgildfbv_2K_AO.jpg",
+      "displacement": "Seychelles_Beige_Marble_Tiles_wgildfbv_2K_Displacement.jpg",
+      "bump": "Seychelles_Beige_Marble_Tiles_wgildfbv_2K_Bump.jpg"
+    },
+    "normalConvention": "source",
+    "resolution": [
+      2048,
+      1024
+    ],
+    "license": "User supplied; original asset license applies",
+    "reduceRepeat": false,
+    "masonryAtlas": false,
+    "stochasticStone": false,
+    "atlasPitch": [
+      0,
+      0
+    ],
+    "roofAtlas": false,
+    "roofPitch": [
+      0,
+      0
+    ],
+    "roofStagger": false
+  },
+  {
+    "id": "ubylfdeg",
+    "name": "Stacked Stone Tiles",
+    "roles": [
+      "floor",
+      "facade"
+    ],
+    "metres": [
+      1.0,
+      1.0
+    ],
+    "heightMetres": 0.051,
+    "sourceHeight": "Stacked_Stone_Tiles_ubylfdeg_2K_Displacement.jpg",
+    "sourceArchive": "stacked_stone_tiles_ubylfdeg_2k.zip",
+    "sourceSha256": "e59c7d55f8226790a24ad202a51879cc28040989eb30aca3dff9e5ca349b99fa",
+    "sourceMaps": {
+      "basecolor": "Stacked_Stone_Tiles_ubylfdeg_2K_BaseColor.jpg",
+      "normal": "Stacked_Stone_Tiles_ubylfdeg_2K_Normal.jpg",
+      "roughness": "Stacked_Stone_Tiles_ubylfdeg_2K_Roughness.jpg",
+      "ao": "Stacked_Stone_Tiles_ubylfdeg_2K_AO.jpg",
+      "displacement": "Stacked_Stone_Tiles_ubylfdeg_2K_Displacement.jpg",
+      "bump": "Stacked_Stone_Tiles_ubylfdeg_2K_Bump.jpg"
+    },
+    "normalConvention": "source",
+    "resolution": [
+      2048,
+      1024
+    ],
+    "license": "User supplied; original asset license applies",
+    "reduceRepeat": false,
+    "masonryAtlas": false,
+    "stochasticStone": false,
+    "atlasPitch": [
+      0,
+      0
+    ],
+    "roofAtlas": false,
+    "roofPitch": [
+      0,
+      0
+    ],
+    "roofStagger": false
+  },
+  {
+    "id": "uizjbdpew",
+    "name": "Stone Pavement",
+    "roles": [
+      "floor",
+      "facade"
+    ],
+    "metres": [
+      2.0,
+      2.0
+    ],
+    "heightMetres": 0.01,
+    "sourceHeight": "Stone_Pavement_uizjbdpew_2K_Displacement.jpg",
+    "sourceArchive": "stone_pavement_uizjbdpew_2k.zip",
+    "sourceSha256": "637887370f4b64b4496ef2dfcacf7016f391e94f4fb43b4e7d00ac35fbb1bb4d",
+    "sourceMaps": {
+      "basecolor": "Stone_Pavement_uizjbdpew_2K_BaseColor.jpg",
+      "normal": "Stone_Pavement_uizjbdpew_2K_Normal.jpg",
+      "roughness": "Stone_Pavement_uizjbdpew_2K_Roughness.jpg",
+      "ao": "Stone_Pavement_uizjbdpew_2K_AO.jpg",
+      "displacement": "Stone_Pavement_uizjbdpew_2K_Displacement.jpg",
+      "bump": "Stone_Pavement_uizjbdpew_2K_Bump.jpg"
+    },
+    "normalConvention": "source",
+    "resolution": [
+      2048,
+      1024
+    ],
+    "license": "User supplied; original asset license applies",
+    "reduceRepeat": false,
+    "masonryAtlas": true,
+    "stochasticStone": false,
+    "atlasPitch": [
+      0.2852,
+      0.1426
+    ],
+    "roofAtlas": false,
+    "roofPitch": [
+      0,
+      0
+    ],
+    "roofStagger": false
+  },
+  {
+    "id": "rfyhr1p0",
+    "name": "Stone Surface",
+    "roles": [
+      "floor",
+      "facade"
+    ],
+    "metres": [
+      0.4,
+      0.4
+    ],
+    "heightMetres": 0.003,
+    "sourceHeight": "Stone_Surface_rfyhr1p0_2K_Displacement.jpg",
+    "sourceArchive": "stone_surface_rfyhr1p0_2k.zip",
+    "sourceSha256": "33387a2133a9cd691830b9486697a644e3b10981b7e0dd1c4b2f2db07e667478",
+    "sourceMaps": {
+      "basecolor": "Stone_Surface_rfyhr1p0_2K_BaseColor.jpg",
+      "normal": "Stone_Surface_rfyhr1p0_2K_Normal.jpg",
+      "roughness": "Stone_Surface_rfyhr1p0_2K_Roughness.jpg",
+      "ao": "Stone_Surface_rfyhr1p0_2K_AO.jpg",
+      "displacement": "Stone_Surface_rfyhr1p0_2K_Displacement.jpg",
+      "bump": "Stone_Surface_rfyhr1p0_2K_Bump.jpg"
+    },
+    "normalConvention": "source",
+    "resolution": [
+      2048,
+      1024
+    ],
+    "license": "User supplied; original asset license applies",
+    "reduceRepeat": false,
+    "masonryAtlas": false,
+    "stochasticStone": false,
+    "atlasPitch": [
+      0,
+      0
+    ],
+    "roofAtlas": false,
+    "roofPitch": [
+      0,
+      0
+    ],
+    "roofStagger": false
+  },
+  {
+    "id": "tgshdjwk",
+    "name": "Thai Brick Wall",
+    "roles": [
+      "facade"
+    ],
+    "metres": [
+      2.0,
+      2.0
+    ],
+    "heightMetres": 0.025,
+    "sourceHeight": "Thai_Brick_Wall_tgshdjwk_2K_Displacement.jpg",
+    "sourceArchive": "thai_brick_wall_tgshdjwk_2k.zip",
+    "sourceSha256": "c3f3a54dcca86389d381e7df93a6f9876e545a92846c19fab0efef11bca234c5",
+    "sourceMaps": {
+      "basecolor": "Thai_Brick_Wall_tgshdjwk_2K_BaseColor.jpg",
+      "normal": "Thai_Brick_Wall_tgshdjwk_2K_Normal.jpg",
+      "roughness": "Thai_Brick_Wall_tgshdjwk_2K_Roughness.jpg",
+      "ao": "Thai_Brick_Wall_tgshdjwk_2K_AO.jpg",
+      "displacement": "Thai_Brick_Wall_tgshdjwk_2K_Displacement.jpg",
+      "bump": "Thai_Brick_Wall_tgshdjwk_2K_Bump.jpg"
+    },
+    "normalConvention": "source",
+    "resolution": [
+      2048,
+      1024
+    ],
+    "license": "User supplied; original asset license applies",
+    "reduceRepeat": true,
+    "colorConditioning": {
+      "method": "periodic log-luminance equalization",
+      "radiusMetres": 0.04,
+      "strength": 0.85,
+      "sourceSha256": "77b78a2b5f50e5a0c465a7605890cee97ec646a87918706ef9c1a649e155d524",
+      "outputSha256": "f242eb94aa161fba821e5013a36965ee94e4adcd9f82f84b5c7eb8f8bcbea070"
+    },
+    "masonryAtlas": true,
+    "stochasticStone": false,
+    "atlasPitch": [
+      0.4795,
+      0.25
+    ],
+    "roofAtlas": false,
+    "roofPitch": [
+      0,
+      0
+    ],
+    "roofStagger": false
+  },
+  {
+    "id": "tcnjbhlc",
+    "name": "Varnished Redwood Burl Veneer",
+    "roles": [
+      "floor"
+    ],
+    "metres": [
+      1.0,
+      1.0
+    ],
+    "heightMetres": 0,
+    "sourceHeight": null,
+    "sourceArchive": "varnished_redwood_burl_veneer_tcnjbhlc_2k.zip",
+    "sourceSha256": "779868d482e819f81751391e060e8a37718ea590660ee7e000bb2477c618a4ec",
+    "sourceMaps": {
+      "basecolor": "Varnished_Redwood_Burl_Veneer_tcnjbhlc_2K_BaseColor.jpg",
+      "normal": "Varnished_Redwood_Burl_Veneer_tcnjbhlc_2K_Normal.jpg",
+      "roughness": "Varnished_Redwood_Burl_Veneer_tcnjbhlc_2K_Roughness.jpg",
+      "ao": null,
+      "displacement": null,
+      "bump": null
+    },
+    "normalConvention": "source",
+    "resolution": [
+      2048,
+      1024
+    ],
+    "license": "User supplied; original asset license applies",
+    "reduceRepeat": false,
+    "masonryAtlas": false,
+    "stochasticStone": false,
+    "atlasPitch": [
+      0,
+      0
+    ],
+    "roofAtlas": false,
+    "roofPitch": [
+      0,
+      0
+    ],
+    "roofStagger": false
+  },
+  {
+    "id": "tbykeacs",
+    "name": "Wooden Beach Decking",
+    "roles": [
+      "floor"
+    ],
+    "metres": [
+      2.0,
+      2.0
+    ],
+    "heightMetres": 0.071,
+    "sourceHeight": "Wooden_Beach_Decking_tbykeacs_2K_Displacement.jpg",
+    "sourceArchive": "wooden_beach_decking_tbykeacs_2k.zip",
+    "sourceSha256": "9f553069d3602defb9de6079461aaf11f7bee0cdb5c9bdb430c62368e428514a",
+    "sourceMaps": {
+      "basecolor": "Wooden_Beach_Decking_tbykeacs_2K_BaseColor.jpg",
+      "normal": "Wooden_Beach_Decking_tbykeacs_2K_Normal.jpg",
+      "roughness": "Wooden_Beach_Decking_tbykeacs_2K_Roughness.jpg",
+      "ao": "Wooden_Beach_Decking_tbykeacs_2K_AO.jpg",
+      "displacement": "Wooden_Beach_Decking_tbykeacs_2K_Displacement.jpg",
+      "bump": "Wooden_Beach_Decking_tbykeacs_2K_Bump.jpg"
+    },
+    "normalConvention": "source",
+    "resolution": [
+      2048,
+      1024
+    ],
+    "license": "User supplied; original asset license applies",
+    "reduceRepeat": false,
+    "masonryAtlas": false,
+    "stochasticStone": false,
+    "atlasPitch": [
+      0,
+      0
+    ],
+    "roofAtlas": false,
+    "roofPitch": [
+      0,
+      0
+    ],
+    "roofStagger": false
+  },
+  {
+    "id": "wdipfjw",
+    "name": "Wooden Floor",
+    "roles": [
+      "floor"
+    ],
+    "metres": [
+      2.0,
+      2.0
+    ],
+    "heightMetres": 0.004,
+    "sourceHeight": "Wooden_Floor_wdipfjw_2K_Displacement.jpg",
+    "sourceArchive": "wooden_floor_wdipfjw_2k.zip",
+    "sourceSha256": "04094f2e1460d745839e47de3f68a24b7580cc3a5497d0031c035a75ea871906",
+    "sourceMaps": {
+      "basecolor": "Wooden_Floor_wdipfjw_2K_BaseColor.jpg",
+      "normal": "Wooden_Floor_wdipfjw_2K_Normal.jpg",
+      "roughness": "Wooden_Floor_wdipfjw_2K_Roughness.jpg",
+      "ao": "Wooden_Floor_wdipfjw_2K_AO.jpg",
+      "displacement": "Wooden_Floor_wdipfjw_2K_Displacement.jpg",
+      "bump": "Wooden_Floor_wdipfjw_2K_Bump.jpg"
+    },
+    "normalConvention": "source",
+    "resolution": [
+      2048,
+      1024
+    ],
+    "license": "User supplied; original asset license applies",
+    "reduceRepeat": false,
+    "masonryAtlas": false,
+    "stochasticStone": false,
+    "atlasPitch": [
+      0,
+      0
+    ],
+    "roofAtlas": false,
+    "roofPitch": [
+      0,
+      0
+    ],
+    "roofStagger": false
+  },
+  {
+    "id": "vlznbajfw",
+    "name": "Wooden Planks",
+    "roles": [
+      "floor"
+    ],
+    "metres": [
+      2.0,
+      2.0
+    ],
+    "heightMetres": 0.026,
+    "sourceHeight": "Wooden_Planks_vlznbajfw_2K_Bump.jpg",
+    "sourceArchive": "wooden_planks_vlznbajfw_2k.zip",
+    "sourceSha256": "205079a08b1fe6150ba9b889c99c83e04dc31ed91a0d03d8ab2d31ee359da682",
+    "sourceMaps": {
+      "basecolor": "Wooden_Planks_vlznbajfw_2K_BaseColor.jpg",
+      "normal": "Wooden_Planks_vlznbajfw_2K_Normal.jpg",
+      "roughness": "Wooden_Planks_vlznbajfw_2K_Roughness.jpg",
+      "ao": "Wooden_Planks_vlznbajfw_2K_AO.jpg",
+      "displacement": null,
+      "bump": "Wooden_Planks_vlznbajfw_2K_Bump.jpg"
+    },
+    "normalConvention": "source",
+    "resolution": [
+      2048,
+      1024
+    ],
+    "license": "User supplied; original asset license applies",
+    "reduceRepeat": false,
+    "masonryAtlas": false,
+    "stochasticStone": false,
+    "atlasPitch": [
+      0,
+      0
+    ],
+    "roofAtlas": false,
+    "roofPitch": [
+      0,
+      0
+    ],
+    "roofStagger": false
+  },
+  {
+    "id": "ugcwcevaw",
+    "name": "Worn Wooden Floor",
+    "roles": [
+      "floor"
+    ],
+    "metres": [
+      4.0,
+      4.0
+    ],
+    "heightMetres": 0.016,
+    "sourceHeight": "Worn_Wooden_Floor_ugcwcevaw_2K_Bump.jpg",
+    "sourceArchive": "worn_wooden_floor_ugcwcevaw_2k.zip",
+    "sourceSha256": "aab8479b309efebcd32f0677c04d48dd46264551baba197eb8c8b99c0c070262",
+    "sourceMaps": {
+      "basecolor": "Worn_Wooden_Floor_ugcwcevaw_2K_BaseColor.jpg",
+      "normal": "Worn_Wooden_Floor_ugcwcevaw_2K_Normal.jpg",
+      "roughness": "Worn_Wooden_Floor_ugcwcevaw_2K_Roughness.jpg",
+      "ao": "Worn_Wooden_Floor_ugcwcevaw_2K_AO.jpg",
+      "displacement": null,
+      "bump": "Worn_Wooden_Floor_ugcwcevaw_2K_Bump.jpg"
+    },
+    "normalConvention": "source",
+    "resolution": [
+      2048,
+      1024
+    ],
+    "license": "User supplied; original asset license applies",
+    "reduceRepeat": false,
+    "masonryAtlas": false,
+    "stochasticStone": false,
+    "atlasPitch": [
+      0,
+      0
+    ],
+    "roofAtlas": false,
+    "roofPitch": [
+      0,
+      0
+    ],
+    "roofStagger": false
+  },
+  {
+    "id": "wcvieg3n",
+    "name": "Worn Wooden Planks",
+    "roles": [
+      "floor"
+    ],
+    "metres": [
+      2.0,
+      2.0
+    ],
+    "heightMetres": 0.009,
+    "sourceHeight": "Worn_Wooden_Planks_wcvieg3n_2K_Displacement.jpg",
+    "sourceArchive": "worn_wooden_planks_wcvieg3n_2k.zip",
+    "sourceSha256": "d985e778a2a66003615f1cb72f04df5431e39e981265605dbc447df69f8f74e7",
+    "sourceMaps": {
+      "basecolor": "Worn_Wooden_Planks_wcvieg3n_2K_BaseColor.jpg",
+      "normal": "Worn_Wooden_Planks_wcvieg3n_2K_Normal.jpg",
+      "roughness": "Worn_Wooden_Planks_wcvieg3n_2K_Roughness.jpg",
+      "ao": "Worn_Wooden_Planks_wcvieg3n_2K_AO.jpg",
+      "displacement": "Worn_Wooden_Planks_wcvieg3n_2K_Displacement.jpg",
+      "bump": "Worn_Wooden_Planks_wcvieg3n_2K_Bump.jpg"
+    },
+    "normalConvention": "source",
+    "resolution": [
+      2048,
+      1024
+    ],
+    "license": "User supplied; original asset license applies",
+    "reduceRepeat": false,
+    "masonryAtlas": false,
+    "stochasticStone": false,
+    "atlasPitch": [
+      0,
+      0
+    ],
+    "roofAtlas": false,
+    "roofPitch": [
+      0,
+      0
+    ],
+    "roofStagger": false
+  },
+  {
+    "id": "tgzkdehv",
+    "name": "Ziarat White Marble",
+    "roles": [
+      "floor",
+      "facade"
+    ],
+    "metres": [
+      2.0,
+      2.0
+    ],
+    "heightMetres": 0,
+    "sourceHeight": null,
+    "sourceArchive": "ziarat_white_marble_tgzkdehv_2k.zip",
+    "sourceSha256": "dcfdf1c8b33c724f195a437e8b784cb00ee3e2fe6b8e0e8e7d11e1d57664f374",
+    "sourceMaps": {
+      "basecolor": "Ziarat_White_Marble_tgzkdehv_2K_BaseColor.jpg",
+      "normal": "Ziarat_White_Marble_tgzkdehv_2K_Normal.jpg",
+      "roughness": "Ziarat_White_Marble_tgzkdehv_2K_Roughness.jpg",
+      "ao": null,
+      "displacement": null,
+      "bump": null
+    },
+    "normalConvention": "source",
+    "resolution": [
+      2048,
+      1024
+    ],
+    "license": "User supplied; original asset license applies",
+    "reduceRepeat": false,
+    "masonryAtlas": false,
+    "stochasticStone": false,
+    "atlasPitch": [
+      0,
+      0
+    ],
+    "roofAtlas": false,
+    "roofPitch": [
+      0,
+      0
+    ],
+    "roofStagger": false
+  }
+]

@@ -1,0 +1,23 @@
+import type {SiteModel} from './siteData.ts';
+
+/** Seat exterior joinery in the reveal. The sash plane is common
+ * to windows and balcony doors; the frame ends before the inward hinge.
+ * All positions come from the wall/room geometry, never the camera. */
+export function seatDomesticJoinery(model:SiteModel){
+ for(const o of model.openings){
+  if(o.type==='passage')continue;
+  const w=model.walls.find(w=>w.id===o.wallId)!;if(!w.exterior)continue;
+  const r=model.rooms.find(r=>w.rooms.includes(r.id));if(!r)continue;
+  const axis=w.axis==='x'?2:0,mid=axis===2?(r.z0+r.z1)/2:(r.x0+r.x1)/2;
+  const sign=mid>w.at?1:-1;
+  const entrance=o.type==='door'&&!o.glazed&&o.connects.includes('outside')&&(o.level??0)===0;
+  const leafDepth=o.type==='window'?50:entrance?70:40;
+  o.mountOffset=sign*(w.thickness/2-40);
+  const depth=Math.min(80,w.thickness-80),back=o.mountOffset-sign*(leafDepth/2+4);
+  const center=(w.at+back-sign*depth/2-(axis===2?model.depth:model.width)/2)/1000;
+  for(const p of model.parts){
+   if(p.kind!=='frame'||p.openingId!==o.id||p.id.startsWith('entry:portal-'))continue;
+   p.size[axis]=depth/1000;p.center[axis]=center;
+  }
+ }
+}

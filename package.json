@@ -28,9 +28,13 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --test tests/*.test.mjs",
+    "package:release": "node tools/package-release.mjs",
+    "verify:deployment": "node tools/verify-deployment.mjs"
   },
   "devDependencies": {
+    "gltf-validator": "^2.0.0-dev.3.10",
     "typescript": "^7.0.2",
     "vite": "^8.3.0"
   }

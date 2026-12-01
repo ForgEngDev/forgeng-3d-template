@@ -1,0 +1,401 @@
+{
+  "version": 1,
+  "measuredAt": "2026-11-15T15:04:24.284Z",
+  "node": "v25.2.0",
+  "method": "one warm-up + median of repeated Node CPU runs; submitted opaque finish geometry only, not GPU time",
+  "preset": "family",
+  "seed": 1,
+  "form": "rectangle",
+  "rows": [
+    {
+      "family": "house",
+      "floors": 2,
+      "parts": 1413,
+      "batches": 224,
+      "activeDraws": 147,
+      "triangles": 4380,
+      "rawTriangles": 9352,
+      "allocatedInstances": 28672,
+      "generateMs": 13.020299999999907,
+      "planMs": 141.15930000000003,
+      "samples": [
+        {
+          "generateMs": 24.94920000000002,
+          "planMs": 149.6547
+        },
+        {
+          "generateMs": 13.020299999999907,
+          "planMs": 141.15930000000003
+        },
+        {
+          "generateMs": 11.90319999999997,
+          "planMs": 138.96339999999998
+        }
+      ]
+    },
+    {
+      "family": "residential",
+      "floors": 4,
+      "parts": 2071,
+      "batches": 367,
+      "activeDraws": 281,
+      "triangles": 7322,
+      "rawTriangles": 16852,
+      "allocatedInstances": 47232,
+      "generateMs": 16.980099999999993,
+      "planMs": 195.76929999999993,
+      "samples": [
+        {
+          "generateMs": 18.832999999999856,
+          "planMs": 209.144
+        },
+        {
+          "generateMs": 12.413900000000012,
+          "planMs": 195.76929999999993
+        },
+        {
+          "generateMs": 16.980099999999993,
+          "planMs": 190.08780000000002
+        }
+      ]
+    },
+    {
+      "family": "office",
+      "floors": 6,
+      "parts": 2026,
+      "batches": 223,
+      "activeDraws": 140,
+      "triangles": 6922,
+      "rawTriangles": 16656,
+      "allocatedInstances": 28544,
+      "generateMs": 12.538099999999986,
+      "planMs": 170.3829999999998,
+      "samples": [
+        {
+          "generateMs": 12.538099999999986,
+          "planMs": 170.3829999999998
+        },
+        {
+          "generateMs": 14.716800000000148,
+          "planMs": 158.76729999999998
+        },
+        {
+          "generateMs": 11.010099999999966,
+          "planMs": 177.82920000000013
+        }
+      ]
+    },
+    {
+      "family": "tower",
+      "floors": 16,
+      "parts": 6789,
+      "batches": 308,
+      "activeDraws": 201,
+      "triangles": 27300,
+      "rawTriangles": 54552,
+      "allocatedInstances": 42112,
+      "generateMs": 53.38250000000062,
+      "planMs": 595.5675999999994,
+      "samples": [
+        {
+          "generateMs": 46.6854000000003,
+          "planMs": 603.1259999999997
+        },
+        {
+          "generateMs": 55.42880000000014,
+          "planMs": 545.8755000000001
+        },
+        {
+          "generateMs": 53.38250000000062,
+          "planMs": 595.5675999999994
+        }
+      ]
+    },
+    {
+      "family": "supertall",
+      "floors": 160,
+      "parts": 76647,
+      "batches": 189,
+      "activeDraws": 121,
+      "triangles": 721892,
+      "rawTriangles": 764742,
+      "allocatedInstances": 127104,
+      "generateMs": 238.6695000000036,
+      "planMs": 9601.0568,
+      "samples": [
+        {
+          "generateMs": 226.1355999999996,
+          "planMs": 9601.0568
+        },
+        {
+          "generateMs": 243.2976000000017,
+          "planMs": 9409.478200000001
+        },
+        {
+          "generateMs": 238.6695000000036,
+          "planMs": 9802.8966
+        }
+      ]
+    },
+    {
+      "family": "industrial",
+      "floors": 1,
+      "parts": 212,
+      "batches": 110,
+      "activeDraws": 60,
+      "triangles": 886,
+      "rawTriangles": 2052,
+      "allocatedInstances": 14080,
+      "generateMs": 0.7634000000034575,
+      "planMs": 15.062799999999697,
+      "samples": [
+        {
+          "generateMs": 0.7634000000034575,
+          "planMs": 18.716999999996915
+        },
+        {
+          "generateMs": 0.7618000000002212,
+          "planMs": 13.83299999999872
+        },
+        {
+          "generateMs": 0.8082999999969616,
+          "planMs": 15.062799999999697
+        }
+      ]
+    },
+    {
+      "family": "hotel",
+      "floors": 6,
+      "parts": 2143,
+      "batches": 438,
+      "activeDraws": 358,
+      "triangles": 9980,
+      "rawTriangles": 23720,
+      "allocatedInstances": 56704,
+      "generateMs": 9.77450000000681,
+      "planMs": 255.98979999999574,
+      "samples": [
+        {
+          "generateMs": 9.670799999999872,
+          "planMs": 263.92840000000433
+        },
+        {
+          "generateMs": 9.825799999998708,
+          "planMs": 250.60059999999794
+        },
+        {
+          "generateMs": 9.77450000000681,
+          "planMs": 255.98979999999574
+        }
+      ]
+    },
+    {
+      "family": "theater",
+      "floors": 2,
+      "parts": 2543,
+      "batches": 260,
+      "activeDraws": 147,
+      "triangles": 33036,
+      "rawTriangles": 45044,
+      "allocatedInstances": 33792,
+      "generateMs": 10.753999999993539,
+      "planMs": 487.95210000000225,
+      "samples": [
+        {
+          "generateMs": 10.753999999993539,
+          "planMs": 504.37510000000475
+        },
+        {
+          "generateMs": 8.360899999999674,
+          "planMs": 487.95210000000225
+        },
+        {
+          "generateMs": 10.845800000002782,
+          "planMs": 459.2056999999986
+        }
+      ]
+    },
+    {
+      "family": "opera",
+      "floors": 2,
+      "parts": 2249,
+      "batches": 232,
+      "activeDraws": 132,
+      "triangles": 14536,
+      "rawTriangles": 25992,
+      "allocatedInstances": 29952,
+      "generateMs": 8.14900000000489,
+      "planMs": 242.04789999999775,
+      "samples": [
+        {
+          "generateMs": 10.472200000003795,
+          "planMs": 214.6348999999973
+        },
+        {
+          "generateMs": 7.138699999995879,
+          "planMs": 242.04789999999775
+        },
+        {
+          "generateMs": 8.14900000000489,
+          "planMs": 244.23240000000078
+        }
+      ]
+    },
+    {
+      "family": "assembly",
+      "floors": 3,
+      "parts": 3512,
+      "batches": 260,
+      "activeDraws": 147,
+      "triangles": 48596,
+      "rawTriangles": 65108,
+      "allocatedInstances": 35200,
+      "generateMs": 9.46140000000014,
+      "planMs": 672.6088999999993,
+      "samples": [
+        {
+          "generateMs": 11.824000000000524,
+          "planMs": 669.5319999999992
+        },
+        {
+          "generateMs": 9.46140000000014,
+          "planMs": 672.6088999999993
+        },
+        {
+          "generateMs": 8.07890000000043,
+          "planMs": 731.1805999999997
+        }
+      ]
+    },
+    {
+      "family": "university",
+      "floors": 3,
+      "parts": 3514,
+      "batches": 263,
+      "activeDraws": 149,
+      "triangles": 48256,
+      "rawTriangles": 64784,
+      "allocatedInstances": 35584,
+      "generateMs": 13.249599999995553,
+      "planMs": 792.0201000000015,
+      "samples": [
+        {
+          "generateMs": 15.169199999996636,
+          "planMs": 729.8032000000021
+        },
+        {
+          "generateMs": 13.249599999995553,
+          "planMs": 792.0201000000015
+        },
+        {
+          "generateMs": 11.546500000004016,
+          "planMs": 822.9441999999981
+        }
+      ]
+    },
+    {
+      "family": "palace",
+      "floors": 3,
+      "parts": 3516,
+      "batches": 258,
+      "activeDraws": 145,
+      "triangles": 47524,
+      "rawTriangles": 64044,
+      "allocatedInstances": 34944,
+      "generateMs": 15.259500000000116,
+      "planMs": 723.6825000000026,
+      "samples": [
+        {
+          "generateMs": 18.1791000000012,
+          "planMs": 723.1431000000011
+        },
+        {
+          "generateMs": 14.495099999992817,
+          "planMs": 723.6825000000026
+        },
+        {
+          "generateMs": 15.259500000000116,
+          "planMs": 729.0979000000007
+        }
+      ]
+    },
+    {
+      "family": "logCabin",
+      "floors": 1,
+      "parts": 986,
+      "batches": 239,
+      "activeDraws": 167,
+      "triangles": 5509,
+      "rawTriangles": 7567,
+      "allocatedInstances": 30592,
+      "generateMs": 7.207000000002154,
+      "planMs": 169.9470999999976,
+      "samples": [
+        {
+          "generateMs": 6.726799999996729,
+          "planMs": 169.9470999999976
+        },
+        {
+          "generateMs": 7.207000000002154,
+          "planMs": 186.22609999999986
+        },
+        {
+          "generateMs": 10.090900000002875,
+          "planMs": 167.31759999999485
+        }
+      ]
+    },
+    {
+      "family": "hut",
+      "floors": 1,
+      "parts": 662,
+      "batches": 158,
+      "activeDraws": 105,
+      "triangles": 3978,
+      "rawTriangles": 5188,
+      "allocatedInstances": 20224,
+      "generateMs": 4.992999999994936,
+      "planMs": 130.88570000000618,
+      "samples": [
+        {
+          "generateMs": 4.992999999994936,
+          "planMs": 130.88570000000618
+        },
+        {
+          "generateMs": 7.328699999998207,
+          "planMs": 149.33269999999902
+        },
+        {
+          "generateMs": 4.031600000002072,
+          "planMs": 121.24279999999999
+        }
+      ]
+    },
+    {
+      "family": "rural",
+      "floors": 1,
+      "parts": 883,
+      "batches": 239,
+      "activeDraws": 167,
+      "triangles": 4523,
+      "rawTriangles": 6331,
+      "allocatedInstances": 30592,
+      "generateMs": 5.669300000001385,
+      "planMs": 128.01020000000426,
+      "samples": [
+        {
+          "generateMs": 6.006499999995867,
+          "planMs": 128.01020000000426
+        },
+        {
+          "generateMs": 5.669300000001385,
+          "planMs": 133.36269999999786
+        },
+        {
+          "generateMs": 4.3519000000014785,
+          "planMs": 105.78949999999895
+        }
+      ]
+    }
+  ]
+}

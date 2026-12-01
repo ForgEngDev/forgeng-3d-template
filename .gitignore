@@ -1,5 +1,8 @@
 node_modules/
 dist/
+.releases/
+.codex-attachments/
+promo/
 .DS_Store
 Thumbs.db
 *.log

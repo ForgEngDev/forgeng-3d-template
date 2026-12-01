@@ -1,13 +1,266 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ForgeNG 3.4.2 3D Template</title>
-  <link rel="stylesheet" href="./css/style.css" />
-</head>
-<body>
-  <canvas id="game"></canvas>
-  <script type="module" src="./src/main.ts"></script>
-</body>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#111c25" />
+    <title>MODUL — Building generator · ForgeNG</title>
+    <link rel="stylesheet" href="./css/style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark">M</span> MODUL <span class="divider"></span
+        ><span class="project-name">Procedural architecture</span>
+      </div>
+      <div class="engine"><i></i> ForgeNG <span>3.4.2</span></div>
+    </header>
+    <main class="workspace">
+      <section id="viewport" aria-label="3D building model">
+        <canvas
+          id="game"
+          tabindex="0"
+          aria-label="3D model. Drag to orbit. Arrow keys rotate, plus and minus zoom, R resets the camera."
+        ></canvas>
+        <div class="scene-heading">
+          <span class="eyebrow">PROTOTYPE / 051</span>
+          <h1 id="scene-title">A house rooted in the terrain<span>.</span></h1>
+          <p id="scene-description">From basement to roof. Paths and terraces follow the house.</p>
+        </div>
+        <div class="scene-tag">
+          <span id="view-label">COMPLETE</span
+          ><span id="model-tag">CONCRETE FRAME</span>
+        </div>
+        <div id="plan-view" hidden>
+          <div id="plan-svg"></div>
+          <p id="plan-note">
+Selected floor plan · clear dimensions · areas exclude columns and floor openings
+          </p>
+        </div>
+        <div id="loading" role="status">Starting the 3D scene…</div>
+        <div id="walk-hud" hidden><div id="walk-position"></div><p id="walk-prompt"></p><div class="walk-pad"><button id="walk-left" aria-label="Step left">←</button><button id="walk-forward" aria-label="Step forward">↑</button><button id="walk-back" aria-label="Step back">↓</button><button id="walk-right" aria-label="Step right">→</button><button id="walk-interact">E · Open</button><button id="walk-light" hidden>Room light</button><button id="walk-lift-go">Go to selected floor</button></div></div>
+        <nav class="camera-bar" aria-label="Camera views">
+          <button id="show-plan" aria-pressed="false" title="2D floor plan">
+            ⌑ <span>Floor plan</span>
+          </button>
+          <button data-camera="iso" title="Perspective view">
+            ↗ <span>Perspective</span>
+          </button>
+          <button data-camera="front" title="Front view">
+            ▤ <span>Front</span>
+          </button>
+          <button data-camera="top" title="Top view">
+            ▦ <span>Top</span>
+          </button>
+          <span class="camera-divider"></span>
+          <button id="zoom-in" aria-label="Zoom in">＋</button>
+          <button id="zoom-out" aria-label="Zoom out">−</button>
+          <button
+            id="reset-camera"
+            title="Reset camera (R)"
+            aria-label="Reset camera"
+          >
+            ↺
+          </button>
+        </nav>
+        <button id="day-night-toggle" class="day-night-switch" role="switch" aria-checked="false" aria-label="Night mode"><span aria-hidden="true">☾ / ☀</span> <span id="time-label">Day</span></button>
+        <button id="walk-toggle" class="walk-launch">Walk through building</button>
+        <div class="viewport-footer">
+          <span
+            ><i></i> <span id="visible-count">—</span> visible elements</span
+          ><span>Drag to orbit · Scroll to zoom</span>
+        </div>
+      </section>
+      <aside id="inspector" aria-label="Model controls">
+        <div class="panel-heading">
+          <span class="eyebrow">WORKING MODEL</span
+          ><span class="version-tag">v0.51 · Garages and outbuildings</span>
+        </div>
+        <h2>From rules<br />to layouts.</h2>
+        <p class="intro">28 building types. Houses, civic buildings and skyscrapers, garages with ramps, workshops, sheds and hangars.</p>
+        <section class="panel-section generator">
+          <h3><span>01</span> Layout generation</h3>
+          <label for="skyline-preset">Skyline preset</label><select id="skyline-preset"><option value="">Custom building</option></select>
+          <label for="building-family">Building type</label><select id="building-family"></select>
+          <p id="family-description" class="hint"></p>
+          <label for="floor-count">Above-ground floors (including ground floor)</label><input id="floor-count" type="number" min="1" max="3" value="2" step="1" />
+          <label for="preset">Building size</label
+          ><select id="preset"></select>
+          <div class="seed-controls">
+            <label for="seed"
+              >Seed<input
+                id="seed"
+                type="number"
+                min="0"
+                max="999999"
+                value="1"
+                step="1" /></label
+            ><button id="generate">Generate</button
+            ><button
+              id="next-variant"
+              title="Next seed"
+              aria-label="Next seed"
+            >
+              ↻
+            </button>
+          </div>
+          <p id="generation-status" role="status">
+            Changes apply immediately. The same seed produces the same layout.
+          </p>
+          <div id="house-grid-controls"><label for="room-columns">Rooms across</label><select id="room-columns"><option value="-1">Compact house</option><option value="0">Random · 2–6</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option></select><label for="room-rows">Room rows</label><select id="room-rows"><option value="0">Random · 2 or 4</option><option value="2">2</option><option value="4">4</option></select><p id="grid-description" class="hint"></p></div><div id="institution-controls" hidden><label for="institution-style">Architectural composition</label><select id="institution-style"></select></div><label for="building-form">Footprint / wing layout</label><select id="building-form"></select>
+          <label for="basement-count">Basement floors</label><input id="basement-count" type="number" min="0" max="1" value="1" step="1" />
+          <label class="site-check"><input id="with-basement" type="checkbox" checked /> Include basement</label>
+          <label class="site-check"><input id="with-attic" type="checkbox" checked /> Habitable attic (optional)</label>
+          <label class="site-check"><input id="with-yard" type="checkbox" checked /> Path and ground-floor terrace</label>
+          <label class="range-label" for="terrain-slope">Terrain slope <output id="slope-value">10%</output></label>
+          <input id="terrain-slope" type="range" min="-20" max="20" value="10" step="1" />
+          <label class="range-label" for="ground-clearance">Floor above highest ground <output id="clearance-value">0.35 m</output></label>
+          <input id="ground-clearance" type="range" min="350" max="1000" value="350" step="50" />
+          <p id="site-height" class="hint"></p>
+        </section>
+        <section class="panel-section">
+          <h3><span>02</span> Model view</h3>
+          <label for="floor-view">3D floor view</label><select id="floor-view"><option value="all">Entire building</option></select>
+          <div
+            class="segmented level-presets"
+            role="group"
+            aria-label="Floor overview"
+          >
+            <button data-level-view="all" aria-pressed="true">All</button>
+            <button id="basement-view" data-level-view="basement" aria-pressed="false">Basement</button>
+            <button data-level-view="ground" aria-pressed="false">
+              Ground floor
+            </button>
+            <button data-level-view="upper" aria-pressed="false">Upper floor</button>
+            <button id="attic-view" data-level-view="attic" aria-pressed="false">Attic</button>
+          </div>
+          <div id="storey-groups" class="storey-groups"></div>
+          <label class="site-check"><input id="soil-section" type="checkbox" /> Terrain cutaway · reveal basement</label>
+          <div class="segmented" role="group" aria-label="Model view">
+            <button data-mode="cutaway" aria-pressed="false">Cutaway</button>
+            <button data-mode="complete" aria-pressed="true">Complete</button>
+            <button data-mode="frame" aria-pressed="false">Frame</button>
+          </div>
+          <p id="mode-description" class="hint">
+Front and right facades and ceiling panels are hidden. Beams and joints remain visible.
+          </p>
+          <label class="range-label" for="separation"
+            >Separate elements <output id="separation-value">0%</output></label
+          >
+          <input
+            id="separation"
+            type="range"
+            min="0"
+            max="60"
+            value="0"
+            step="1"
+          />
+          <div class="range-ends">
+            <span>Assembled</span><span>Exploded</span>
+          </div>
+        </section>
+        <section class="panel-section">
+          <h3><span>03</span> Doors and windows</h3>
+          <label for="joinery-material">Door and window frame material</label><select id="joinery-material"><option value="plastic">Plastic · warm white</option><option value="wood">Wood · natural</option></select>
+          <label class="site-check"><input id="joinery-visible" type="checkbox" checked /> Show door and window leaves</label>
+          <label class="site-check"><input id="glass-visible" type="checkbox" checked /> Show glass</label>
+          <p class="hint">Transparent, reflective glass. Doors and windows animate in the full building view.</p>
+          <label for="opening-select">Selected opening</label>
+          <select id="opening-select"></select>
+          <div class="segmented">
+            <button id="open-opening">Open</button><button id="close-opening">Close</button>
+          </div>
+          <label class="range-label" for="opening-position">Opening angle <output id="opening-angle">0°</output></label>
+          <input id="opening-position" type="range" min="0" max="100" value="0" step="1" />
+          <label class="site-check"><input id="opening-lock" type="checkbox" /> Locked</label>
+          <p id="opening-state" class="hint"></p>
+          <div class="segmented opening-bulk">
+            <button data-opening-bulk="door">Open doors</button>
+            <button data-opening-bulk="window">Open windows</button>
+            <button data-opening-bulk="close">Close all</button>
+          </div>
+          <p id="opening-status" class="hint" role="status">Commands apply to visible joinery. Locked openings are skipped.</p>
+        </section>
+        <section class="panel-section">
+          <h3><span>04</span> Elements and layers <small>pcs</small></h3>
+          <div id="layers"></div>
+          <p class="hint">
+Counts refer to geometric parts. A wall around an opening has multiple parts; frames leave openings clear.
+          </p>
+        </section>
+        <section class="panel-section">
+          <h3><span>05</span> Rooms <small id="area-label">net m²</small></h3>
+          <label for="plan-level">Floor plan and room level</label>
+          <select id="plan-level">
+            <option value="0">Ground floor</option>
+            <option value="1">Upper floor</option>
+          </select>
+          <div id="room-list"></div>
+          <button id="open-plan">View floor plan ↗</button>
+          <p class="hint">
+Dimensions are measured between wall faces. Areas exclude columns and floor openings; the lowest floor includes the stair footprint.
+          </p>
+        </section>
+        <section class="panel-section runtime-section">
+          <h3><span>06</span> Walkthrough and lifts</h3>
+          <label for="spawn-floor">Walkthrough starting floor</label><select id="spawn-floor"></select>
+          <button id="walk-reset">Start in hall</button>
+          <p class="hint">WASD to move · Shift to run · Space to jump · drag to look · E for switches / doors / lift calls · Esc to exit.</p>
+          <p id="no-lifts" class="hint">This building type has no lift. Use the stairs.</p>
+          <div id="lift-controls"><p class="hint">Lifts move only on a call or destination request. Press E near a lift to call it.</p><label for="lift-select">Lift</label><select id="lift-select"></select>
+          <label for="lift-floor">Destination floor</label><select id="lift-floor"></select>
+          <button id="lift-call">Call / send to floor</button><button id="lift-board">Start in cabin</button><p id="lift-status" role="status" class="hint"></p></div>
+        </section>
+        <section class="panel-section runtime-section">
+          <h3><span>07</span> Materials and environment</h3>
+          <label for="finish">Finish</label><select id="finish"><option value="warm">Warm stone and wood</option><option value="urban">Modern concrete and metal</option><option value="industrial">Industrial finish</option><option value="construction">Structural element colors</option></select>
+          <label for="texture-facade">Exterior wall material</label><select id="texture-facade"></select>
+          <label for="texture-floor">Living area flooring</label><select id="texture-floor"></select>
+          <p class="hint">Bathrooms and laundry rooms: tiles. Basements and utility rooms: concrete.</p>
+          <label class="site-check"><input id="interior-lights" type="checkbox" /> Lights · building and grounds</label>
+          <p class="hint">During a walkthrough, approach a room switch and press E. The master control turns all lights on or off.</p>
+          <p id="lighting-status" class="hint" role="status">Day · lights are off.</p>
+          <label for="texture-roof">Roof material</label><select id="texture-roof"></select>
+          <label for="material-relief">Material relief · <output id="material-relief-value">100%</output></label>
+          <input id="material-relief" type="range" min="0" max="150" step="5" value="100">
+          <label for="daylight-exposure">Exposure · <output id="daylight-exposure-value">1.00</output></label>
+          <input id="daylight-exposure" type="range" min="0.6" max="1.6" step="0.05" value="1">
+          <p class="hint">Day / Night is available in the 3D view. Relief and exposure update immediately.</p>
+          <p id="texture-status" class="hint" role="status" aria-live="polite">Preparing materials…</p>
+          <label for="detail-mode">Display detail</label><select id="detail-mode"><option value="auto">Automatic by distance</option><option value="full">Full geometry</option><option value="shell">Facade and silhouette</option></select>
+          <label><input type="checkbox" id="city-visible" /> City surroundings · 48 buildings</label><p id="runtime-metrics" class="hint"></p>
+        </section>
+        <section class="panel-section runtime-section">
+          <h3><span>08</span> Game export</h3>
+          <label for="export-detail">GLB geometry</label><select id="export-detail"><option value="full">Entire building with animations</option><option value="shell">Simplified facade / LOD</option></select>
+          <button id="export-glb">Download GLB</button><button id="export-json">Download JSON</button>
+          <p class="hint">GLB includes geometry, colors, and door/window/lift animations, but currently excludes texture maps, lights and switches. JSON also preserves texture choices, rooms, spotlights, switches and their states. City surroundings are included in GLB when enabled.</p><p id="export-status" role="status" class="hint"></p>
+        </section>
+        <section class="panel-section dimensions">
+          <h3><span>09</span> Grid and dimensions</h3>
+          <div><span>X spans</span><strong id="pitch"></strong></div>
+          <div><span>Z spans</span><strong id="pitch-z"></strong></div>
+          <div>
+            <span>Floor height / clear height</span><strong id="height"></strong>
+          </div>
+          <div>
+            <span>Walls / openings</span><strong id="wall-count"></strong>
+          </div>
+          <div>
+            <span>Overall dimensions</span><strong id="bounds"></strong>
+          </div>
+          <div>
+            <span>Total elements</span><strong id="total-count"></strong>
+          </div>
+          <p class="note">
+1 unit = 1 m. Working dimensional profile.<br />Geometric prototype without structural analysis.
+          </p>
+        </section>
+        <footer class="panel-footer">
+          <span class="status-dot"></span> Operable joinery · doors, window leaves and glass
+        </footer>
+      </aside>
+    </main>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
 </html>

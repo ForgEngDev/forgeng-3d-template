@@ -1,0 +1,2050 @@
+{
+  "url": "https://play.forgeng.dev/buildings/current/",
+  "releaseId": "20261127T211311Z-4b1c3be3abca",
+  "checks": [
+    "current HTML: 200, no-store, nosniff and immutable asset URLs",
+    "current metadata matches the packaged source fingerprint",
+    "Every immutable release file matches SHA256SUMS; cache and runtime MIME verified",
+    "Canonical redirects preserve query parameters"
+  ],
+  "files": [
+    {
+      "path": "assets/dmsans-400-CB7WfZ8W.ttf",
+      "bytes": 48280,
+      "sha256": "b0ae3e89a7d3ef2b1838bb4b1ceb0b17cc3435af061eee809d76aa623ff116e9",
+      "contentType": "application/octet-stream",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "assets/dmsans-500-DCQhiIS7.ttf",
+      "bytes": 48308,
+      "sha256": "376427b5322148d8de1e03f263bcca4935a2d60ba71d9f94f4947ab664c711ae",
+      "contentType": "application/octet-stream",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "assets/dmsans-600-CYvJJk-g.ttf",
+      "bytes": 48280,
+      "sha256": "b79a2ea7a38f33fd96a282fadb9ce97626bb0724a44d21075859f0e50239993a",
+      "contentType": "application/octet-stream",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "assets/dmsans-700-BQ0abr9c.ttf",
+      "bytes": 48200,
+      "sha256": "2a8e7f713ee79fbccdef3cef5c787aff47580299f7da60144961e7db2ec08211",
+      "contentType": "application/octet-stream",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "assets/forge-assets-runtime.esm-B-L4Mymr.js",
+      "bytes": 236342,
+      "sha256": "2e3ace4237373885f3c33fcaf566e95bc9d87928f9896cff1922f003ccb2cab4",
+      "contentType": "application/javascript",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "assets/forge-draco-browser.esm-Cxipu22f.js",
+      "bytes": 44132,
+      "sha256": "870ee1ab781de4b863322aaf7d6829e33b2f43089a7f777c0b86c44baf35aa4a",
+      "contentType": "application/javascript",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "assets/forge-format-runtime.esm-CdvJhP19.js",
+      "bytes": 7725,
+      "sha256": "fb0d47ec84f431173a495cfaea4397c5d585df2422c2055bac86dfbc5d4af734",
+      "contentType": "application/javascript",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "assets/forge-gameplay-runtime.esm-D9TY7Ffd.js",
+      "bytes": 126107,
+      "sha256": "64f6cea2b6ae9132c291833bc23c52f434046461ed7e7d024e502af7d56ae47d",
+      "contentType": "application/javascript",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "assets/forge-input-actions-runtime.esm-D3JYDPry.js",
+      "bytes": 27401,
+      "sha256": "c0fceb1519ca78eb98eb2a2646e3ebc210dcabd5d5f7fe3bb0dec0f3a1c58391",
+      "contentType": "application/javascript",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "assets/forge-ktx2-browser.esm-CuMzwUBc.js",
+      "bytes": 56564,
+      "sha256": "033cbd63effe79e011c79a420a91e59d112ddb69ec54b45123ee6708dbdfce8b",
+      "contentType": "application/javascript",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "assets/forge-meshopt-browser.esm-BnKpHbyz.js",
+      "bytes": 42629,
+      "sha256": "f2fa7d28edf599bdcfbe10aa4f9257de6602a7704afd67bcc638a1d4fd1c09d5",
+      "contentType": "application/javascript",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "assets/forge-pipeline-embedded-wgsl.esm-YOLtOZMS.js",
+      "bytes": 17033,
+      "sha256": "15b8be0379a5ab33deaa8516b3d453504ab8f4096f635d8715a2b6e13df455dc",
+      "contentType": "application/javascript",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "assets/forge-pipeline-shader-stack.esm-Bsut3QYI.js",
+      "bytes": 129892,
+      "sha256": "b65f8cbda461fdac6f5d7a49ba6737b3d3f43bacb67082f5a87ce0fb5ce10ac1",
+      "contentType": "application/javascript",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "assets/index-BDwN8bz5.js",
+      "bytes": 2143884,
+      "sha256": "dc2d5b7217d0ceab06c14c5a32a7c7bc482c9b7282fbfa911a4780b5a04c177d",
+      "contentType": "application/javascript",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "assets/index-fvrzrnCY.css",
+      "bytes": 14405,
+      "sha256": "cfda3a91a7c4074087243a756174fb5493b8a3adc569dfe957f1b4ac0d6448df",
+      "contentType": "text/css",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "assets/ShadowShaderAbi-WfOf7wub.js",
+      "bytes": 12215,
+      "sha256": "ce2d1070468883c576f91a6418cbc996bea3fab99fde810e437c89c9e4df030d",
+      "contentType": "application/javascript",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "assets/spacegrotesk-400-DpFQlKNO.ttf",
+      "bytes": 69360,
+      "sha256": "ec926d5065eaca49a48f96e312bbae0bbc5733c24215cf5dfabbdccee926fef7",
+      "contentType": "application/octet-stream",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "assets/spacegrotesk-500-DnsmCY5X.ttf",
+      "bytes": 69416,
+      "sha256": "3e699ead1876244fa392243054ddefe7cf631b488438828a8a100731a22ab995",
+      "contentType": "application/octet-stream",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "assets/spacegrotesk-600-DjqJml4C.ttf",
+      "bytes": 69356,
+      "sha256": "6c0346b8d297ebdc225832833e03e884a26ad99d265ecd3924d46e1ba285ea87",
+      "contentType": "application/octet-stream",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "assets/spacegrotesk-700-Bx5ssXV-.ttf",
+      "bytes": 69308,
+      "sha256": "3e756954468ff1cb302dae0414262e72f76a67d87bef3fa1f3226cd0fb9b2d85",
+      "contentType": "application/octet-stream",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "font-licenses/DM-Sans-OFL.txt",
+      "bytes": 4482,
+      "sha256": "9af36190332437f5ecd09974de43c1f7c77a310a996cdd8ceb25628b458840e1",
+      "contentType": "text/plain",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "font-licenses/Space-Grotesk-OFL.txt",
+      "bytes": 4495,
+      "sha256": "564ce565c371c5e5bbf286006565a7c9aa55a9f56e7ca58d56e05d649dd61a72",
+      "contentType": "text/plain",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "index.html",
+      "bytes": 17006,
+      "sha256": "b168a8c8b0a1b8a537dd90702cd31c33a31b80c194721c811bb982a30e81ec91",
+      "contentType": "text/html",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "LICENSE",
+      "bytes": 4574,
+      "sha256": "d69857fdddba709c64dbe2453383396c4c8acb3f02cd53e88144c114854272dc",
+      "contentType": "application/octet-stream",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/catalog.json",
+      "bytes": 48912,
+      "sha256": "5ea5db6385258ce1519df6ca72f6a052b930040f19230e26bff2bcd4e5f79a4f",
+      "contentType": "application/json",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/rfyhr1p0/color.webp",
+      "bytes": 1485882,
+      "sha256": "eadbb369016de77f87f27524636e7bd3ec737002ec456dbbd809d092aaa4c6f9",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/rfyhr1p0/height.webp",
+      "bytes": 500292,
+      "sha256": "c40d539db060a559a0bf1765e9b7a16c7d60a522aaf27556b74cfc2cdcb40d29",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/rfyhr1p0/normal.webp",
+      "bytes": 1395690,
+      "sha256": "01aeb58ed2213c8d8dae11f553265923e7301559f780b45129ad748dc7d84bac",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/rfyhr1p0/orm.webp",
+      "bytes": 1102554,
+      "sha256": "546b4f9deaf26bdc9c18502662454519d6eee2db855b1455bb3347cecf7ba661",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/rfyhr1p0/thumb.webp",
+      "bytes": 7588,
+      "sha256": "8d51176b897ffa262f2538bd8b345c67432a319dad0ef57b526104db5b8fddb7",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/sbqk0ip0/color.webp",
+      "bytes": 1531972,
+      "sha256": "c30c5cb114952194081dd50d42580d83038e34e91977703010bf0e064cc98a7d",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/sbqk0ip0/height.webp",
+      "bytes": 611340,
+      "sha256": "f7a7f13cb53b82bfc7cf191dc1ba1715ed6cb93d9ce500fc1d2fab15e1fc7273",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/sbqk0ip0/normal.webp",
+      "bytes": 2410784,
+      "sha256": "55d97a4e22e6658adf054b0ee6de6d89d7ca3ab966ad18c3ae669f3b2e3b68f6",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/sbqk0ip0/orm.webp",
+      "bytes": 1336914,
+      "sha256": "e6ce6383a0df0d244033303fd77c2ecc1340987baa4025921cee32d933b7f0d9",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/sbqk0ip0/thumb.webp",
+      "bytes": 1922,
+      "sha256": "93c5d1564c23f0d26cb55d5b9932391858da8fc0fce6a2816a0e728f22c3eec8",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/sexkaitb/brick-atlas.json",
+      "bytes": 5026,
+      "sha256": "d387c1b5432116d2dd849dc8cc106e654f410e23c760ed23284469448df2b7cf",
+      "contentType": "application/json",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/sexkaitb/brick-color.webp",
+      "bytes": 449988,
+      "sha256": "b4b3f0f4e09116c2000927666db64436d2b438d6a8c148018f507ef03898cd67",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/sexkaitb/brick-height.webp",
+      "bytes": 591840,
+      "sha256": "70baeaf581038e793af02e6e93c8dd95de60c6b8d7470fe2c9b67d25a88432bf",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/sexkaitb/brick-normal.webp",
+      "bytes": 2050546,
+      "sha256": "7462a83462b248f76c6e31a49bf8b9bccfb2ae644811e444fd262e03cd5d1d0f",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/sexkaitb/brick-orm.webp",
+      "bytes": 610704,
+      "sha256": "b2da8fc418b940cda5337330a3762a54f9c4f03272078ef12a6d887825a5152a",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/sexkaitb/color-even.webp",
+      "bytes": 656146,
+      "sha256": "0d3b2dd08f88503d46b822bbd4c2a282b71777c15fd37c964d9ff31f8dbfcec1",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/sexkaitb/color.webp",
+      "bytes": 640230,
+      "sha256": "f380abe8f462b6ec1463a4f2d9cebfd04593938127897f58ccccc8ed9ffca4a6",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/sexkaitb/height.webp",
+      "bytes": 565428,
+      "sha256": "055ad4fe5f14854c2ded34522ea154812be96ac2d4dda855dae909bc60caa984",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/sexkaitb/normal.webp",
+      "bytes": 2018076,
+      "sha256": "f7cd25034d505456dcaf7a0e0f48c3916cacf29a9f9747b2db3618436fb5620d",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/sexkaitb/orm.webp",
+      "bytes": 573338,
+      "sha256": "5d9a12d843e78b4967572308ee2a4647c090a275d05c3f1a736bb7f3ff0b561e",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/sexkaitb/thumb.webp",
+      "bytes": 2296,
+      "sha256": "d265c67e423f8d2dd3091f8a5314c5d11979dc445ad47412edbcaee1945831f1",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/sjdm2ml/color.webp",
+      "bytes": 1253786,
+      "sha256": "ae34a42b39f3e6371f6b5f88f6ed96ff4ef4a7bf1dbb3d1d677188b7e06523ae",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/sjdm2ml/height.webp",
+      "bytes": 417592,
+      "sha256": "1a45943c35cf2fb419b3f26ee5c1f39ce82a69363589be6af304288f0f530cdd",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/sjdm2ml/normal.webp",
+      "bytes": 1297380,
+      "sha256": "c52ff876df950132c15c575160a7a40f9b863e693e160c2d294c39fb727d019c",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/sjdm2ml/orm.webp",
+      "bytes": 549526,
+      "sha256": "9c86fd257fd3a6785c74f2d08fa26d1367c0ca8fb1fb4aa0b788bb17afdc3ed8",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/sjdm2ml/thumb.webp",
+      "bytes": 4368,
+      "sha256": "7482b833aed105e5202718e90173c4b68e3a29770d8eb30934fbc3a819b92208",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tbykeacs/color.webp",
+      "bytes": 364898,
+      "sha256": "a88f157c2e08db0657479989ab4351a027124cfb6119a0fb648319aa1305a01b",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tbykeacs/height.webp",
+      "bytes": 271016,
+      "sha256": "e4cfa38ac6ccfaf3dd5931bb535bfcaac746121490bd680bc4dd0aad4ec62968",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tbykeacs/normal.webp",
+      "bytes": 1569160,
+      "sha256": "17b9d463e7370bd20d5de855ffc3b798b3fd582f5c5bafcecf1bb43201da7d80",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tbykeacs/orm.webp",
+      "bytes": 905824,
+      "sha256": "045ea641758d9f75c1b54e0b3d31c0d3c16238dcb87029692611429207d4a509",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tbykeacs/thumb.webp",
+      "bytes": 1098,
+      "sha256": "8a48ee946b8bae4ebe99e08c83d58a51d02e8e12c3a6e90bb75e671a6edff225",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tcnjbhlc/color.webp",
+      "bytes": 681116,
+      "sha256": "540ff8cafacd08b5a41455b90a6957221e6e22e594a58901cc814a1610dd5e69",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tcnjbhlc/height.webp",
+      "bytes": 38,
+      "sha256": "52dc24c0429ea6ccc5b579a6da8bb79bf41e471fe5108a62009f3c2e195551c0",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tcnjbhlc/normal.webp",
+      "bytes": 348868,
+      "sha256": "870bfe5c6d139d88a9996f10d282d3b01693d41217b940e772681d13f2759ed3",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tcnjbhlc/orm.webp",
+      "bytes": 228986,
+      "sha256": "d313fc6500a53fe190a63ccbcc2103888426b2aaa9b71f5ebc003c9ef0c9edfc",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tcnjbhlc/thumb.webp",
+      "bytes": 2492,
+      "sha256": "51ca68f33de067ee9ee1ee97db73e1e13415582ba57bf03c835cec881a734422",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tdblbcyt/color.webp",
+      "bytes": 1424810,
+      "sha256": "f0b36e89e7a02774d0daf66a2d0f08db259f2be7ec231979147a4a24de6cb793",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tdblbcyt/height.webp",
+      "bytes": 350254,
+      "sha256": "6e2a69dde256f0d3dcd90a34668f7fe8f2b62965bee6f0d172d15a31765c6b85",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tdblbcyt/normal.webp",
+      "bytes": 2001864,
+      "sha256": "22e9065021327dac290ed3ee7013f2d64e77143885265e543bc8683a746f2d87",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tdblbcyt/orm.webp",
+      "bytes": 1090382,
+      "sha256": "9619b7854190d29c66d3389707ada5c6aa5347b49e4bd3cd36d78aed5fa6beff",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tdblbcyt/thumb.webp",
+      "bytes": 6804,
+      "sha256": "c6b12847fb165565dda434c6a0b895bcc1665fb3efac6111f25fedb67b3fcbae",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tg0kaaal/color.webp",
+      "bytes": 565876,
+      "sha256": "76b4f686fdf06fa7f9c95d81fa3a18101470dc5a2e52b0c4893c92bc42614a62",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tg0kaaal/height.webp",
+      "bytes": 581510,
+      "sha256": "7053711bd9707fae4a275ce8035b4329a7641d133f5638741e5de1ba71b888b7",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tg0kaaal/normal.webp",
+      "bytes": 2146984,
+      "sha256": "aa5fa8a7e24f13c5382a801598be3f31bd37576eb4f2b643caf1b0ccc75a72d0",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tg0kaaal/orm.webp",
+      "bytes": 1366940,
+      "sha256": "02facb0b58c194d408910ab451fd5bcf7d864f0d9038a6763cd8fe0ebcae53a6",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tg0kaaal/thumb.webp",
+      "bytes": 2492,
+      "sha256": "4c9fa2c5524dc9c1d052ba055db5f95bc352aae6a8c22a2b7cd5ec943d623c32",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tg2ldb2bw/color.webp",
+      "bytes": 978776,
+      "sha256": "a785aedd6bef976756fbabe835c81ffb3ce2871ce52b0f1bf9ba07c291033937",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tg2ldb2bw/height.webp",
+      "bytes": 361626,
+      "sha256": "5561ac19f041ba5dcd258bd87d55b70fc1cd6d019bd3dc8d321ca5bc42b93466",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tg2ldb2bw/normal.webp",
+      "bytes": 1728692,
+      "sha256": "1d4bc32a0295ca7099add091156edcaae1bc7b3f064fb9e308a95a87422d45cd",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tg2ldb2bw/orm.webp",
+      "bytes": 970586,
+      "sha256": "bc12fd8a856c3d3ac91a0530873e3596eaa747c64fd484ddda976d82a5140b2a",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tg2ldb2bw/thumb.webp",
+      "bytes": 5142,
+      "sha256": "ce2b1c626c49a25c867c9065236b5dc7d8af70d6f3ea6463b0c5afa7e66aef8b",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tgjpcanc/color.webp",
+      "bytes": 725814,
+      "sha256": "714aa481b8ca0031f05138345a47985632e974039ecf94b101d25ba060535fcd",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tgjpcanc/height.webp",
+      "bytes": 38,
+      "sha256": "52dc24c0429ea6ccc5b579a6da8bb79bf41e471fe5108a62009f3c2e195551c0",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tgjpcanc/normal.webp",
+      "bytes": 36942,
+      "sha256": "2f050ba1ba22e725d010f518f5621796457b070577e64c4ae5785b4740d4ae65",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tgjpcanc/orm.webp",
+      "bytes": 208612,
+      "sha256": "7dd1500a3975dcddb9eb2aaf438abb0759f0bd7eb74c08eb0794ca6df9dc97e7",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tgjpcanc/thumb.webp",
+      "bytes": 5228,
+      "sha256": "c682fec841f7d143b356ecd684c2660d2c428ad608af8e1c201932a57bf2688b",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tgshdjwk/brick-atlas.json",
+      "bytes": 5030,
+      "sha256": "4a5a175e157ca99da70e7de8b76fce1b8c388bd8ec5f3da895b9e28705a8dc6e",
+      "contentType": "application/json",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tgshdjwk/brick-color.webp",
+      "bytes": 669630,
+      "sha256": "3f545b2d6666fe6debc42a89430e734a3fd10b99b17a94876cf26cc15acb555f",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tgshdjwk/brick-height.webp",
+      "bytes": 515522,
+      "sha256": "5e36426389890d9391b9a91cd266605f27d377cfe5e6f85299ae6381f3c6c4c9",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tgshdjwk/brick-normal.webp",
+      "bytes": 1720006,
+      "sha256": "d4a3fd5d06569416de2c24a822b603016d82683ff0b95e6e30592df45f975f08",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tgshdjwk/brick-orm.webp",
+      "bytes": 1106490,
+      "sha256": "95b501caa20c5c2facf070ce5074ecb3044e238435398cdb341b88dd09de453a",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tgshdjwk/color-even.webp",
+      "bytes": 1376726,
+      "sha256": "f242eb94aa161fba821e5013a36965ee94e4adcd9f82f84b5c7eb8f8bcbea070",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tgshdjwk/color.webp",
+      "bytes": 1302684,
+      "sha256": "77b78a2b5f50e5a0c465a7605890cee97ec646a87918706ef9c1a649e155d524",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tgshdjwk/height.webp",
+      "bytes": 581020,
+      "sha256": "8399280af0d05a38be980c29c358d28afd928366588684719cbbb22489c915f0",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tgshdjwk/normal.webp",
+      "bytes": 2377458,
+      "sha256": "20b711e26fb8fd8075d70c096856b9723960719ab6cfb216b1198460232bb5c9",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tgshdjwk/orm.webp",
+      "bytes": 1311596,
+      "sha256": "475adbcdb958788384aef770666370a0ed51b5973dc5d53793957eab981a1b5d",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tgshdjwk/thumb.webp",
+      "bytes": 2500,
+      "sha256": "43c8c3dad841ff2bcd7d12d546b2ee30117e77bb92e43530e61f3a5edd1f2950",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tgzkdehv/color.webp",
+      "bytes": 146340,
+      "sha256": "4c1e6d14828c027fc47915735d3f96fcbfcf42eb92bfef440428ba848ff3bb11",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tgzkdehv/height.webp",
+      "bytes": 38,
+      "sha256": "52dc24c0429ea6ccc5b579a6da8bb79bf41e471fe5108a62009f3c2e195551c0",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tgzkdehv/normal.webp",
+      "bytes": 36114,
+      "sha256": "556189263dc234100fcdb70bd5976570a634dbe199b3faf029c2cb61014efd09",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tgzkdehv/orm.webp",
+      "bytes": 139116,
+      "sha256": "8ddafc19fcff01e8b9524fe16d98c2124f488497f7e1e4a9f4daffa1ef43c8dd",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tgzkdehv/thumb.webp",
+      "bytes": 2130,
+      "sha256": "ad09f64f0e5240f8a7e41953580bb16b3b37e2a95f0e85f9760f98b0bb786802",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tgzpcj3bw/brick-atlas.json",
+      "bytes": 5022,
+      "sha256": "fd313c3bda501a64798f2c99a24ce6418b481678a7df8e1e88a2ab922dd146e9",
+      "contentType": "application/json",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tgzpcj3bw/brick-color.webp",
+      "bytes": 711940,
+      "sha256": "aa153b736c29db6c777dedf7a621a8a1d29ea5456c6211a59f60106f9675f334",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tgzpcj3bw/brick-height.webp",
+      "bytes": 409728,
+      "sha256": "a656db2370a42467c1ec6e1051c5e84793f62930934f872891bd4c22f17a0851",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tgzpcj3bw/brick-normal.webp",
+      "bytes": 1812834,
+      "sha256": "d2992585799b1655f5db30ac3e1368473cc84ad61d3a695e8b7a3407cf0a4023",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tgzpcj3bw/brick-orm.webp",
+      "bytes": 983402,
+      "sha256": "4b86f62d08d217442c827edbcbb556f4957e7f468a62ea40a57760f11d68fbfc",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tgzpcj3bw/color-even.webp",
+      "bytes": 1605294,
+      "sha256": "f79e6c51780ccc3a0f1015753d07619d6d6115dd2c852bb764b1615b441441d5",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tgzpcj3bw/color.webp",
+      "bytes": 1554318,
+      "sha256": "02c1e3bca7b907a8af5e75a22212e110e4bd42d47ebbcfa1a5525d11cd99dfa0",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tgzpcj3bw/height.webp",
+      "bytes": 334174,
+      "sha256": "62c757e36647fb77dd84d4b212c5da934f20bc43fd4ee503e1c48c2e0f9a7899",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tgzpcj3bw/normal.webp",
+      "bytes": 1818058,
+      "sha256": "0afe9ecdf8c3469c602e36555615aead7318d6379489ab4bccb4fa6060de18a9",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tgzpcj3bw/orm.webp",
+      "bytes": 957160,
+      "sha256": "01c0fb06981eeb65deb0c534a408a2496489795bc59ca13653ac00fd7579d0bb",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tgzpcj3bw/thumb.webp",
+      "bytes": 2238,
+      "sha256": "f1ce445a5b6befa4f10172499f73e1e828c07d5f698d9161aa56bd756343fa16",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/thqjdc2g/color.webp",
+      "bytes": 188786,
+      "sha256": "843d0dc8f5f6017152cfda483256bc8e436fbe8ce3ea1f0ec51858773b44edfd",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/thqjdc2g/height.webp",
+      "bytes": 425418,
+      "sha256": "64a967c6edbc2a77d1fd11db68b9997d1f7ad67e35087721c35a4cc7a8e82e87",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/thqjdc2g/normal.webp",
+      "bytes": 1513432,
+      "sha256": "a615cb63851b9e28b7bce585a7fad7a2ab27bff193145f8acc2430c6ee6c4201",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/thqjdc2g/orm.webp",
+      "bytes": 630490,
+      "sha256": "eda8aedc10ae41e7103b7197a7019c376324be3948edcabca2e03bee56ff0afd",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/thqjdc2g/thumb.webp",
+      "bytes": 368,
+      "sha256": "fd88061e96b6ff69a84be2b35c3b04eedc79f806ee075c1feaeb3032ddf72bd4",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/thxkdinl/color.webp",
+      "bytes": 382162,
+      "sha256": "a170eec0e45fc4a6d5340072e7d1028062e1c055ca723c085cb31037630cf6c2",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/thxkdinl/height.webp",
+      "bytes": 59958,
+      "sha256": "f1622c551c8a21b7902f4ba2a8a2ed2d8451bb7d9c86a876950229037d2d71c7",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/thxkdinl/normal.webp",
+      "bytes": 672520,
+      "sha256": "d417753c8ea512cb45c0f9a2b1f232f303ae1ed8ddef0219d41920e9fbe772ae",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/thxkdinl/orm.webp",
+      "bytes": 474842,
+      "sha256": "36bab12ca3a5696e6e9654fffa295ebb44b3aadeb70cdf17b503cb9d3cef1be7",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/thxkdinl/thumb.webp",
+      "bytes": 1320,
+      "sha256": "2810b74d3d90dbf8f85e926ae8ac2dc297d01fc929fd902455b5b9a5b385b5a9",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tihlbh2l/color.webp",
+      "bytes": 512146,
+      "sha256": "6f79b6ddadd66281da9cf037afd32ebb40c9f220bda8ab90c9885ba4ff1e01e6",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tihlbh2l/height.webp",
+      "bytes": 49270,
+      "sha256": "3aedf3a6b7d4728813717eac7aa2e4c4129cdfef2114cbe5dda54aaede8679fa",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tihlbh2l/normal.webp",
+      "bytes": 613866,
+      "sha256": "b32e216951adf41684bc2dcb67dc262565878b8f6acd793fdcc3787ca0dcd511",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tihlbh2l/orm.webp",
+      "bytes": 435226,
+      "sha256": "3587f98cb7459f41c21e5c47244c01cde6fd410728b2e8ffb40798d2cdf39915",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tihlbh2l/thumb.webp",
+      "bytes": 1060,
+      "sha256": "56a5fd0ad602764c3fff57cad7b1421ce8116b1de3bab2c9d3c261eff6e1ee35",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tjemebuew/color.webp",
+      "bytes": 383922,
+      "sha256": "b5d4936e70b9e78cf09c9ab49d15745fae9ba5869ecb12ea2dca2db37b88ee87",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tjemebuew/height.webp",
+      "bytes": 430152,
+      "sha256": "e4a140df38b0feb64ed48d587ef15885110b8e5598c7f1b45b09b1980e5e208f",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tjemebuew/normal.webp",
+      "bytes": 530984,
+      "sha256": "e1c962a90620bc1c0f1bcec337fc51a9c1ace9388983a49574a2d8893bf398bc",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tjemebuew/orm.webp",
+      "bytes": 390216,
+      "sha256": "683f8eeddab5132b5b7c2f57115e88d075b55c15de8e44a304aa787068cd56b2",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tjemebuew/thumb.webp",
+      "bytes": 3170,
+      "sha256": "2c5181b511e4cddccc17c58e5a29c0c24899fd0039553e349f169a868747f672",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tjxmceco/color.webp",
+      "bytes": 825782,
+      "sha256": "fde1b01a5bf964f136ad00e504dbee212694fbfdd62badb77e7d537900e74528",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tjxmceco/height.webp",
+      "bytes": 268326,
+      "sha256": "bb2b7b6d32b9c0f151cd9b3bc9ce87668d58f62bfbfcbd208223623462db046e",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tjxmceco/normal.webp",
+      "bytes": 1151178,
+      "sha256": "970b48d8bc31551a415d39f71566a5466de2332649b1df7b909afad8de08f43b",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tjxmceco/orm.webp",
+      "bytes": 510024,
+      "sha256": "0c787b7a2750720779861cec8375258c65196a3579852c4a7b159f7086e4d17d",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tjxmceco/thumb.webp",
+      "bytes": 2306,
+      "sha256": "f4cd78b2f160b48f199e7ae104a3e2ff8f6e79728a148c7decb8465eb9518e5c",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tk4gcgldy/color.webp",
+      "bytes": 1267596,
+      "sha256": "2dd2a0969251cd9995e50601b66d151ee766ee0ace29ccf6ad9e2fda27ff2ebb",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tk4gcgldy/height.webp",
+      "bytes": 289768,
+      "sha256": "58f3644abfeb19dacea79fe9ecb9f79dfe7a15fe42dbcae20b346bf609ae8394",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tk4gcgldy/normal.webp",
+      "bytes": 1582186,
+      "sha256": "2253d89555f6531f8e7b85ec214180510ac81b4330160d4a3a742af24724f5bb",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tk4gcgldy/orm.webp",
+      "bytes": 517984,
+      "sha256": "bc22a297e7ffe64ec0717e06b5325f6b35006c6db334578dc64603b8de43c279",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tk4gcgldy/roof-atlas.json",
+      "bytes": 6892,
+      "sha256": "e8f3c80320644298069df930caca6992f13c01c15eb31639b5ac74cc898919be",
+      "contentType": "application/json",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tk4gcgldy/roof-color.webp",
+      "bytes": 614794,
+      "sha256": "9fa973fa54a104208b5d4e08c9c1db73184767ea832879c1ce576bcf3d71ca28",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tk4gcgldy/roof-height.webp",
+      "bytes": 427802,
+      "sha256": "f336c79adfde3af3ba869d86ed35d3fafc7366409fd84334e9564282d16c9ae2",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tk4gcgldy/roof-normal.webp",
+      "bytes": 2423796,
+      "sha256": "af147b785d5fcfe1a5be4b636ee5d6b28d3bac6df98bae4420fbb8a44f2c9693",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tk4gcgldy/roof-orm.webp",
+      "bytes": 654510,
+      "sha256": "06baa37852de6112e3ca9c645df124aa776b3375689e78223dc44543e3eac1c3",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tk4gcgldy/thumb.webp",
+      "bytes": 2808,
+      "sha256": "8f22ea90ac0b986a0c095c508a5e11122d23e87b272006854134b274063d07a9",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tkogehsi/color.webp",
+      "bytes": 1101582,
+      "sha256": "c14becd6d7a54704efd6cae7344842df4cf65ecc8c4318a83f95320493f1d20f",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tkogehsi/height.webp",
+      "bytes": 177590,
+      "sha256": "27f1ec180955888627f36c53cae8860a307421c9ed8aaa5dba8effa5ab627b4f",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tkogehsi/normal.webp",
+      "bytes": 213114,
+      "sha256": "9e05aca5eee5c8650af7dce0ed1815123a16e1ae3c64aea364c4d34a801c42ed",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tkogehsi/orm.webp",
+      "bytes": 595780,
+      "sha256": "441e24ddc619146df2bd02ff33abff274800602b4a2f21c82401ea308f4e37eb",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tkogehsi/thumb.webp",
+      "bytes": 1694,
+      "sha256": "375982c6267e6cd63a6717863afa017e0cd2ef0b9c80171bd2abbc34a446aba0",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tlolfgwfw/color.webp",
+      "bytes": 126424,
+      "sha256": "60274f413698ea6be91cdf23671a9d91fae08d3b6bfc6e0e82063c53592158cd",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tlolfgwfw/height.webp",
+      "bytes": 219536,
+      "sha256": "48ade98f04857c634f558eb20f1f7267f52471588d005f1a2f13991e97771b43",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tlolfgwfw/normal.webp",
+      "bytes": 1601526,
+      "sha256": "d72cc6c9f813924811aeff5ec918c09c8a71f66eab3c1c183e75d5b0456d4d0b",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tlolfgwfw/orm.webp",
+      "bytes": 638456,
+      "sha256": "fb853cd1f131a8e09d0192db1e00892ec4ce7dee51c856f748fbe18dc3c994ba",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tlolfgwfw/roof-atlas.json",
+      "bytes": 7601,
+      "sha256": "f958576abb2b1ab0a76529dce54da2531e8b0a9e54d4742c9063208616ea5ecb",
+      "contentType": "application/json",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tlolfgwfw/roof-color.webp",
+      "bytes": 68094,
+      "sha256": "c8dbc144560b2ad4f4db8cd9b82e022661fc6a042e5bebbd9719870177e70c80",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tlolfgwfw/roof-height.webp",
+      "bytes": 403932,
+      "sha256": "49c929be4d860eaa2b0973ce5f1f3ca8c8e20ca958816e3a327ec54348f8a49f",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tlolfgwfw/roof-normal.webp",
+      "bytes": 679348,
+      "sha256": "9581a4bbdc032b7f2f82847b7d61722d7c21480f7b9029fe699917d387518c7b",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tlolfgwfw/roof-orm.webp",
+      "bytes": 360620,
+      "sha256": "6025b769f03c45a0739948a4633c601125c150aa4b5cc81942545ce545365cde",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/tlolfgwfw/thumb.webp",
+      "bytes": 290,
+      "sha256": "636419c58fe67f61dcf911aec2af59be4d54bb79a70ef9dfc3a6b43597e0f7b6",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/ubylfdeg/color.webp",
+      "bytes": 909282,
+      "sha256": "cdd59d3993e6b87f5ddd062815e996c6ee790a89724093e3607281ddf780afd2",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/ubylfdeg/height.webp",
+      "bytes": 255212,
+      "sha256": "dc9e341a3836f85f90d0f22e6ccc5ccc15251192447c95c9ef79d96a95e6ad8b",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/ubylfdeg/normal.webp",
+      "bytes": 1892284,
+      "sha256": "8a5dbd0761ada631c1a288f96c61167a5951f27fffdc1a0c0869b31df94b10f1",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/ubylfdeg/orm.webp",
+      "bytes": 821236,
+      "sha256": "4e16cd9f37444d98a8409e50ae78b5e70938733c6c7808f054f13860e33174a2",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/ubylfdeg/thumb.webp",
+      "bytes": 3680,
+      "sha256": "4dddf584d3bb515dc22e6fee2b1d86f10582fb300a450a732e8254ba65ddc08e",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/ucsmdjiew/color.webp",
+      "bytes": 657198,
+      "sha256": "7373557462a6ca7f35bb0593239d45126660118b3dc31232f83b2c86595581f2",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/ucsmdjiew/height.webp",
+      "bytes": 277874,
+      "sha256": "edb507f0406c083f38e3a63a2689a044e6ee3339723e5bd78105c303abcffc59",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/ucsmdjiew/normal.webp",
+      "bytes": 1513434,
+      "sha256": "15d1caa93e10587e49abe099f5e03978483b4abb44abb816eedb1f2b1840528b",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/ucsmdjiew/orm.webp",
+      "bytes": 654708,
+      "sha256": "0d9e8cf171fe7390644489c9c794b8d199250a49d14c520698296959d9a6b383",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/ucsmdjiew/roof-atlas.json",
+      "bytes": 8450,
+      "sha256": "7fbd6c925777b3d2305e68d2fd823c992926427e023369d48b18c2b148029438",
+      "contentType": "application/json",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/ucsmdjiew/roof-color.webp",
+      "bytes": 354766,
+      "sha256": "f00bad2f321b724d84690ff68436005f60b60389bc0adbebe98b650f59547660",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/ucsmdjiew/roof-height.webp",
+      "bytes": 353720,
+      "sha256": "1a817577ac6288e76bc8a7b0d587f6939978e9254c93d7d0b35583892091cc40",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/ucsmdjiew/roof-normal.webp",
+      "bytes": 1789530,
+      "sha256": "34dbb75120dd6958449a3dd9717035dc6906a7d30b66fc639a8cebfa2b61117f",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/ucsmdjiew/roof-orm.webp",
+      "bytes": 705024,
+      "sha256": "80c682e6c78205db68870106f3ac7a39d0048a21be12a1b7a3513441765ea731",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/ucsmdjiew/thumb.webp",
+      "bytes": 4512,
+      "sha256": "6acc1a7b4afa5c200de7ca860adfb60867cd323d5a9850b0466c72adcaa95fe7",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/udgkcenl/color.webp",
+      "bytes": 740264,
+      "sha256": "ee4a4e1404175680ec19d6340ce979dca973deead52c688777ff8057049e4256",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/udgkcenl/height.webp",
+      "bytes": 64698,
+      "sha256": "2469b941ba9e7cb08ef6392b10e5f22972034929fd2b2af5ce84e594dedec201",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/udgkcenl/normal.webp",
+      "bytes": 425960,
+      "sha256": "3f6907921bb988c21623402e81f3e4fba73cf0da147d7d79a39b40610a361d7e",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/udgkcenl/orm.webp",
+      "bytes": 508416,
+      "sha256": "daca944e74be0d5aa8a9dbfe4827c1890ddee1e3ad2d7d007e7bdbe34056fd88",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/udgkcenl/thumb.webp",
+      "bytes": 1152,
+      "sha256": "269e358dae5f16fccd7b43bdcb0c21e59b21ec400fbe57057a8761eaece73fd8",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uehgfgag/brick-atlas.json",
+      "bytes": 5029,
+      "sha256": "e26e960619359c4a6e14ded97d1efcf8cae444e1ca5deca98edc8ed36bd6500b",
+      "contentType": "application/json",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uehgfgag/brick-color.webp",
+      "bytes": 465890,
+      "sha256": "a6d013353d8d14d4752dd1484659f949a2b9e922595522c0c569a0fcca686353",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uehgfgag/brick-height.webp",
+      "bytes": 500938,
+      "sha256": "16f25d302915724ee4cc3e18395c7cac320b9226a72ffc7ac35b05645c138a04",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uehgfgag/brick-normal.webp",
+      "bytes": 2407826,
+      "sha256": "893959d1f9a5c2fdbbc5920e4e67a924a865b63b9f9d9153394118ac15a286b8",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uehgfgag/brick-orm.webp",
+      "bytes": 1012700,
+      "sha256": "e2b8688a4ece7ed5894ccbff119995d4c5e1dbdaf36629ff651b6417ae8ac2c3",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uehgfgag/color-even.webp",
+      "bytes": 859394,
+      "sha256": "24d79c0415686025d0854bb797d2c2e754946d97ad239419bf40aa359bc55caf",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uehgfgag/color.webp",
+      "bytes": 865926,
+      "sha256": "3393ccb1c814de072e51a276ac44d4e36be3a905adb8b95e5a56b881cb4e55af",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uehgfgag/height.webp",
+      "bytes": 376038,
+      "sha256": "42d4563391e9961197a951b53bb1ab96f94b1601a0f19e50eeac96d53a98690e",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uehgfgag/normal.webp",
+      "bytes": 1966432,
+      "sha256": "9908e2f1bcb18b5b5b95bfdb99f902b69bb34b63c6d341123128eb3016cec8a6",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uehgfgag/orm.webp",
+      "bytes": 905288,
+      "sha256": "808f1df85e3974524355454b412a03cfe06bfed4075677c82d3e78e782f2a1f7",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uehgfgag/thumb.webp",
+      "bytes": 2378,
+      "sha256": "e35abb1e412b2d2e5f2173bb194b76030740e83377bbf666803773e8e91f43a3",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uekndggo/color.webp",
+      "bytes": 62690,
+      "sha256": "32cac9e07f7c63db3eef932b51e70b4023dba08e29c93689550e517e7e12d090",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uekndggo/height.webp",
+      "bytes": 229688,
+      "sha256": "a791e929e69aa0b95963d6acc8d7bd2af1011577a09d6614d87630cc7514568a",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uekndggo/normal.webp",
+      "bytes": 801206,
+      "sha256": "72cc885199700a191caf58ea6e8ad5125dbd8c0569c8dd6d47215d5033c984c2",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uekndggo/orm.webp",
+      "bytes": 367396,
+      "sha256": "6b646d3f427332a54ee248db992e9d890629f07e2940d545d213c044eaf636f1",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uekndggo/roof-atlas.json",
+      "bytes": 6449,
+      "sha256": "67a17c7dc4304dc94dda3fbf2d828a2357a9ff06e6d1bba1062c58d12954b256",
+      "contentType": "application/json",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uekndggo/roof-color.webp",
+      "bytes": 55452,
+      "sha256": "2ec04c7d4d0c6706b7d7773df84d7db89e5b49c08eb9c7356bdc88f2e73081a1",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uekndggo/roof-height.webp",
+      "bytes": 407734,
+      "sha256": "04a8c3dc0a74a29c42e45875f9dec69533f2b740fb4df8030cbea65807fadc16",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uekndggo/roof-normal.webp",
+      "bytes": 333154,
+      "sha256": "cad5165cdfdc160420a7bf121760834a920bd2e5c9c6d1acee66ed5370e77616",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uekndggo/roof-orm.webp",
+      "bytes": 364598,
+      "sha256": "a0b814ce48fd647382177c93f08fd0a854cc53687ce5b7a484a1b25d951a515d",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uekndggo/thumb.webp",
+      "bytes": 386,
+      "sha256": "7f8bed3467325511292408d916fc107d6c3413194c79bcae0fdabc1b9fc2f62f",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uekoaezo/color.webp",
+      "bytes": 145840,
+      "sha256": "71d16e02229466de3d799c73e37965ef122d73ead9d5a59b14892df263cdce00",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uekoaezo/height.webp",
+      "bytes": 192168,
+      "sha256": "6336d385eb8373f92595125dba3607204438834291300b441bcf0bbfeab98c2b",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uekoaezo/normal.webp",
+      "bytes": 715004,
+      "sha256": "6ea5985d8091264307b533ea2f8b88b14bcdafb56680d978ceb12aa5cc931029",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uekoaezo/orm.webp",
+      "bytes": 368668,
+      "sha256": "a2797f3bc9b52ac1043152ef343a49f666c5422620c4618e33b2c9b1a4babddc",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uekoaezo/roof-atlas.json",
+      "bytes": 6449,
+      "sha256": "6d54d5d972b8832fa369ecbead6849b4d1397bd73268c0fa8607bd907955a252",
+      "contentType": "application/json",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uekoaezo/roof-color.webp",
+      "bytes": 87904,
+      "sha256": "18b34a14580d1848e34097cfea01325764a9ebf2ac02383cfbd9b2a8037d5919",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uekoaezo/roof-height.webp",
+      "bytes": 350424,
+      "sha256": "e75976ac2578740640a54f3474a019f34f2bd0ab063d1e25756e1689b112dd0a",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uekoaezo/roof-normal.webp",
+      "bytes": 291018,
+      "sha256": "491a3e365ce45fa4a9a8c1b20e7ffc29b29be54be0c151f16d7f5c02fc2133fa",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uekoaezo/roof-orm.webp",
+      "bytes": 440208,
+      "sha256": "9ec58a0108ba2ef193802e83087c62ce9624619cc2efd227d3e7ff0301dd3413",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uekoaezo/thumb.webp",
+      "bytes": 282,
+      "sha256": "24c13f9b1c09eb9508572a918b70e4f935db23d1aa61c8564953253a8a45debc",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/ugcwcevaw/color.webp",
+      "bytes": 1099638,
+      "sha256": "dff6f178d80479df4b6094f4f6049fe444bcf26168b9b9029525a950140eaa1f",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/ugcwcevaw/height.webp",
+      "bytes": 352950,
+      "sha256": "38df47e4907ade1e514b13845ee71d3a461ec7be4d5bcc6bd767d0482542c50e",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/ugcwcevaw/normal.webp",
+      "bytes": 1322370,
+      "sha256": "9ef25740985ff09f72f5c5be26f31ebe7d64dba93c7f685f5b53ce9f05c54a2f",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/ugcwcevaw/orm.webp",
+      "bytes": 1335476,
+      "sha256": "ef62ed8e4faf851edde00c82677b918514d3ee29a1544ab09f206bdf626c5a81",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/ugcwcevaw/thumb.webp",
+      "bytes": 3654,
+      "sha256": "a931eeb77f34ebb7b2dd98c5a50ec631ae7ee4d64b63ad2895b23a90545fb1d0",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uismeddl/color.webp",
+      "bytes": 286170,
+      "sha256": "1901ef19f956192770807e20363ce86a221b16fc62956ece8c08d62cdc4ef78c",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uismeddl/height.webp",
+      "bytes": 10890,
+      "sha256": "99684f1f3e29930ab2a28ad5be87d9708855a927afa71516737a0f91b45780ba",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uismeddl/normal.webp",
+      "bytes": 181336,
+      "sha256": "bf8ae03e364531e0c64229ef2d449e3062063b5b789f836d7492e50d5d97c3d9",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uismeddl/orm.webp",
+      "bytes": 180114,
+      "sha256": "71083b47b627afea79c1425ff55473fff79ce3bc93c667700f73c0d7af6ddba0",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uismeddl/thumb.webp",
+      "bytes": 4338,
+      "sha256": "675c3586098d9625b053efea309e11193583933024d37391753aa7f46330585b",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uizjbdpew/brick-atlas.json",
+      "bytes": 5020,
+      "sha256": "9dfc11be95ac472b132725025d42274aadc8f1ac9b3debe1dca449c6328b5b39",
+      "contentType": "application/json",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uizjbdpew/brick-color.webp",
+      "bytes": 570606,
+      "sha256": "78815f3929855557ac4c35f989103bfc7389ad5e064b9fc331e4e70c60de5139",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uizjbdpew/brick-height.webp",
+      "bytes": 182664,
+      "sha256": "9b2d37d6a80aedfee01e4b9bfbdfe0dc0d619e0c2bd4e87ee2607445d679bfe3",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uizjbdpew/brick-normal.webp",
+      "bytes": 1720564,
+      "sha256": "4723f64d7a6fd85f525a5d688c96a5414c6788ab2f383c3ef19a1803442d77a9",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uizjbdpew/brick-orm.webp",
+      "bytes": 1269100,
+      "sha256": "f8923b0ace6e9b29d55175eb5de21bc8da848b4d348fae8d480b7563277541cc",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uizjbdpew/color.webp",
+      "bytes": 1036648,
+      "sha256": "05bce1a630fb5148f9cd8bd0048feb2039020494e7e93947492d5cca8e404f4d",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uizjbdpew/height.webp",
+      "bytes": 184584,
+      "sha256": "cb4c4e9a3c58022ef98e5c75fbaca4cee8d1eaf67db6fe438a3c1d44dbc51070",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uizjbdpew/normal.webp",
+      "bytes": 1470242,
+      "sha256": "b401378dee4daa0353f9425234bcd3783a61ef50aaddd2b7f491e9c714d79625",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uizjbdpew/orm.webp",
+      "bytes": 991782,
+      "sha256": "6edc8962bf8cda06a0dd53286ad6af0a7b106e19398d7a9225dc9620ee7a30e3",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/uizjbdpew/thumb.webp",
+      "bytes": 1764,
+      "sha256": "f0f34dafe8aecaf164428c8cdaa80868608987e9ae9044f834b140f98b50fbfc",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/umekaebfw/color.webp",
+      "bytes": 1056138,
+      "sha256": "11b9066c86e6cf4198f91699ea825c2140a20d5ba8facee87c2736d6cd6a8dd1",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/umekaebfw/height.webp",
+      "bytes": 292456,
+      "sha256": "ff72a96242bcc1fb368575081d011b3b9d2cdeeb3f99b6af38e3b6802d5d9af5",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/umekaebfw/normal.webp",
+      "bytes": 464118,
+      "sha256": "7d7c5bc394812f7e87ffca4f53b993ccd43b979620144fece87b91985d8befff",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/umekaebfw/orm.webp",
+      "bytes": 688468,
+      "sha256": "41a8df1dc61dc864915db4385e373c1bd2acded0d140ddfd4b6fba9413d8098c",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/umekaebfw/thumb.webp",
+      "bytes": 1706,
+      "sha256": "e56cff60fef76a91cdeb566d025fa304c3c55b501f487322ebfd6c33f5fc2b75",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/vcwhagu/brick-atlas.json",
+      "bytes": 5031,
+      "sha256": "0a0861a8fabf649c5077e3d6136a0f5cbe70cfc48658f1e43d0e305b2e871b76",
+      "contentType": "application/json",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/vcwhagu/brick-color.webp",
+      "bytes": 525124,
+      "sha256": "ccb88edc3e5cd5c12e54f681fec611a748fa2929916b742799e594187bfc9839",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/vcwhagu/brick-height.webp",
+      "bytes": 389958,
+      "sha256": "b211757a4aafd726c00e7e0bd6daaec6ba8076711737c62df355157056fd5396",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/vcwhagu/brick-normal.webp",
+      "bytes": 2575874,
+      "sha256": "822bdf589c5195f79bf93dcd506cf3c56ca5f2da99b4c8dd3458a212f857b421",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/vcwhagu/brick-orm.webp",
+      "bytes": 1278138,
+      "sha256": "88c6bfb3ea9898b621ac13fc432f3cd2976c6b09719b64bcda518ba69f68b9b0",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/vcwhagu/color-even.webp",
+      "bytes": 961982,
+      "sha256": "93933ea696c4fce788f5856ba4150e4c0cc497719516d18a17947de847a58493",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/vcwhagu/color.webp",
+      "bytes": 913490,
+      "sha256": "83c2b2cafc30a92da36ae02ceeeefe4b481a42695e41a5203dcfc636e0864434",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/vcwhagu/height.webp",
+      "bytes": 370350,
+      "sha256": "72accc63b7d443256b7196e869a6b0c32336e0112503a8786d3e1f9a66ffb53a",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/vcwhagu/normal.webp",
+      "bytes": 2094734,
+      "sha256": "7b56f1c6cee93f70a6dfd6201ab3b52f9ac7331ac0b1aca756536652b98e3e28",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/vcwhagu/orm.webp",
+      "bytes": 1121816,
+      "sha256": "4834f4ec981c617af758494860509da61cb51fc926cf579a26722897502160e0",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/vcwhagu/thumb.webp",
+      "bytes": 5202,
+      "sha256": "ec207535e9997dca496d25dba06c085e94cb905bea715f5dc9ad44860f63813e",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/vfgjddcew/color.webp",
+      "bytes": 404182,
+      "sha256": "ce32c7d910bf7533dcc7f760f1d6a3a5a5e6b26d33e4c73a6e99218ee1eb4b1e",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/vfgjddcew/height.webp",
+      "bytes": 195432,
+      "sha256": "703cdfc3636bb478a7bbdf474df9db410c1be3a6f1df451c0bf4ce6f65fb080b",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/vfgjddcew/normal.webp",
+      "bytes": 1443836,
+      "sha256": "4d3cbed1523b41672f9c083edda8215bb0f2736b1925b2fb352c3c910a0f831c",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/vfgjddcew/orm.webp",
+      "bytes": 984336,
+      "sha256": "ff5bc740eb410fd1b16a2b60308ec8de461453965eca0fa571bc9345a98dca75",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/vfgjddcew/roof-atlas.json",
+      "bytes": 8346,
+      "sha256": "5c860c108f251695dc36a6e1fab0cfb266ccfcf051c819c1be52cfb03736ef18",
+      "contentType": "application/json",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/vfgjddcew/roof-color.webp",
+      "bytes": 253196,
+      "sha256": "a9080acbc2b23cae7c11ac2b50881c649a438b37e7f94ad1da4d4aafca0455f4",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/vfgjddcew/roof-height.webp",
+      "bytes": 299942,
+      "sha256": "b0d5fbfa355592719e7590176d227531a960f57f0e33dfd1bd0487ad96acae7e",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/vfgjddcew/roof-normal.webp",
+      "bytes": 1853724,
+      "sha256": "b0daf4b3641b84c1de37ab45af37caaa7d21214f713340e0a5aa1a6c08cfa915",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/vfgjddcew/roof-orm.webp",
+      "bytes": 1342974,
+      "sha256": "dba2fc9048e9e50c8bcc673b7424206613513e4373fa49390353eed28e5e20c9",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/vfgjddcew/thumb.webp",
+      "bytes": 1508,
+      "sha256": "1c092de41d8c58b64c9284726410b9c185c49d7acc01f49656167e057b2e4d93",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/vhjldck/color.webp",
+      "bytes": 252454,
+      "sha256": "1bb45be4ca4d7914d42be82db75615888758e71a827d59d1cb27c7f3a47e6afa",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/vhjldck/height.webp",
+      "bytes": 219588,
+      "sha256": "45e6f1c350ce6fd866dc9b7ec178e882c2c6c9f7dd9d59af46ef4fe3fc9fcbf5",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/vhjldck/normal.webp",
+      "bytes": 721744,
+      "sha256": "d77119cf6d8f0861fa76a65069b64a9138ee4dfaf7725e7d0f76ad81d55ac896",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/vhjldck/orm.webp",
+      "bytes": 440508,
+      "sha256": "d314c32b41a94462a1ca7f313f255480ab2ca046ed081dcd7846fd3c8d7b4b4a",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/vhjldck/thumb.webp",
+      "bytes": 422,
+      "sha256": "6ef63f84d7b7c4a939dff63bdf2fb8a67bf24aeaa9877af3657f9ed9babe4f85",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/vjqifhu/color.webp",
+      "bytes": 1078432,
+      "sha256": "70013468325fa6c9d278053ac66570d37d6550eb8a78ac6b8b9cd727d91fb9e0",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/vjqifhu/height.webp",
+      "bytes": 305074,
+      "sha256": "7203ad83905d25d2af431163b88ad38e615424065aafec48fcbcc255a67d4633",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/vjqifhu/normal.webp",
+      "bytes": 2049602,
+      "sha256": "7760c0e42e17292fab45a164967273dc221feb4ce0e42a1776226e0435d9da0b",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/vjqifhu/orm.webp",
+      "bytes": 926868,
+      "sha256": "d1537d839818ef2adeae2d514f837eedef8a613177055cf5b6501723e124af1b",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/vjqifhu/thumb.webp",
+      "bytes": 4646,
+      "sha256": "461a910740ab7070275b3a5e4937b0d3ff74bdbdfb43d03226a1d32d25050eed",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/vlznbajfw/color.webp",
+      "bytes": 860642,
+      "sha256": "8c3d016f4d57484dba83566a9ec41315ed037a43dfb4226ef7dfd71444fd9ea0",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/vlznbajfw/height.webp",
+      "bytes": 231048,
+      "sha256": "d4a051308341673047c51143cdceedaba328d2b235ba176ffcadddc67f6463a0",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/vlznbajfw/normal.webp",
+      "bytes": 1504012,
+      "sha256": "7ab90d2c998a7e146ad69105348507df4a6dfa0af92b65cfedd560e94097c132",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/vlznbajfw/orm.webp",
+      "bytes": 1004820,
+      "sha256": "0973fc294d1712a485349292f844023bb2b68aae30c8b6854c699fbe912729e3",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/vlznbajfw/thumb.webp",
+      "bytes": 1692,
+      "sha256": "1267394a1985160946b3e4806e8df1bf3867376cd4744be0b3c13e97721e1733",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/wckscdz/color.webp",
+      "bytes": 375102,
+      "sha256": "87d35ee46d569caf8cd7dafb6df45839c828fbce6d541ed4bb190cdd149a187d",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/wckscdz/height.webp",
+      "bytes": 46390,
+      "sha256": "68e4ea49cc9f05ed764208f33f4d9015046e97170a6df9a0fa86fa1d5a83e56e",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/wckscdz/normal.webp",
+      "bytes": 950980,
+      "sha256": "e0933ab356e54b01c825404c1c586ad8613558cb404451e2d55de93250c4ebd1",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/wckscdz/orm.webp",
+      "bytes": 893708,
+      "sha256": "f4e9bfcb4011b3a4125a8777be8756bbc6446e5894813b00fc51bb69dc8c2aa3",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/wckscdz/thumb.webp",
+      "bytes": 1428,
+      "sha256": "a051ea495123f15350de551d4d5ea99731fc1a947e5f107d0d586444fba0a0fe",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/wcvieg3n/color.webp",
+      "bytes": 983550,
+      "sha256": "9f051c1a029fc2b6b4bc4fa931e390358925fa232b065e533bcbef8407d47045",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/wcvieg3n/height.webp",
+      "bytes": 153680,
+      "sha256": "8d54f167a9cc4f5d1caf2fd31ee4ad93ee43340054e6d59074290836ab5f3b92",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/wcvieg3n/normal.webp",
+      "bytes": 1226016,
+      "sha256": "9a5ca6aa9fa7002a8a46e99d8880f39b0e70ecde6518a55a66a52eec27d13dda",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/wcvieg3n/orm.webp",
+      "bytes": 1209734,
+      "sha256": "ac58a33f0dced14e56c184893550d85be3dbc5985675d569d8e1b94bf03885c7",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/wcvieg3n/thumb.webp",
+      "bytes": 2016,
+      "sha256": "5ef6ac8daf7d1000685e4f552976787c4a8af39c80d4665f378007471483c758",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/wdipfjw/color.webp",
+      "bytes": 955744,
+      "sha256": "c7d1240039382bb8bc65b2b5fbe1c4cfbee7edfecf66f0f14a169c3dea2ee788",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/wdipfjw/height.webp",
+      "bytes": 394186,
+      "sha256": "d15d47916bee27b0d59c79f72b96da06d2d2ce2a6ddc1b2f30c9b6281ba477b4",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/wdipfjw/normal.webp",
+      "bytes": 564314,
+      "sha256": "987e04d35d38c3972e2465e38e8bf1f8508041b1239eec50857aca745766c1c5",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/wdipfjw/orm.webp",
+      "bytes": 731324,
+      "sha256": "e2e9b391a2476f9f71c31883b75dd925d97fbec8586d41de89bde69f5032ecdb",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/wdipfjw/thumb.webp",
+      "bytes": 1978,
+      "sha256": "4bc801c3f0c3316233e8ce268c0e83cca4716aaaf42d760bc2f429c10fd3bb1e",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/wgildfbv/color.webp",
+      "bytes": 303406,
+      "sha256": "e03bff8d7deb4b239dc132d8e9649a6138f577495b80e1467f6dad20d2cadfaf",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/wgildfbv/height.webp",
+      "bytes": 12804,
+      "sha256": "b8b6ed410573ed5ada79e070ae2504d2fdcf167ab171a2b763d66996e07712a7",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/wgildfbv/normal.webp",
+      "bytes": 64880,
+      "sha256": "8baf90766c66b93083ee3887d20b3d740f961d0b456a94c87892f5ae1add4250",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/wgildfbv/orm.webp",
+      "bytes": 258066,
+      "sha256": "ba9f66915610e16a8a789673b11687365e32efceb755c5b89f904991c9306f64",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "materials/wgildfbv/thumb.webp",
+      "bytes": 508,
+      "sha256": "b3e92b0df19fc553b6dc780df669adf15d51f7904f16e79d1bfcdb26302abb97",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "release.json",
+      "bytes": 42439,
+      "sha256": "1e2ee0940847b327ed3827471f7165ba99f0f3a14649349db40d8f7b081da223",
+      "contentType": "application/json",
+      "cache": "public, max-age=31536000, immutable"
+    }
+  ],
+  "passed": true
+}

@@ -1,0 +1,20 @@
+{
+  "sampledCells": 16384,
+  "usedVariants": 64,
+  "minVariantCount": 219,
+  "maxVariantCount": 294,
+  "sameVariantAtOffsets": {
+    "1,0": 0.01519775390625,
+    "0,1": 0.01495361328125,
+    "11,0": 0.0145263671875,
+    "0,17": 0.0147705078125,
+    "11,17": 0.015869140625
+  },
+  "mapPixels": [
+    2048,
+    1024
+  ],
+  "maximumNormalLengthError": 0.006278843038372006,
+  "metallicChannelZero": true,
+  "heightChannelsMatch": true
+}

@@ -1,0 +1,551 @@
+{
+  "version": 1,
+  "measuredAt": "2026-11-15T15:21:21.637Z",
+  "node": "v25.2.0",
+  "method": "one warm-up + median of repeated Node CPU runs; submitted opaque finish geometry only, not GPU time",
+  "preset": "family",
+  "seed": 1,
+  "form": "rectangle",
+  "rows": [
+    {
+      "family": "house",
+      "floors": 2,
+      "parts": 1413,
+      "batches": 224,
+      "activeDraws": 10,
+      "path": "compiled",
+      "triangles": 4380,
+      "rawTriangles": 9352,
+      "compiledBytes": 344720,
+      "allocatedInstances": 2552,
+      "generateMs": 19.83280000000002,
+      "planMs": 88.71179999999993,
+      "compileMs": 14.407200000000103,
+      "prepareMs": 103.11900000000003,
+      "samples": [
+        {
+          "generateMs": 24.926300000000026,
+          "planMs": 101.33119999999997,
+          "compileMs": 12.188200000000052,
+          "prepareMs": 113.51940000000002
+        },
+        {
+          "generateMs": 19.83280000000002,
+          "planMs": 88.71179999999993,
+          "compileMs": 14.407200000000103,
+          "prepareMs": 103.11900000000003
+        },
+        {
+          "generateMs": 13.993000000000052,
+          "planMs": 87.50940000000003,
+          "compileMs": 14.996399999999994,
+          "prepareMs": 102.50580000000002
+        }
+      ]
+    },
+    {
+      "family": "residential",
+      "floors": 4,
+      "parts": 2071,
+      "batches": 367,
+      "activeDraws": 8,
+      "path": "compiled",
+      "triangles": 7322,
+      "rawTriangles": 16852,
+      "compiledBytes": 583352,
+      "allocatedInstances": 5060,
+      "generateMs": 21.769900000000007,
+      "planMs": 159.37239999999997,
+      "compileMs": 13.310999999999922,
+      "prepareMs": 180.2582,
+      "samples": [
+        {
+          "generateMs": 21.769900000000007,
+          "planMs": 159.37239999999997,
+          "compileMs": 20.885800000000017,
+          "prepareMs": 180.2582
+        },
+        {
+          "generateMs": 24.931699999999864,
+          "planMs": 175.05100000000016,
+          "compileMs": 12.916699999999992,
+          "prepareMs": 187.96770000000015
+        },
+        {
+          "generateMs": 20.87130000000002,
+          "planMs": 134.4172000000001,
+          "compileMs": 13.310999999999922,
+          "prepareMs": 147.72820000000002
+        }
+      ]
+    },
+    {
+      "family": "office",
+      "floors": 6,
+      "parts": 2026,
+      "batches": 223,
+      "activeDraws": 7,
+      "path": "compiled",
+      "triangles": 6922,
+      "rawTriangles": 16656,
+      "compiledBytes": 550648,
+      "allocatedInstances": 4732,
+      "generateMs": 14.75400000000036,
+      "planMs": 119.52350000000001,
+      "compileMs": 11.948699999999917,
+      "prepareMs": 131.2994000000001,
+      "samples": [
+        {
+          "generateMs": 13.876800000000003,
+          "planMs": 119.52350000000001,
+          "compileMs": 11.775900000000092,
+          "prepareMs": 131.2994000000001
+        },
+        {
+          "generateMs": 14.790500000000065,
+          "planMs": 132.92460000000005,
+          "compileMs": 12.911000000000058,
+          "prepareMs": 145.8356000000001
+        },
+        {
+          "generateMs": 14.75400000000036,
+          "planMs": 117.83559999999989,
+          "compileMs": 11.948699999999917,
+          "prepareMs": 129.7842999999998
+        }
+      ]
+    },
+    {
+      "family": "tower",
+      "floors": 16,
+      "parts": 6789,
+      "batches": 308,
+      "activeDraws": 14,
+      "path": "compiled",
+      "triangles": 27300,
+      "rawTriangles": 54552,
+      "compiledBytes": 2156144,
+      "allocatedInstances": 15528,
+      "generateMs": 64.89349999999968,
+      "planMs": 450.38549999999987,
+      "compileMs": 43.64020000000028,
+      "prepareMs": 500.00059999999985,
+      "samples": [
+        {
+          "generateMs": 58.537700000000314,
+          "planMs": 450.38549999999987,
+          "compileMs": 49.615099999999984,
+          "prepareMs": 500.00059999999985
+        },
+        {
+          "generateMs": 64.89349999999968,
+          "planMs": 456.6803,
+          "compileMs": 43.64020000000028,
+          "prepareMs": 500.32050000000027
+        },
+        {
+          "generateMs": 84.91769999999997,
+          "planMs": 438.8263999999999,
+          "compileMs": 43.38790000000063,
+          "prepareMs": 482.21430000000055
+        }
+      ]
+    },
+    {
+      "family": "supertall",
+      "floors": 160,
+      "parts": 76647,
+      "batches": 189,
+      "activeDraws": 121,
+      "path": "instanced",
+      "triangles": 721892,
+      "rawTriangles": 764742,
+      "compiledBytes": 0,
+      "allocatedInstances": 112343,
+      "generateMs": 264.0832999999984,
+      "planMs": 4088.0564000000013,
+      "compileMs": 0.03269999999974971,
+      "prepareMs": 4088.1067000000003,
+      "samples": [
+        {
+          "generateMs": 285.58990000000085,
+          "planMs": 3915.6808,
+          "compileMs": 0.02109999999993306,
+          "prepareMs": 3915.7019
+        },
+        {
+          "generateMs": 221.48250000000007,
+          "planMs": 4178.509800000002,
+          "compileMs": 0.03269999999974971,
+          "prepareMs": 4178.542500000001
+        },
+        {
+          "generateMs": 264.0832999999984,
+          "planMs": 4088.0564000000013,
+          "compileMs": 0.050299999998969724,
+          "prepareMs": 4088.1067000000003
+        }
+      ]
+    },
+    {
+      "family": "industrial",
+      "floors": 1,
+      "parts": 212,
+      "batches": 110,
+      "activeDraws": 12,
+      "path": "compiled",
+      "triangles": 886,
+      "rawTriangles": 2052,
+      "compiledBytes": 67336,
+      "allocatedInstances": 627,
+      "generateMs": 1.3100999999987835,
+      "planMs": 10.550699999999779,
+      "compileMs": 3.009200000000419,
+      "prepareMs": 13.648799999999028,
+      "samples": [
+        {
+          "generateMs": 1.7498000000014144,
+          "planMs": 9.688399999999092,
+          "compileMs": 3.009200000000419,
+          "prepareMs": 12.697599999999511
+        },
+        {
+          "generateMs": 1.3100999999987835,
+          "planMs": 11.090899999999237,
+          "compileMs": 2.5578999999997905,
+          "prepareMs": 13.648799999999028
+        },
+        {
+          "generateMs": 0.871900000001915,
+          "planMs": 10.550699999999779,
+          "compileMs": 4.893899999999121,
+          "prepareMs": 15.4445999999989
+        }
+      ]
+    },
+    {
+      "family": "hotel",
+      "floors": 6,
+      "parts": 2143,
+      "batches": 438,
+      "activeDraws": 9,
+      "path": "compiled",
+      "triangles": 9980,
+      "rawTriangles": 23720,
+      "compiledBytes": 788560,
+      "allocatedInstances": 6581,
+      "generateMs": 12.079799999999523,
+      "planMs": 199.8607000000011,
+      "compileMs": 21.12709999999788,
+      "prepareMs": 220.98779999999897,
+      "samples": [
+        {
+          "generateMs": 15.163000000000466,
+          "planMs": 199.8607000000011,
+          "compileMs": 21.12709999999788,
+          "prepareMs": 220.98779999999897
+        },
+        {
+          "generateMs": 11.304700000000594,
+          "planMs": 184.36609999999928,
+          "compileMs": 31.657599999998638,
+          "prepareMs": 216.02369999999792
+        },
+        {
+          "generateMs": 12.079799999999523,
+          "planMs": 220.59939999999915,
+          "compileMs": 18.783400000000256,
+          "prepareMs": 239.3827999999994
+        }
+      ]
+    },
+    {
+      "family": "theater",
+      "floors": 2,
+      "parts": 2543,
+      "batches": 260,
+      "activeDraws": 48,
+      "path": "compiled",
+      "triangles": 33036,
+      "rawTriangles": 45044,
+      "compiledBytes": 2547856,
+      "allocatedInstances": 7075,
+      "generateMs": 10.686099999998987,
+      "planMs": 219.60220000000118,
+      "compileMs": 49.41700000000128,
+      "prepareMs": 271.59820000000036,
+      "samples": [
+        {
+          "generateMs": 10.686099999998987,
+          "planMs": 219.60220000000118,
+          "compileMs": 67.2081999999973,
+          "prepareMs": 286.8103999999985
+        },
+        {
+          "generateMs": 15.258200000000215,
+          "planMs": 225.64500000000044,
+          "compileMs": 45.953199999999924,
+          "prepareMs": 271.59820000000036
+        },
+        {
+          "generateMs": 10.413700000000972,
+          "planMs": 214.65759999999864,
+          "compileMs": 49.41700000000128,
+          "prepareMs": 264.0745999999999
+        }
+      ]
+    },
+    {
+      "family": "opera",
+      "floors": 2,
+      "parts": 2249,
+      "batches": 232,
+      "activeDraws": 47,
+      "path": "compiled",
+      "triangles": 14536,
+      "rawTriangles": 25992,
+      "compiledBytes": 1119648,
+      "allocatedInstances": 6245,
+      "generateMs": 10.451000000000931,
+      "planMs": 148.373599999999,
+      "compileMs": 24.986399999997957,
+      "prepareMs": 174.1298999999999,
+      "samples": [
+        {
+          "generateMs": 10.451000000000931,
+          "planMs": 143.61260000000038,
+          "compileMs": 24.986399999997957,
+          "prepareMs": 168.59899999999834
+        },
+        {
+          "generateMs": 7.03360000000248,
+          "planMs": 148.373599999999,
+          "compileMs": 27.345699999998033,
+          "prepareMs": 175.71929999999702
+        },
+        {
+          "generateMs": 11.576600000000326,
+          "planMs": 155.18339999999807,
+          "compileMs": 18.946500000001834,
+          "prepareMs": 174.1298999999999
+        }
+      ]
+    },
+    {
+      "family": "assembly",
+      "floors": 3,
+      "parts": 3512,
+      "batches": 260,
+      "activeDraws": 48,
+      "path": "compiled",
+      "triangles": 48596,
+      "rawTriangles": 65108,
+      "compiledBytes": 3730416,
+      "allocatedInstances": 10503,
+      "generateMs": 13.785299999999552,
+      "planMs": 334.8006999999998,
+      "compileMs": 73.306700000001,
+      "prepareMs": 417.571100000001,
+      "samples": [
+        {
+          "generateMs": 19.7612999999983,
+          "planMs": 351.3757000000005,
+          "compileMs": 73.306700000001,
+          "prepareMs": 424.6824000000015
+        },
+        {
+          "generateMs": 13.785299999999552,
+          "planMs": 334.8006999999998,
+          "compileMs": 82.77040000000125,
+          "prepareMs": 417.571100000001
+        },
+        {
+          "generateMs": 12.688300000001618,
+          "planMs": 328.2484000000004,
+          "compileMs": 67.39089999999851,
+          "prepareMs": 395.6392999999989
+        }
+      ]
+    },
+    {
+      "family": "university",
+      "floors": 3,
+      "parts": 3514,
+      "batches": 263,
+      "activeDraws": 49,
+      "path": "compiled",
+      "triangles": 48256,
+      "rawTriangles": 64784,
+      "compiledBytes": 3698432,
+      "allocatedInstances": 10505,
+      "generateMs": 10.28360000000248,
+      "planMs": 372.9047999999966,
+      "compileMs": 76.29880000000048,
+      "prepareMs": 453.36169999999765,
+      "samples": [
+        {
+          "generateMs": 10.28360000000248,
+          "planMs": 440.8776999999973,
+          "compileMs": 70.33420000000115,
+          "prepareMs": 511.2118999999984
+        },
+        {
+          "generateMs": 9.69840000000113,
+          "planMs": 372.9047999999966,
+          "compileMs": 80.45690000000104,
+          "prepareMs": 453.36169999999765
+        },
+        {
+          "generateMs": 12.493500000000495,
+          "planMs": 356.4336000000003,
+          "compileMs": 76.29880000000048,
+          "prepareMs": 432.7324000000008
+        }
+      ]
+    },
+    {
+      "family": "palace",
+      "floors": 3,
+      "parts": 3516,
+      "batches": 258,
+      "activeDraws": 47,
+      "path": "compiled",
+      "triangles": 47524,
+      "rawTriangles": 64044,
+      "compiledBytes": 3640880,
+      "allocatedInstances": 10492,
+      "generateMs": 21.41489999999976,
+      "planMs": 412.65949999999793,
+      "compileMs": 66.63670000000275,
+      "prepareMs": 479.2962000000007,
+      "samples": [
+        {
+          "generateMs": 16.881999999997788,
+          "planMs": 424.8651000000027,
+          "compileMs": 98.58899999999994,
+          "prepareMs": 523.4541000000027
+        },
+        {
+          "generateMs": 21.41489999999976,
+          "planMs": 412.65949999999793,
+          "compileMs": 66.63670000000275,
+          "prepareMs": 479.2962000000007
+        },
+        {
+          "generateMs": 24.683600000000297,
+          "planMs": 363.3307999999997,
+          "compileMs": 63.49569999999949,
+          "prepareMs": 426.8264999999992
+        }
+      ]
+    },
+    {
+      "family": "logCabin",
+      "floors": 1,
+      "parts": 986,
+      "batches": 239,
+      "activeDraws": 10,
+      "path": "compiled",
+      "triangles": 5509,
+      "rawTriangles": 7567,
+      "compiledBytes": 424540,
+      "allocatedInstances": 2076,
+      "generateMs": 8.370900000001711,
+      "planMs": 104.33980000000156,
+      "compileMs": 9.008300000001327,
+      "prepareMs": 113.73410000000149,
+      "samples": [
+        {
+          "generateMs": 12.959199999997509,
+          "planMs": 79.13720000000103,
+          "compileMs": 9.008300000001327,
+          "prepareMs": 88.14550000000236
+        },
+        {
+          "generateMs": 8.370900000001711,
+          "planMs": 104.33980000000156,
+          "compileMs": 9.39429999999993,
+          "prepareMs": 113.73410000000149
+        },
+        {
+          "generateMs": 7.949400000001333,
+          "planMs": 113.51749999999811,
+          "compileMs": 8.754300000000512,
+          "prepareMs": 122.27179999999862
+        }
+      ]
+    },
+    {
+      "family": "hut",
+      "floors": 1,
+      "parts": 662,
+      "batches": 158,
+      "activeDraws": 9,
+      "path": "compiled",
+      "triangles": 3978,
+      "rawTriangles": 5188,
+      "compiledBytes": 303800,
+      "allocatedInstances": 1383,
+      "generateMs": 4.643899999999121,
+      "planMs": 66.3159999999989,
+      "compileMs": 4.606400000000576,
+      "prepareMs": 70.84259999999995,
+      "samples": [
+        {
+          "generateMs": 6.0600999999987835,
+          "planMs": 66.3159999999989,
+          "compileMs": 4.526600000001054,
+          "prepareMs": 70.84259999999995
+        },
+        {
+          "generateMs": 4.643899999999121,
+          "planMs": 68.1130000000012,
+          "compileMs": 4.606400000000576,
+          "prepareMs": 72.71940000000177
+        },
+        {
+          "generateMs": 4.427299999999377,
+          "planMs": 61.84530000000086,
+          "compileMs": 5.012599999998201,
+          "prepareMs": 66.85789999999906
+        }
+      ]
+    },
+    {
+      "family": "rural",
+      "floors": 1,
+      "parts": 883,
+      "batches": 239,
+      "activeDraws": 10,
+      "path": "compiled",
+      "triangles": 4523,
+      "rawTriangles": 6331,
+      "compiledBytes": 349604,
+      "allocatedInstances": 1683,
+      "generateMs": 5.740899999997055,
+      "planMs": 67.3605000000025,
+      "compileMs": 7.302200000001903,
+      "prepareMs": 75.57510000000184,
+      "samples": [
+        {
+          "generateMs": 8.186899999996967,
+          "planMs": 67.3605000000025,
+          "compileMs": 8.214599999999336,
+          "prepareMs": 75.57510000000184
+        },
+        {
+          "generateMs": 5.740899999997055,
+          "planMs": 70.46860000000015,
+          "compileMs": 5.4879000000000815,
+          "prepareMs": 75.95650000000023
+        },
+        {
+          "generateMs": 4.974099999999453,
+          "planMs": 61.97119999999995,
+          "compileMs": 7.302200000001903,
+          "prepareMs": 69.27340000000186
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,95 @@
+import {treeRoughness} from "../src/treeMaterials.ts";
+
+const is=(role:keyof typeof treeRoughness)=>`abs(material.params.y-${treeRoughness[role]})<.00001`;
+
+const finish=`
+  let woodlandLeaf=${is("canopy")} || ${is("crown")};
+  let botanicalTree=${is("botanical")};
+  let woodlandBark=${is("bark")} || ${is("hornbeam-bark")};
+  var woodySurface=0.;
+  var leafTransmission=0.;
+  var barkRelief=vec3f(0.);
+  if(woodlandLeaf || botanicalTree || woodlandBark){
+    // Botanical tiles 16-21 contain the six trunks. Tiles 32 and up are crown portraits.
+    let atlasTile=floor(in.uv.x*8.)+8.*floor(in.uv.y*8.);
+    let barkTile=atlasTile>=16. && atlasTile<22.;
+    let portrait=${is("crown")} || (botanicalTree && atlasTile>=32.);
+    woodySurface=select(0.,1.,woodlandBark || (botanicalTree && barkTile));
+    let root=inst.worldMatrix[3].xyz;
+    let offset=in.worldPos-root;
+    let local=offset/max(length(inst.worldMatrix[1].xyz),.12);
+    let phase=dot(root.xz,vec2f(.097,.131));
+    if(woodySurface<.5){
+      let outer=smoothstep(.04,.40,length(local.xz));
+      let top=smoothstep(.27,.98,local.y);
+      let variation=sin(dot(local,vec3f(8.7,7.3,-9.6))+phase)*
+        sin(dot(local,vec3f(13.9,-6.8,11.1))-.72*phase);
+      let exposure=clamp(.17+.55*top+.30*outer+.20*variation,0.,1.);
+      let canopyColor=mix(vec3f(.68,.77,.82),vec3f(1.22,1.13,1.02),exposure);
+      baseColor*=mix(canopyColor,vec3f(1.),select(0.,.34,portrait));
+      // Crown cards include the trunk in their silhouette. Suppress scattering in brown and dark pixels.
+      let greenLeaf=smoothstep(-.012,.045,albedoTexColor.g-.91*albedoTexColor.r)*
+        smoothstep(.034,.12,albedoTexColor.g);
+      leafTransmission=(.48+.52*exposure)*select(1.,.72*greenLeaf,portrait);
+    }
+    let footprint=max(length(dpdx(in.worldPos)),length(dpdy(in.worldPos)));
+    if(woodySurface>.5 && distToCamera<42.){
+      let across=normalize(vec3f(N_geom.z+.00001,0.,-N_geom.x));
+      let u=dot(offset,across);
+      let y=offset.y;
+      let palm=botanicalTree && atlasTile==16.;
+      // Long irregular fissures or the transverse scars left by palm fronds.
+      let grain=select(77.*u+1.6*sin(.93*y+phase)+.68*sin(28.*u+1.9*y),
+        36.*y+1.5*sin(5.2*u+phase)+.6*sin(14.8*u-.28*y),palm);
+      let relief=(1.-smoothstep(.017,.068,footprint))*(1.-smoothstep(15.,42.,distToCamera));
+      let ridge=sin(grain);
+      let fissure=smoothstep(.42,.94,ridge);
+      let weather=sin(7.5*u-1.6*y+phase)*sin(2.6*y+phase*.47);
+      baseColor*=1.+relief*(.13*weather+.06*ridge-.23*fissure);
+      let fibre=select(across,vec3f(0.,1.,0.),palm);
+      barkRelief=fibre*relief*(.34+.24*fissure)*cos(grain);
+    }
+  }
+`;
+
+const transport=`
+  if(leafSun){
+    let back=max(-dot(N_lit,L),0.);
+    let towardsSun=max(dot(-V,L),0.);
+    let through=back*(.17+.24*towardsSun*towardsSun);
+    let wrap=.07*(1.-abs(dot(N_lit,L)));
+    directLighting+=baseColor*vec3f(1.35,1.08,.54)*radiance*leafTransmission*(through+wrap);
+  }
+`;
+
+/** Scatter sunlight through cutout foliage while sharing the main sun shadow sample. */
+export function treeLighting(source:string){
+  let stages=0;
+  const shader=source.replace(/var baseColor=albedoTexColor\.rgb\*material\.albedo\.rgb\*inst\.color\.rgb[^;]*;[^]*?(?=var finalColor=directLighting\+ambient\+emissiveColor;)/g,(body)=>{
+    const color=body.indexOf(";");
+    const normal="let N_lit=normalize(mix(N,vec3<f32>(0.0,1.0,0.0),litFlatten));";
+    const roughness="finalRoughness=clamp(material.params.y*mrSample.g,0.03,1.0);";
+    const affects="if(!lightAffectsSurface(light,in.worldPos,N_geom,L,lightDistance)){continue;}";
+    const radiance="getLightRadianceWithDerivatives(i,light,in.worldPos,N_geom,recvShadows";
+    const coat="directLighting+=clearcoatSpecular(N_lit,V,L,clearcoatRoughness)*radiance*(clearcoat*0.25);";
+    for(const anchor of [normal,roughness,affects,radiance,coat])
+      if(!body.includes(anchor))throw Error("ForgeNG tree material anchor missing: "+anchor);
+    stages++;
+    return (body.slice(0,color+1)+finish.replace(/\/\/[^\n]*/g,"")+body.slice(color+1))
+      .replace(roughness,"finalRoughness=mix(clamp(material.params.y*mrSample.g,0.03,1.0),.88,woodySurface);")
+      .replace(normal,"let N_lit=normalize(mix(N,vec3<f32>(0.0,1.0,0.0),litFlatten)+barkRelief);")
+      .replace(affects,`
+        let leafSun=leafTransmission>.001 && light.direction.w<.5;
+        if(!leafSun && !lightAffectsSurface(light,in.worldPos,N_geom,L,lightDistance)){continue;}
+        var receivingNormal=N_geom;
+        if(leafSun){
+          receivingNormal=normalize(N_geom*select(-1.,1.,dot(N_geom,L)>=0.)+L*.12);
+        }
+      `)
+      .replace(radiance,radiance.replace("N_geom","receivingNormal"))
+      .replace(coat,coat+transport)
+      .replace(/[\r\n]+/g," ");
+  });
+  if(stages!==2)throw Error("Expected both ForgeNG instanced tree fragment stages, found "+stages);
+  return shader;
+}
