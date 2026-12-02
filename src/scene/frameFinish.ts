@@ -194,7 +194,7 @@ export class FrameFinishRenderer {
    this.statistics.path=useWalk?'walking-compiled':'compiled';
    const identity=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
    for(const {batch,mesh} of batches){const p=batch.sample,interior=batch.role==='interior',joinery=batch.role==='joinery',useTexture=!joinery||joineryMaterial==='wood';
-    setInstance(mesh,0,identity,[...(interior||useTexture&&textures.active(batch.role)?[1,1,1]:rgb(joinery?joinerySurface(joineryMaterial).color:surface(p.kind,finish,p).color)),1]);
+    setInstance(mesh,0,identity,[...(interior||useTexture&&textures.active(batch.role)&&!textures.isTinted?.(batch.role)?[1,1,1]:rgb(joinery?joinerySurface(joineryMaterial).color:surface(p.kind,finish,p).color)),1]);
     applySurface(mesh,interior?{color:'#ffffff',roughness:.9,metallic:0}:joinery?joinerySurface(joineryMaterial):surface(p.kind,finish));textures.apply(mesh,batch.role,useTexture);mesh.setInstanceCount(1);
     this.statistics.draws++;this.statistics.triangles+=batch.geometry.indices!.length/3;
    }return;
@@ -203,7 +203,7 @@ export class FrameFinishRenderer {
    const mesh=this.slots.get(batch.key+':'+instanceCapacity(batch.parts.length))!.mesh,kind=items[0].kind;
    const interior=finish!=='construction'&&batch.role==='interior';
    const joinery=finish!=='construction'&&batch.role==='joinery',useTexture=finish!=='construction'&&(!joinery||joineryMaterial==='wood');
-   items.forEach((p,i)=>setInstance(mesh,i,partMatrix(p,separation),[...(interior||useTexture&&textures.active(batch.role)?[1,1,1]:rgb(joinery?joinerySurface(joineryMaterial).color:surface(kind,finish,p).color)),1]));
+   items.forEach((p,i)=>setInstance(mesh,i,partMatrix(p,separation),[...(interior||useTexture&&textures.active(batch.role)&&!textures.isTinted?.(batch.role)?[1,1,1]:rgb(joinery?joinerySurface(joineryMaterial).color:surface(kind,finish,p).color)),1]));
    applySurface(mesh,interior?{color:'#ffffff',roughness:.9,metallic:0}:joinery?joinerySurface(joineryMaterial):surface(kind,finish));textures.apply(mesh,batch.role,useTexture);mesh.setInstanceCount(items.length);
    this.statistics.draws++;this.statistics.triangles+=batch.geometry.indices!.length/3*items.length;
   }

@@ -1,5 +1,6 @@
 import { createLogger, defineConfig } from "vite";
 import path from "node:path";
+import { buildingGlassShader } from "./tools/building-glass-shader.ts";
 
 const vendor = path.resolve(import.meta.dirname, "src/vendor/forgeng");
 
@@ -23,6 +24,17 @@ logger.error = (message, options) => {
 export default defineConfig({
   base: "./",
   customLogger: logger,
+  plugins: [
+    {
+      name: "building-glass-optics",
+      enforce: "pre",
+      transform(code, id) {
+        if (/[/\\]forge-pipeline-shader-stack\.esm\.js(?:\?|$)/.test(id)) {
+          return { code: buildingGlassShader(code), map: null };
+        }
+      },
+    },
+  ],
   resolve: {
     alias: {
       forgeng: path.join(vendor, "forge.esm.js"),

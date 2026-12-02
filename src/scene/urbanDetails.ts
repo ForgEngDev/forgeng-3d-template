@@ -85,7 +85,7 @@ function addRoofDrainage(m:SiteModel){
  for(const [i,{side,axis,plane,along,parapet}] of (second?[first,second]:[first]).entries()){
   const point=(normal:number,y:number,tangent=along):Vec3=>axis===0?[normal,y,tangent]:[tangent,y,normal];
   const wallFace=plane+side*frame/2,pipe=wallFace+side*.11;
-  const sleeveIn=plane-side*(frame/2+.12),sleeveOut=pipe+side*.04;
+  const sleeveIn=plane-side*(frame/2+.12),sleeveOut=pipe-side*.051;
   const drainY=roof+.065;
   const common={kind:'railing' as const,group:'roof' as const,variant:0,tint:'#68777d'};
   m.parts.push({...common,id:'urban-rain:pipe'+i,shape:'roundColumn',
@@ -106,6 +106,6 @@ function addRoofDrainage(m:SiteModel){
   m.parts.push({...common,id:'urban-rain:scupper'+i,shape:'pipeHorizontal',yaw:axis===2?Math.PI/2:undefined,
     size:[Math.abs(sleeveOut-sleeveIn),.12,.12],center:point((sleeveIn+sleeveOut)/2,drainY)});
   for(let y=base+.5,k=0;y<roof;y+=2,k++)m.parts.push({...common,id:'urban-rain:clip'+i+':'+k,
-    size:axis===0?[.13,.035,.035]:[.035,.035,.13],center:point((wallFace+pipe)/2,y)});
+    size:axis===0?[.058,.035,.035]:[.035,.035,.058],center:point(wallFace+side*.03,y)});
  }
 }

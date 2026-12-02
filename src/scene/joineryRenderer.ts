@@ -15,6 +15,36 @@ export interface JoineryView {
   joineryMaterial:JoineryMaterial; textures:BuildingTextures;
 }
 const COLORS={door:[.64,.43,.27],sash:[.79,.83,.78],hardware:[.27,.35,.38]};
+/** Single optical interface at Z=0 with Obala's dark, slightly translucent, reflective architectural glazing (roughness 0.17317 triggers Obala WGSL optics). */
+const CLEAR_GLASS={albedo:[.10,.15,.19,.68] as const,roughness:.17317,metallic:.121,transmission:.38,ior:1.52};
+function glassPaneGeometry(){
+  // Local +Z of leafMatrix points inward (window opening direction), so -Z faces outward toward the sky for crisp IBL reflections.
+  return {
+    positions:[-.5,-.5,0,.5,-.5,0,.5,.5,0,-.5,.5,0],
+    normals:[0,0,-1,0,0,-1,0,0,-1,0,0,-1],
+    uvs:[0,0,1,0,1,1,0,1],
+    indices:[0,2,1,0,3,2],
+  };
+}
+function applyGlassMaterial(mesh:StandardMesh,style:'clear'|'curtain',reflection?:{view:GPUTextureView;sampler:GPUSampler}|null){
+  const material=(mesh as unknown as {getMaterial?:()=>{setAlbedo(r:number,g:number,b:number,a:number):void;setRoughness(v:number):void;setMetallic(v:number):void;setTransmission(v:number):void;setIOR(v:number):void;setEmissiveTexture?(v:GPUTextureView):void;setTextureSampler?(s:GPUSampler):void}}).getMaterial?.();
+  if(!material)return;
+  if(style==='curtain'){
+    const tint=rgb(CURTAIN_WALL.glass);
+    material.setAlbedo(tint[0],tint[1],tint[2],CURTAIN_WALL.opacity);
+    material.setRoughness(CURTAIN_WALL.roughness);material.setMetallic(CURTAIN_WALL.metallic);
+    material.setTransmission(CURTAIN_WALL.transmission);material.setIOR(CLEAR_GLASS.ior);
+  }else{
+    material.setAlbedo(...CLEAR_GLASS.albedo);
+    material.setRoughness(CLEAR_GLASS.roughness);material.setMetallic(CLEAR_GLASS.metallic);
+    material.setTransmission(CLEAR_GLASS.transmission);material.setIOR(CLEAR_GLASS.ior);
+  }
+  if(reflection){
+    material.setEmissiveTexture?.(reflection.view);
+    material.setTextureSampler?.(reflection.sampler);
+    (mesh as unknown as {refreshMaterialBindings?:()=>void}).refreshMaterialBindings?.();
+  }
+}
 export class JoineryRenderer {
   private meshes=new Map<Exclude<JoineryPiece["kind"],"glass">,InstancedMesh>();
   private capacities=new Map<string,number>();
@@ -24,8 +54,13 @@ export class JoineryRenderer {
   private disposed=false;
   private panes:StandardMesh[]=[];
   private paneStyles=new WeakMap<StandardMesh,string>();
+  private reflection:{view:GPUTextureView;sampler:GPUSampler}|null=null;
   private scene!:Scene;
   visibleCount=0;
+  setReflection(reflection:{view:GPUTextureView;sampler:GPUSampler}|null):void {
+    this.reflection=reflection;
+    for(const pane of this.panes)applyGlassMaterial(pane,(this.paneStyles.get(pane) as 'clear'|'curtain')??'clear',reflection);
+  }
   async build(scene:Scene):Promise<void> {
     this.scene=scene;
     for(const kind of ["door","sash","hardware"] as const) {
@@ -47,11 +82,14 @@ export class JoineryRenderer {
       this.pending.get(kind)?.mesh.destroy();this.pending.set(kind,{mesh,capacity});
     }
     const count=pieces.filter(p=>p.kind==="glass").length;
-    if(count>1800)throw new Error("Previše staklenih ploča.");
-    // Individual meshes preserve per-pane transparent sorting.
+    if(count>3200)throw new Error("Previše staklenih ploča.");
+    // Individual single-face optical panes preserve per-pane transparent sorting without double-blending.
+    const addApi=this.scene.add as unknown as {meshFromGeometryData?:(g:ReturnType<typeof glassPaneGeometry>)=>ReturnType<Scene['add']['cube']>;cube:Scene['add']['cube']};
     let lastYield=Date.now();
     for(let i=this.panes.length;i<count&&isCurrent();i++) {
-      const builder=this.scene.add.cube(1).setMaterialPreset("ClearGlass").castShadows(false).name("glass-pane-"+i);builder.skipCooperativeYield?.();const pane=await builder.build();
+      const builder=(addApi.meshFromGeometryData?addApi.meshFromGeometryData(glassPaneGeometry()):addApi.cube(1)).setMaterialPreset("ClearGlass").castShadows(false).name("glass-pane-"+i);builder.skipCooperativeYield?.();const pane=await builder.build();
+      applyGlassMaterial(pane,'clear',this.reflection);
+      this.paneStyles.set(pane,'clear');
       (pane as unknown as {renderInMainPass:boolean}).renderInMainPass=false;
       if(!isCurrent()||this.disposed){pane.destroy();return;}
       this.panes.push(pane);
@@ -101,11 +139,8 @@ export class JoineryRenderer {
       const d=visible.get(p.openingId)!,leaf=d.leaves.find(l=>l.id===p.leafId)!;
       const style=d.glazing??'clear';
       if(style!==(this.paneStyles.get(mesh)??'clear')){
-        const material=mesh.getMaterial() as unknown as {setAlbedo(r:number,g:number,b:number,a:number):void;setRoughness(v:number):void;setMetallic(v:number):void;setTransmission(v:number):void;setIOR(v:number):void};
-        const tint=style==='curtain'?rgb(CURTAIN_WALL.glass):[.78,.88,.94];
-        material.setAlbedo(tint[0],tint[1],tint[2],style==='curtain'?CURTAIN_WALL.opacity:.25);
-        material.setRoughness(style==='curtain'?CURTAIN_WALL.roughness:.04);material.setMetallic(style==='curtain'?CURTAIN_WALL.metallic:0);
-        material.setTransmission(style==='curtain'?CURTAIN_WALL.transmission:1);material.setIOR(1.5);this.paneStyles.set(mesh,style);
+        applyGlassMaterial(mesh,style,this.reflection);
+        this.paneStyles.set(mesh,style);
       }
       const {size,local}=visiblePaneSlice(d,leaf,p,view.level,view.groups,view.walkingLevel??null)!;
       const apply=(angle:number)=>{

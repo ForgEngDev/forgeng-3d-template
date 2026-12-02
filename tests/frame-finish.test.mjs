@@ -57,5 +57,5 @@ test('wall and frame batches use identical world projection and physical tile sc
  const make=()=>{const calls={};return {calls,getMaterial:()=>new Proxy({}, {get:(_,key)=>(...args)=>calls[key]=args}),setSurfaceMode:mode=>calls.mode=mode,refreshMaterialBindings:()=>{}};};
  const wall=make(),beam=make(),joint=make();for(const mesh of [wall,beam,joint])textures.apply(mesh,'facade');
  assert.deepEqual(beam.calls,wall.calls);assert.deepEqual(joint.calls,wall.calls);
- assert.equal(wall.calls.mode,5); // uses world position, never local per-instance UVs
+ assert.equal(wall.calls.mode,2); // uses world position, never local per-instance UVs
 });

@@ -68,6 +68,19 @@ for(const path of ['/buildings?debug=1','/buildings/','/buildings/current']){
   assert.equal(response.headers.get('location'),base+(path.includes('?')?'?debug=1':''));
 }
 report.checks.push('Canonical redirects preserve query parameters');
+const apiCatalogResponse = await get(new URL('/buildings/api/v1/catalog.json', base));
+assert.equal(apiCatalogResponse.status, 200, '/buildings/api/v1/catalog.json');
+assert.match(apiCatalogResponse.headers.get('cache-control'), /no-store/);
+assert.equal(apiCatalogResponse.headers.get('access-control-allow-origin'), '*');
+const apiCatalog = await apiCatalogResponse.json();
+assert.equal(apiCatalog.releaseId, expected.releaseId);
+assert.equal(apiCatalog.immutableModuleUrl, `${expected.versionUrl}api/v1/buildings.esm.js`);
+assert.ok(Array.isArray(apiCatalog.buildings) && apiCatalog.buildings.length >= 28);
+const apiModuleResponse = await get(new URL('/buildings/api/v1/buildings.esm.js', base));
+assert.equal(apiModuleResponse.status, 200, '/buildings/api/v1/buildings.esm.js');
+assert.match(apiModuleResponse.headers.get('content-type'), /javascript/);
+assert.equal(apiModuleResponse.headers.get('access-control-allow-origin'), '*');
+report.checks.push('Buildings Delivery API v1 catalog.json and buildings.esm.js verified with CORS');
 report.passed=true;
 await mkdir('docs/deployment',{recursive:true});
 await writeFile('docs/deployment/http.json',JSON.stringify(report,null,2)+'\n');

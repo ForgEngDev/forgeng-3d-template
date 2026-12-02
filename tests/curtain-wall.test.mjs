@@ -45,7 +45,7 @@ test('reused pane switches curtain glass back to house clear glass without per-f
  const state=new OpeningController([d]),mat=r.panes[0].material;
  r.render([d],[p],state,view);assert.equal(mat.albedo[3],CURTAIN_WALL.opacity);assert.equal(mat.transmission,CURTAIN_WALL.transmission);
  r.render([d],[p],state,view);assert.equal(mat.calls,1);
- r.render([{...d,glazing:undefined}],[p],state,view);assert.deepEqual(Array.from(mat.albedo),[.78,.88,.94,.25]);assert.equal(mat.roughness,.04);assert.equal(mat.metallic,0);assert.equal(mat.transmission,1);
+ r.render([{...d,glazing:undefined}],[p],state,view);assert.deepEqual(Array.from(mat.albedo),[.10,.15,.19,.68]);assert.equal(mat.roughness,.17317);assert.equal(mat.metallic,.121);assert.equal(mat.transmission,.38);
  r.render([d],[p],state,view);assert.equal(mat.calls,3);assert.ok(mat.albedo[3]<1&&mat.transmission>0);
 });
 

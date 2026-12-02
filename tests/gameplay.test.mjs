@@ -55,7 +55,7 @@ test('GLB exports validate with Khronos, preserve animated hinges, materials and
   const bytes=exportGLB(m,j,c,lift,'warm'),report=await validator.validateBytes(bytes,{maxIssues:30});assert.equal(report.issues.numErrors,0,JSON.stringify(report.issues.messages));
   const view=new DataView(bytes.buffer),doc=JSON.parse(new TextDecoder().decode(bytes.subarray(20,20+view.getUint32(12,true))));
   assert.ok(doc.animations.some(a=>a.name.startsWith('open:')));if(lift.definitions.length){assert.ok(doc.animations.some(a=>a.name.startsWith('travel:')));assert.ok(doc.animations.some(a=>a.name.startsWith('lift-doors:')));}assert.ok(doc.materials.some(m=>m.alphaMode==='BLEND'));
-  if(family==='supertall')assert.ok(doc.materials.some(m=>m.name==='glass'&&m.pbrMetallicRoughness.baseColorFactor[3]===.82),'curtain glazing survives GLB export');
+  if(family==='supertall')assert.ok(doc.materials.some(m=>m.name==='glass'&&m.pbrMetallicRoughness.baseColorFactor[3]===.78),'curtain glazing survives GLB export');
   if(family==='house')assert.ok(doc.materials.some(m=>m.name==='glass'&&m.pbrMetallicRoughness.baseColorFactor[3]===.26),'house glazing remains clear');
   assert.equal(doc.scenes[0].nodes.length+doc.nodes.filter(n=>n.children).reduce((s,n)=>s+n.children.length,0),doc.nodes.length);
   const recipe=exportRecipe(m,j,c,lift,'warm');assert.equal(recipe.parts.length,m.parts.length);assert.equal(recipe.openingState.version,1);

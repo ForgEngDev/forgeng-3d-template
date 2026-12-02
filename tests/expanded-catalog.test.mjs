@@ -16,7 +16,14 @@ function valid(m,geometry=true) {
   const j=generateJoinery(m);assert.ok(j.openings.length>0);
   if(geometry){
     const solids=m.parts.map(p=>({p,s:shape(p)})).sort((a,b)=>a.s.y0-b.s.y0);
-    for(let i=0;i<solids.length;i++)for(let k=i+1;k<solids.length&&solids[k].s.y0<solids[i].s.y1-1e-6;k++)assert.ok(!overlaps(solids[i].s,solids[k].s),solids[i].p.id+' / '+solids[k].p.id);
+    for(let i=0;i<solids.length;i++){
+      const si=solids[i].s;
+      for(let k=i+1;k<solids.length&&solids[k].s.y0<si.y1-1e-6;k++){
+        const sk=solids[k].s;
+        if(si.x1<=sk.x0+1e-7||sk.x1<=si.x0+1e-7||si.z1<=sk.z0+1e-7||sk.z1<=si.z0+1e-7)continue;
+        assert.ok(!overlaps(si,sk),solids[i].p.id+' / '+solids[k].p.id);
+      }
+    }
   }
 }
 for(const family of ['house','logCabin','hut','rural'])test(family+': floor counts, optional loft, wings and roots',()=>{
@@ -52,7 +59,7 @@ test('maximum profiles fit renderer capacities, including basements and wide bas
   for(const f of FAMILIES) {
     const m=generateCatalog('large',4,config(f.id,{floors:f.max,basementFloors:f.belowMax,form:'wide'}));
     for(const [kind,parts] of Object.entries(Object.groupBy(m.parts,p=>p.kind)))assert.ok(parts.length<=30000,f.id+' '+kind+' '+parts.length);
-    const j=generateJoinery(m);assert.ok(j.pieces.filter(p=>p.kind==='glass').length<=1800,f.id+' glass capacity');
+    const j=generateJoinery(m);assert.ok(j.pieces.filter(p=>p.kind==='glass').length<=3200,f.id+' glass capacity');
     if(f.id==='supertall'){assert.equal(m.storeys.length,f.max+f.belowMax);for(const lift of prepareLifts(m))assert.equal(lift.first,-f.belowMax);}
   }
 });

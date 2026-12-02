@@ -28,6 +28,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "build:api": "vite build --config vite.api.config.ts",
     "preview": "vite preview",
     "test": "node --test tests/*.test.mjs",
     "package:release": "node tools/package-release.mjs",

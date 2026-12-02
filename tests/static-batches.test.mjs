@@ -12,17 +12,24 @@ import {LiftController,prepareLifts} from '../src/scene/lifts.ts';
 // duplicates. This catches missing, duplicated, moved, mirrored or retextured faces.
 const triangleBag=(batches,baked)=>{
  const bag=new Map();
+ const round=Math.round;
  for(const b of batches){if(b.contactOnly)continue;
+  const g=b.geometry,pos=g.positions,uvs=g.uvs,idx=g.indices,len=idx.length;
   for(const p of baked?[b.sample]:b.parts){
-   const g=b.geometry,m=baked?null:partMatrix(p,0),role=b.role??[p.kind,p.variant,p.tint??''].join('|');
-   for(let i=0;i<g.indices.length;i+=3){
-    const verts=[];
-    for(const ix of g.indices.slice(i,i+3)){
-     const [x,y,z]=g.positions.slice(ix*3,ix*3+3);
-     const xyz=m?[m[0]*x+m[4]*y+m[8]*z+m[12],m[1]*x+m[5]*y+m[9]*z+m[13],m[2]*x+m[6]*y+m[10]*z+m[14]]:[x,y,z];
-     verts.push([...xyz,g.uvs?.[ix*2]??0,g.uvs?.[ix*2+1]??0].map(n=>Math.round(n*1e6)).join(','));
+   const m=baked?null:partMatrix(p,0),role=b.role??`${p.kind}|${p.variant}|${p.tint??''}`;
+   for(let i=0;i<len;i+=3){
+    const i0=idx[i],i1=idx[i+1],i2=idx[i+2];
+    let key=role+':';
+    for(let k=0;k<3;k++){
+     const ix=k===0?i0:k===1?i1:i2,p3=ix*3,u2=ix*2;
+     const x=pos[p3],y=pos[p3+1],z=pos[p3+2];
+     const wx=m?m[0]*x+m[4]*y+m[8]*z+m[12]:x;
+     const wy=m?m[1]*x+m[5]*y+m[9]*z+m[13]:y;
+     const wz=m?m[2]*x+m[6]*y+m[10]*z+m[14]:z;
+     const u=uvs?uvs[u2]:0,v=uvs?uvs[u2+1]:0;
+     key+=(k?';':'')+`${round(wx*1e6)},${round(wy*1e6)},${round(wz*1e6)},${round(u*1e6)},${round(v*1e6)}`;
     }
-    const key=role+':'+verts.join(';');bag.set(key,(bag.get(key)??0)+1);
+    bag.set(key,(bag.get(key)??0)+1);
    }
   }
  }return bag;

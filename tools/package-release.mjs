@@ -18,7 +18,7 @@ async function files(dir) {
 }
 const sourceFiles = [];
 for (const directory of ['src','css','tests','deploy','tools','public']) sourceFiles.push(...await files(join(root,directory)));
-for (const file of ['index.html','package.json','package-lock.json','tsconfig.json','vite.config.ts','LICENSE']) sourceFiles.push(join(root,file));
+for (const file of ['index.html','package.json','package-lock.json','tsconfig.json','vite.config.ts','vite.api.config.ts','LICENSE']) sourceFiles.push(join(root,file));
 const fingerprint = sha((await Promise.all(sourceFiles.sort().map(async file => `${relative(root,file).replaceAll('\\','/')}\0${sha(await readFile(file))}\n`))).join(''));
 const createdAt = new Date().toISOString();
 const releaseId = `${createdAt.replace(/[-:]/g,'').replace(/\.\d{3}Z/,'Z')}-${fingerprint.slice(0,12)}`;
@@ -26,10 +26,24 @@ const prefix = `/buildings/releases/${releaseId}/`;
 if (!process.env.npm_execpath) throw new Error('Run with npm run package:release');
 const built = spawnSync(process.execPath,[process.env.npm_execpath,'run','build','--',`--base=${prefix}`],{cwd:root,stdio:'inherit'});
 if (built.status !== 0) throw new Error(`Build failed: ${built.status}`);
+const builtApi = spawnSync(process.execPath,[process.env.npm_execpath,'run','build:api'],{cwd:root,stdio:'inherit'});
+if (builtApi.status !== 0) throw new Error(`API build failed: ${builtApi.status}`);
 const output = join(root,'.releases',releaseId);
 await mkdir(join(root,'.releases'),{recursive:true});
 await mkdir(output,{recursive:false});
 await cp(join(root,'dist'),output,{recursive:true});
+await mkdir(join(output,'api','v1'),{recursive:true});
+await cp(join(root,'dist-api','buildings.esm.js'),join(output,'api','v1','buildings.esm.js'));
+const apiMod = await import(new URL('../dist-api/buildings.esm.js', import.meta.url).href);
+const apiCatalog = {
+  apiVersion: apiMod.API_VERSION,
+  releaseId,
+  createdAt,
+  moduleUrl: 'https://play.forgeng.dev/buildings/api/v1/buildings.esm.js',
+  immutableModuleUrl: `https://play.forgeng.dev${prefix}api/v1/buildings.esm.js`,
+  buildings: apiMod.BUILDING_CATALOG,
+};
+await writeFile(join(output,'api','v1','catalog.json'),JSON.stringify(apiCatalog,null,2)+'\n');
 await cp(join(root,'LICENSE'),join(output,'LICENSE'));
 await cp(join(root,'css/fonts/licenses'),join(output,'font-licenses'),{recursive:true});
 const runtimeFiles = await files(output);

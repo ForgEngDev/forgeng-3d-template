@@ -44,8 +44,9 @@ def fragment(config):
     for route in ['/buildings', '/buildings/', '/buildings/current']:
         text += location('= ' + route, '        return 302 https://play.forgeng.dev/buildings/current/$is_args$args;', 'no-store')
     text += location('= /buildings/current/', '        limit_except GET HEAD { deny all; }\n        try_files /buildings/current/index.html =404;', 'no-store, must-revalidate, no-cache')
+    text += location('^~ /buildings/api/v1/', '        limit_except GET HEAD { deny all; }\n        add_header Access-Control-Allow-Origin "*" always;\n        alias /usr/share/nginx/html/buildings/current/api/v1/;\n        try_files $uri =404;', 'no-store, must-revalidate, no-cache')
     text += location('^~ /buildings/current/', '        limit_except GET HEAD { deny all; }\n        try_files $uri =404;', 'no-store, must-revalidate, no-cache')
-    text += location('^~ /buildings/releases/', '        limit_except GET HEAD { deny all; }\n        try_files $uri $uri/index.html =404;', 'public, max-age=31536000, immutable')
+    text += location('^~ /buildings/releases/', '        limit_except GET HEAD { deny all; }\n        add_header Access-Control-Allow-Origin "*" always;\n        try_files $uri $uri/index.html =404;', 'public, max-age=31536000, immutable')
     return text + END + '\n'
 
 def stage():

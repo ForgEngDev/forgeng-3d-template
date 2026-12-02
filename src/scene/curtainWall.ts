@@ -1,2 +1,2 @@
-/** Shared facade palette for the detailed Y tower and its exterior-only LOD. */
-export const CURTAIN_WALL={glass:'#9fb9ca',spandrel:'#607b8d',metal:'#b3c4ce',opacity:.82,roughness:.16,metallic:.08,transmission:.25};
+/** Shared facade palette aligned with Obala's dark reflective glazing (roughness 0.17317 triggers Obala optics), shadow-box spandrels and anodised aluminium. */
+export const CURTAIN_WALL={glass:'#2c3d47',spandrel:'#4d595c',metal:'#758184',opacity:.78,roughness:.17317,metallic:.126,transmission:.28};

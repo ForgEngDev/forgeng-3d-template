@@ -6,6 +6,8 @@ import {generateJoinery} from './joineryData.ts';
 import {seatDomesticJoinery} from './joineryMount.ts';
 import {addExteriorThresholds} from './thresholds.ts';
 import {finishUrbanDetails} from './urbanDetails.ts';
+import {dressStorefronts} from './storefrontData.ts';
+import {dressUrbanFacade} from './urbanFacadeData.ts';
 import {generateOvalInstitution} from "./ovalInstitution.ts";
 import {dressInstitution} from "./institutionData.ts";
 import {generateSuperTall} from "./superTallData.ts";
@@ -411,5 +413,7 @@ function generateCatalogModel(preset:string,seed:number,settings:SiteSettings):S
     terrace:{x0:0,x1:0,z0:0,z1:0},circulation,family:f.id,floorCount:floors,profile:{pitch,frame:c,slab:f.slab,partition:f.partition},
     settings:{...settings,family:f.id,floors,form,institutionStyle:civic?style:undefined,attic:false}};
   if(isUrban(f.id)){seatDomesticJoinery(model);addExteriorThresholds(model);finishUrbanDetails(model);}
+  if((isUrban(f.id)||f.id==="hotel")&&(settings.storefronts??f.id==="tower"))dressStorefronts(model);
+  if(isUrban(f.id)||f.id==="hotel")dressUrbanFacade(model);
   return civic?dressInstitution(model):model;
 }

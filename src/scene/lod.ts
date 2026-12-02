@@ -39,6 +39,8 @@ export function proxyParts(m:SiteModel,detail:1|2=1):BuildingPart[]{
   else add('body',[m.width/1000,height,m.depth/1000],[0,ground+height/2,0]);
   if(detail===1&&!m.massing)for(let n=0;n<(m.floorCount??2);n++)for(const side of [-1,1])add('windows'+n+':'+side,[m.width/1000*.9,1.3,.05],[0,ground+n*(m.profile?.pitch??3000)/1000+1.7,side*(m.depth/2000+.03)],0,undefined,'frame','#597f92');
   out.push(...m.parts.filter(p=>(p.group==='roof'||p.id.startsWith('institution:portico:'))&&(p.kind==='roofing'||p.shape==='gable'||p.id.startsWith('civic-roof:')||p.id.startsWith('institution:')||p.id.startsWith('rain:')||p.id.startsWith('roof-fascia:'))));
+  if(detail===1)out.push(...m.parts.filter(p=>p.id.startsWith('storefront:')&&!p.id.startsWith('storefront:prop:')&&(p.id.includes(':fascia-board')||p.id.includes(':aw-step')||p.id.includes(':aw-valance'))));
+  if(detail===1)out.push(...m.parts.filter(p=>(p.id.startsWith('curtain-tower:')&&p.id.endsWith(':spandrel'))||(p.id.startsWith('urban-facade:')&&p.id.endsWith(':cornice'))));
   for(const b of m.balconies??[]) {
    const deck=m.parts.find(p=>p.id===`balcony:L${b.level}:deck`),thickness=deck?.size[1]??.25;
    add('balcony'+b.level+':'+b.rect.x0,[(b.rect.x1-b.rect.x0)/1000,thickness,(b.rect.z1-b.rect.z0)/1000],[(b.rect.x0+b.rect.x1-m.width)/2000,deck?.center[1]??ground+b.level*(m.profile?.pitch??3000)/1000-thickness/2,(b.rect.z0+b.rect.z1-m.depth)/2000],0,undefined,'floor','#c5c2b7');

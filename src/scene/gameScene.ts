@@ -12,6 +12,9 @@ import {ExteriorLighting} from './exteriorLighting';
 import {updateLampBloom} from './lampGlow';
 import {RoomSwitchRenderer} from './roomSwitchRenderer';
 import {FrameProfile} from './frameProfile';
+import cloudPanorama from '../assets/sky/alpine-clouds.webp?url';
+import skyLighting from '../assets/sky/alpine-lighting.webp?url';
+import {uploadGlassReflection} from './glassReflection';
 export class GameScene extends Scene {
   private building = new Building();
   private controller = new Controller();
@@ -55,10 +58,37 @@ export class GameScene extends Scene {
     // preset crushed midtones of correctly decoded sRGB texture maps.
     await this.getRenderApi().Experience.apply("ForgeDefault", {
       lightingPreset: null,
-      environment: { mode: "cpu-prebaked-day-sky", iblIntensity: 0.35, skyboxEnabled: true },
+      environment: { mode: "cpu-prebaked-day-sky", iblIntensity: 0.38, skyboxEnabled: true },
       shadows: { enabled: true,quality:3,filterMode:'PCF',cascadeCount:1,primaryShadowOnly:true,stableDirectionalShadowPath:true },
-      postFx: { bloomEnabled: false, saturation: 1,toneExposure:1,outputGamma:2.2 },
+      postFx: { bloomEnabled: false, saturation: 1.045,toneExposure:1,outputGamma:2.2 },
     });
+    // Port Obala's photographic sky + IBL environment so ClearGlass windows reflect real sky and clouds.
+    const lighting = this.getRenderApi().Lighting as unknown as {
+      loadEnvironmentMap(url:string):Promise<void>;
+      setSkyboxUseFallback(enabled:boolean):void;
+      setSkyboxIntensity(value:number):void;
+      setIBLIntensity(value:number):void;
+      applyCpuPrebakedDaySkyIbl():void;
+    };
+    try {
+      const response = await fetch(cloudPanorama);
+      if (!response.ok) throw new Error("Sky panorama: " + response.status);
+      const image = await createImageBitmap(await response.blob(), { colorSpaceConversion: "none" });
+      try {
+        await lighting.loadEnvironmentMap(new URL(skyLighting, location.href).href);
+        const engine = this.getEngine() as unknown as {
+          getDevice():GPUDevice;
+          getIBLManager():{uploadEquirectEnvTexture(device:GPUDevice,image:ImageBitmap,url:string,synthetic:boolean):void};
+        };
+        engine.getIBLManager().uploadEquirectEnvTexture(engine.getDevice(), image, cloudPanorama, false);
+        lighting.setSkyboxUseFallback(false);
+        lighting.setSkyboxIntensity(0.85);
+        lighting.setIBLIntensity(0.72);
+      } finally { image.close(); }
+    } catch (error) {
+      lighting.applyCpuPrebakedDaySkyIbl();
+      console.warn("Photographic sky unavailable", error);
+    }
     this.getRenderApi()
       .PostFx.enableScreenSpaceReflections(false)
       .enableScreenSpaceGi(false)
@@ -70,6 +100,12 @@ export class GameScene extends Scene {
     });
     setupLight(this);
     await this.building.build(this);
+    try {
+      const device = (this.getEngine() as unknown as { getDevice(): GPUDevice }).getDevice();
+      this.building.setGlassReflection(await uploadGlassReflection(device, cloudPanorama));
+    } catch (error) {
+      console.warn('Glass reflection sky unavailable', error);
+    }
     await this.interiorLights.build(this);
     await this.exteriorLights.build(this);
     await this.roomSwitches.build(this);

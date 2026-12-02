@@ -1,6 +1,6 @@
 import {englishLabel} from "./uiEnglish";
 import {TEXTURE_CATALOG} from './textureCatalog.ts';
-import type {TextureRole,TextureSelection} from './textures.ts';
+import {MINERAL_FACADE,type TextureRole,type TextureSelection} from './textures.ts';
 import type {Scene,SceneCamera} from 'forgeng';
 import type {Building} from './building.ts';
 import type {OrbitCamera} from './camera.ts';
@@ -57,7 +57,7 @@ export class GameRuntime {
   const updateStatus=()=>{if(roles.some(r=>this.building.textures.selection[r]&&!this.building.textures.active(r))){textureStatus.textContent='Textures failed to load. Select a material to retry.';return;}textureStatus.textContent=this.building.finish==='construction'?'Textures are hidden in the structural view.':'Materials applied · selections update immediately.';};
   for(const role of roles){
    const select=el<HTMLSelectElement>('texture-'+role);
-   select.replaceChildren(new Option('No texture', ''),...TEXTURE_CATALOG.filter(m=>(m.roles as readonly string[]).includes(role)).map(m=>new Option(textureNames[m.id]??m.name,m.id)));
+   select.replaceChildren(new Option('No texture', ''),...(role==='facade'?[new Option('Mineral plaster (Obala)', MINERAL_FACADE)]:[]),...TEXTURE_CATALOG.filter(m=>(m.roles as readonly string[]).includes(role)).map(m=>new Option(textureNames[m.id]??m.name,m.id)));
    select.value=this.building.textures.selection[role];
    listen('texture-'+role,'change',async()=>{
     if(role==='floor')this.building.textures.floorAutomatic=false;

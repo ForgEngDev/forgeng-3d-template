@@ -18,6 +18,7 @@ export interface SiteSettings {
   courtyardEntrance?: boolean;
   urbanGrid?: "6x4";
   streetEntrance?: boolean;
+  storefronts?: boolean;
   slope: number; // percent; terrain falls along +X
   clearance: number; // mm above the highest terrain under the building and enabled paving
   attic?: boolean;

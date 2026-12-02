@@ -15,6 +15,7 @@ import { generateJoinery } from "./joineryData";
 import { OpeningController } from "./openingController";
 import {RoomLightingController,roomSwitchPlan} from './roomLighting.ts';
 import { JoineryRenderer } from "./joineryRenderer";
+import { WindowDrapesRenderer } from "./windowDrapes";
 import {
   isPartVisible,
   PALETTE,
@@ -37,6 +38,7 @@ export class Building {
   glassEnabled = true;
   selectedOpening = "";
   private joineryRenderer = new JoineryRenderer();
+  private drapesRenderer = new WindowDrapesRenderer();
   private joineryDirty = true;
   private unsubscribeOpenings = this.openings.subscribe(()=>{this.joineryDirty=true;});
   readonly layers = { ...DEFAULT_LAYERS };
@@ -68,6 +70,9 @@ export class Building {
     return this.model.parts;
   }
 
+  setGlassReflection(reflection:{view:GPUTextureView;sampler:GPUSampler}|null):void {
+    this.joineryRenderer.setReflection(reflection);
+  }
   async build(scene: Scene): Promise<void> {
     this.scene=scene;
     prepareLifts(this.model);
@@ -91,6 +96,8 @@ export class Building {
     await this.proxy.build(scene,12000,undefined,true);
     await this.joineryRenderer.build(scene);
     await this.joineryRenderer.ensureCapacity(this.joinery.pieces);
+    await this.drapesRenderer.build(scene);
+    await this.drapesRenderer.prepare(this.joinery.openings,this.model.seed);
     try{await this.textures.prepare(this.textures.selection);await Promise.all([this.textures.prepareTimber(),this.textures.prepareTerrace(),this.textures.prepareInterior()]);}catch(error){console.error("Texture initialization",error);}
     this.refresh();
   }
@@ -105,6 +112,8 @@ export class Building {
         throw new Error("Previše elemenata u sloju " + kind);
     }
     await this.joineryRenderer.ensureCapacity(nextJoinery.pieces,isCurrent);
+    if(!isCurrent())return false;
+    await this.drapesRenderer.prepare(nextJoinery.openings,next.seed);
     if(!isCurrent())return false;
     const growth=new Map<string,typeof this.meshes extends Map<string,infer V>?V:never>();
     const counts=new Map<string,number>();for(const p of next.parts)if(!isFinishedPart(p)){const key=p.kind+':'+(p.shape??'cube')+':plain';counts.set(key,(counts.get(key)??0)+1);}
@@ -153,7 +162,7 @@ export class Building {
       visible.forEach((part, i) => {
         const isJoinery=role==='joinery'&&this.finish!=='construction';
         const textured=this.finish!=='construction'&&this.textures.active(role)&&(!isJoinery||this.joineryMaterial==='wood');
-        const color = textured?[1,1,1]:rgb(isJoinery?joinerySurface(this.joineryMaterial).color:surface(kind,this.finish,part).color);
+        const color = textured&&!this.textures.isTinted?.(role)?[1,1,1]:rgb(isJoinery?joinerySurface(this.joineryMaterial).color:surface(kind,this.finish,part).color);
         setInstance(mesh, i, partMatrix(part, this.separation), [
           color[0],
           color[1],
@@ -172,6 +181,10 @@ export class Building {
       mode:this.mode,groups:this.groups,separation:this.separation,enabled:this.joineryEnabled&&(this.lod===0||!this.canSimplify),
       glass:this.glassEnabled,selected:this.selectedOpening,level:this.selectedLevel,walkingLevel:this.walkingLevel,finish:this.finish,joineryMaterial:this.joineryMaterial,textures:this.textures,
     });
+    this.drapesRenderer?.render(this.joinery.openings,this.model.seed,{
+      enabled:this.joineryEnabled&&(this.lod===0||!this.canSimplify),mode:this.mode,groups:this.groups,
+      level:this.selectedLevel,walkingLevel:this.walkingLevel,finish:this.finish,separation:this.separation,
+    });
     this.joineryDirty=false;
   }
   update(dt:number):void {
@@ -187,6 +200,7 @@ export class Building {
     this.frameFinish.destroy();
     this.unsubscribeOpenings();
     this.joineryRenderer.destroy();
+    this.drapesRenderer.destroy();
     this.meshes.forEach(({mesh}) => mesh.destroy());
     this.meshes.clear();
   }

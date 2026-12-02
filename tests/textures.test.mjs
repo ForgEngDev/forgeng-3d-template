@@ -20,7 +20,8 @@ test('base surface assignment excludes internal partitions, terraces and separat
 });
 test('late texture responses cannot overwrite the latest choice; loaded assets are reused',async()=>{
  const pending=[],calls=[],textures=new BuildingTextures();textures.initialize({getEngine:()=>({textureManager:{load:(url,options)=>{calls.push({url,options});return new Promise(resolve=>pending.push(()=>resolve({view:{url},sampler:{}})));}}})});
- const first=textures.prepare(DEFAULT_TEXTURES),second=textures.prepare({...DEFAULT_TEXTURES,facade:'vjqifhu'});
+ const brick={...DEFAULT_TEXTURES,facade:'sexkaitb'};
+ const first=textures.prepare(brick),second=textures.prepare({...DEFAULT_TEXTURES,facade:'vjqifhu'});
  assert.equal(calls.length,16);pending.forEach(f=>f());assert.equal(await first,false);assert.equal(await second,true);assert.equal(textures.selection.facade,'vjqifhu');
  await textures.prepare({...DEFAULT_TEXTURES,facade:'vjqifhu'});assert.equal(calls.length,16);
  assert.ok(calls.filter(c=>/color(?:-even)?\.webp$/.test(c.url)).every(c=>c.options.srgb));assert.ok(calls.filter(c=>!/color(?:-even)?\.webp$/.test(c.url)).every(c=>!c.options.srgb));
@@ -49,7 +50,7 @@ test('versioned material URLs remain absolute through current routing and local 
 
 test('brick atlas keeps all PBR channels synchronized and mapping independent of relief',async()=>{
  const calls=[],textures=new BuildingTextures();textures.initialize({getEngine:()=>({textureManager:{load:async(url,options)=>{calls.push({url,options});return {view:{url},sampler:{}};}}})});
- await textures.prepare(DEFAULT_TEXTURES);
+ await textures.prepare({...DEFAULT_TEXTURES,facade:'sexkaitb'});
  const color=calls.find(c=>c.url.includes('/sexkaitb/brick-color.webp'));assert.ok(color?.options.srgb);
  assert.equal(calls.filter(c=>c.url.includes('/sexkaitb/')).length,4);
  for(const map of ['normal','orm','height'])assert.ok(calls.some(c=>c.url.includes('/sexkaitb/brick-'+map+'.webp')&&!c.options.srgb));

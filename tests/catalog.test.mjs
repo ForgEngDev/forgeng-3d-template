@@ -31,7 +31,7 @@ for(const f of FAMILIES.filter(f=>!isAuxiliary(f.id)&&!["house","supertall","log
     for(const w of m.walls){assert.equal(w.thickness,w.onFrame?f.frame:f.partition);}
     for(const [kind,items] of Object.entries(Object.groupBy(m.parts,p=>p.kind)))assert.ok(items.length<=12000,kind);
     const j=generateJoinery(m);
-    assert.ok(j.pieces.filter(p=>p.kind==="glass").length<=1800);
+    assert.ok(j.pieces.filter(p=>p.kind==="glass").length<=3200);
     for(const items of Object.values(Object.groupBy(j.pieces,p=>p.kind)))assert.ok(items.length<=12000);
     for(const h of m.stairOpenings)for(let level=m.settings.basement?0:1;level<floors;level++){
       const y=(m.groundElevation+level*f.pitch)/1000;
@@ -51,7 +51,7 @@ test("fixed curtain-wall panels reject animation and restore mutations; generati
   assert.equal(state.setLocked(fixed.id,false).reason,"fixed");
   const saved=state.snapshot();saved.states.find(s=>s.id===fixed.id).amount=.5;
   assert.throws(()=>state.restore(saved));assert.equal(state.getAngle(fixed.id),0);
-  assert.throws(()=>generateCatalog("family",0,{...config,floors:25}));
+  assert.throws(()=>generateCatalog("family",0,{...config,floors:45}));
   assert.throws(()=>generateCatalog("family",0,{...config,family:"unknown"}));
 });
 

@@ -1,13 +1,42 @@
 {
   "url": "https://play.forgeng.dev/buildings/current/",
-  "releaseId": "20261127T211311Z-4b1c3be3abca",
+  "releaseId": "20261202T093913Z-ad4ac8a87a4a",
   "checks": [
     "current HTML: 200, no-store, nosniff and immutable asset URLs",
     "current metadata matches the packaged source fingerprint",
     "Every immutable release file matches SHA256SUMS; cache and runtime MIME verified",
-    "Canonical redirects preserve query parameters"
+    "Canonical redirects preserve query parameters",
+    "Buildings Delivery API v1 catalog.json and buildings.esm.js verified with CORS"
   ],
   "files": [
+    {
+      "path": "api/v1/buildings.esm.js",
+      "bytes": 244787,
+      "sha256": "cab14a64f1db70eab837a3805e6f8105916a8f89495dccd4705ffdd335439a77",
+      "contentType": "application/javascript",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "api/v1/catalog.json",
+      "bytes": 15349,
+      "sha256": "b5f99e485f9c4b2f4bd538e4e7fa79609a2ae25e0f01d374df278d0974eb7484",
+      "contentType": "application/json",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "assets/alpine-clouds-j04rRGhj.webp",
+      "bytes": 231256,
+      "sha256": "7cbf71b85e6e1356fd74fe521ceee2041ea78dd35975955092a0172ad8c118f7",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "assets/alpine-lighting-Cthbf0MQ.webp",
+      "bytes": 7724,
+      "sha256": "5cf0619f6bd18bee71accffb0ec4cc4fda3347bb253d5cd9efadb6b76538eed9",
+      "contentType": "image/webp",
+      "cache": "public, max-age=31536000, immutable"
+    },
     {
       "path": "assets/dmsans-400-CB7WfZ8W.ttf",
       "bytes": 48280,
@@ -37,9 +66,9 @@
       "cache": "public, max-age=31536000, immutable"
     },
     {
-      "path": "assets/forge-assets-runtime.esm-B-L4Mymr.js",
+      "path": "assets/forge-assets-runtime.esm-CFvLyNQ0.js",
       "bytes": 236342,
-      "sha256": "2e3ace4237373885f3c33fcaf566e95bc9d87928f9896cff1922f003ccb2cab4",
+      "sha256": "07f00ea761413880f826969d6922a9ff6ade8dabf8aca74d4eb1e54e890d68f2",
       "contentType": "application/javascript",
       "cache": "public, max-age=31536000, immutable"
     },
@@ -51,16 +80,16 @@
       "cache": "public, max-age=31536000, immutable"
     },
     {
-      "path": "assets/forge-format-runtime.esm-CdvJhP19.js",
+      "path": "assets/forge-format-runtime.esm-BjoS-RdS.js",
       "bytes": 7725,
-      "sha256": "fb0d47ec84f431173a495cfaea4397c5d585df2422c2055bac86dfbc5d4af734",
+      "sha256": "9a3526861fa85f9f52df494f91c0473772e95d86be9f445fbde0ec02a28bb660",
       "contentType": "application/javascript",
       "cache": "public, max-age=31536000, immutable"
     },
     {
-      "path": "assets/forge-gameplay-runtime.esm-D9TY7Ffd.js",
+      "path": "assets/forge-gameplay-runtime.esm-DtFBjCg0.js",
       "bytes": 126107,
-      "sha256": "64f6cea2b6ae9132c291833bc23c52f434046461ed7e7d024e502af7d56ae47d",
+      "sha256": "d0e4eb39142e1f20db75384129154d4a29bd1f15d129b8a65f93cbad765028f1",
       "contentType": "application/javascript",
       "cache": "public, max-age=31536000, immutable"
     },
@@ -86,37 +115,37 @@
       "cache": "public, max-age=31536000, immutable"
     },
     {
-      "path": "assets/forge-pipeline-embedded-wgsl.esm-YOLtOZMS.js",
+      "path": "assets/forge-pipeline-embedded-wgsl.esm-BO97BkOn.js",
       "bytes": 17033,
-      "sha256": "15b8be0379a5ab33deaa8516b3d453504ab8f4096f635d8715a2b6e13df455dc",
+      "sha256": "6c0d07b12bee2b22da88135eddbbb5708d09c933c78be2561e74468f78c575bd",
       "contentType": "application/javascript",
       "cache": "public, max-age=31536000, immutable"
     },
     {
-      "path": "assets/forge-pipeline-shader-stack.esm-Bsut3QYI.js",
-      "bytes": 129892,
-      "sha256": "b65f8cbda461fdac6f5d7a49ba6737b3d3f43bacb67082f5a87ce0fb5ce10ac1",
+      "path": "assets/forge-pipeline-shader-stack.esm-DnYoF3IE.js",
+      "bytes": 134168,
+      "sha256": "acf8b8ac30a273f47ce1ee8e82ca915ee1f010744e4d6664d16bd73149b82ce4",
       "contentType": "application/javascript",
       "cache": "public, max-age=31536000, immutable"
     },
     {
-      "path": "assets/index-BDwN8bz5.js",
-      "bytes": 2143884,
-      "sha256": "dc2d5b7217d0ceab06c14c5a32a7c7bc482c9b7282fbfa911a4780b5a04c177d",
-      "contentType": "application/javascript",
-      "cache": "public, max-age=31536000, immutable"
-    },
-    {
-      "path": "assets/index-fvrzrnCY.css",
+      "path": "assets/index-B3OTZnEX.css",
       "bytes": 14405,
-      "sha256": "cfda3a91a7c4074087243a756174fb5493b8a3adc569dfe957f1b4ac0d6448df",
+      "sha256": "d88b338e69175a8221a1ce32404fd82f4fd185789770cb6d29dc19d43f7cd01e",
       "contentType": "text/css",
       "cache": "public, max-age=31536000, immutable"
     },
     {
-      "path": "assets/ShadowShaderAbi-WfOf7wub.js",
+      "path": "assets/index-B6DMZAR5.js",
+      "bytes": 2167731,
+      "sha256": "d4983d65544a1645f90e9ff8427308f56f3eabe44fe68e47dfa7c5d0a1ed07da",
+      "contentType": "application/javascript",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "assets/ShadowShaderAbi-DE3spiKr.js",
       "bytes": 12215,
-      "sha256": "ce2d1070468883c576f91a6418cbc996bea3fab99fde810e437c89c9e4df030d",
+      "sha256": "ddd2fc403d30efc2700c27c6e4af3fc7562c820e54206cfa5217207e99c81080",
       "contentType": "application/javascript",
       "cache": "public, max-age=31536000, immutable"
     },
@@ -164,8 +193,8 @@
     },
     {
       "path": "index.html",
-      "bytes": 17006,
-      "sha256": "b168a8c8b0a1b8a537dd90702cd31c33a31b80c194721c811bb982a30e81ec91",
+      "bytes": 17146,
+      "sha256": "87718bff1cf11c2e45aa3ddf9a275de22a5102f5ca069b071a0cfe0e7e81c3ac",
       "contentType": "text/html",
       "cache": "public, max-age=31536000, immutable"
     },
@@ -2040,8 +2069,8 @@
     },
     {
       "path": "release.json",
-      "bytes": 42439,
-      "sha256": "1e2ee0940847b327ed3827471f7165ba99f0f3a14649349db40d8f7b081da223",
+      "bytes": 43007,
+      "sha256": "dd653777ea6d757ad9a239b6b8140adf925250219517a06ca098dd46fdcd3ec4",
       "contentType": "application/json",
       "cache": "public, max-age=31536000, immutable"
     }

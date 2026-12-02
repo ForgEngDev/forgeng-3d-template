@@ -21,12 +21,19 @@ test('apartment, office and tower rooms each have a ceiling light and supported 
   const m=make(family,form,max),lamps=interiorLampPlan(m),switches=roomSwitchPlan(m);
   assert.deepEqual(lamps.map(l=>l.id).sort(),m.rooms.map(r=>r.id).sort());
   assert.deepEqual(switches.map(s=>s.roomId).sort(),lamps.map(l=>l.id).sort());
+  const roomById=new Map(m.rooms.map(r=>[r.id,r]));
+  const openings=[...(m.shafts??[]),...(m.stairOpenings??[])];
   for(const l of lamps){
-   const r=m.rooms.find(r=>r.id===l.id),x=l.position[0]*1000+m.width/2,z=l.position[2]*1000+m.depth/2;
+   const r=roomById.get(l.id),x=l.position[0]*1000+m.width/2,z=l.position[2]*1000+m.depth/2;
    assert.ok(x>r.clear.x0&&x<r.clear.x1&&z>r.clear.z0&&z<r.clear.z1);
-   if(r.id.includes(':core'))assert.ok([...(m.shafts??[]),...(m.stairOpenings??[])].every(h=>x<h.x0||x>h.x1||z<h.z0||z>h.z1));
+   if(r.id.includes(':core'))assert.ok(openings.every(h=>x<h.x0||x>h.x1||z<h.z0||z>h.z1));
   }
-  for(const s of switches){const support=m.parts.some(p=>(p.wallId===s.wallId||p.id===s.wallId)&&s.position[1]>p.center[1]-p.size[1]/2&&s.position[1]<p.center[1]+p.size[1]/2);assert.ok(support,s.roomId);}
+  const byWall=new Map();
+  for(const p of m.parts){
+   if(p.wallId){let a=byWall.get(p.wallId);if(!a){a=[];byWall.set(p.wallId,a);}a.push(p);}
+   let b=byWall.get(p.id);if(!b){b=[];byWall.set(p.id,b);}b.push(p);
+  }
+  for(const s of switches){const list=byWall.get(s.wallId)??[];const support=list.some(p=>s.position[1]>p.center[1]-p.size[1]/2&&s.position[1]<p.center[1]+p.size[1]/2);assert.ok(support,s.roomId);}
  }
 });
 

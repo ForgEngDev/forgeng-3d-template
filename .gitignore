@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-api/
 .releases/
 .codex-attachments/
 promo/

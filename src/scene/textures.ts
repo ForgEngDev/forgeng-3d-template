@@ -2,15 +2,17 @@ import type {Scene,StandardMesh} from 'forgeng';
 import type {BuildingPart} from './buildingData.ts';
 import type {SiteModel} from './siteData.ts';
 import {TEXTURE_CATALOG} from './textureCatalog.ts';
+import {acquireMineralFacadeMaps} from './proceduralFacade.ts';
 
 export type TextureRole='facade'|'floor'|'roof';
 export type SurfaceRole=TextureRole|'timber'|'interior'|'terrace'|'joinery'|'wetFloor'|'utilityFloor';
+export const MINERAL_FACADE='mineral-render';
 export const ROOF_TIMBER='vlznbajfw';
 export const TERRACE_TILES='umekaebfw';
 export const WET_TILES='umekaebfw';
 export const UTILITY_FLOOR='wckscdz';
 export type TextureSelection=Record<TextureRole,string>;
-export const DEFAULT_TEXTURES:TextureSelection={facade:'sexkaitb',floor:'thxkdinl',roof:'ucsmdjiew'};
+export const DEFAULT_TEXTURES:TextureSelection={facade:MINERAL_FACADE,floor:'thxkdinl',roof:'ucsmdjiew'};
 export const materialBaseUrl=(base:string,pageUrl:string,id:string)=>new URL(base+'materials/'+id+'/',pageUrl).href;
 export function textureRole(p:BuildingPart,exterior:ReadonlySet<string>):SurfaceRole|undefined {
  if(p.kind==='frame'&&p.openingId)return 'joinery';
@@ -54,11 +56,18 @@ export class BuildingTextures {
  initialize(scene:Scene){this.scene=scene;
   const query=new URLSearchParams(typeof location==='undefined'?'':location.search);
   this.floorAutomatic=!query.has('texture-floor');
-  for(const role of ['facade','floor','roof'] as const){const id=query.get('texture-'+role);if(id!==null&&(id===''||TEXTURE_CATALOG.some(m=>m.id===id&&(m.roles as readonly string[]).includes(role))))this.selection[role]=id;}
+  for(const role of ['facade','floor','roof'] as const){const id=query.get('texture-'+role);if(id!==null&&(id===''||(role==='facade'&&id===MINERAL_FACADE)||TEXTURE_CATALOG.some(m=>m.id===id&&(m.roles as readonly string[]).includes(role))))this.selection[role]=id;}
  }
  private load(id:string):Promise<LoadedSet> {
   if(this.loaded.has(id))return Promise.resolve(this.loaded.get(id)!);
   if(this.pending.has(id))return this.pending.get(id)!;
+  if(id===MINERAL_FACADE&&this.scene){
+   const engine=this.scene.getEngine() as unknown as {getDevice?:()=>GPUDevice};
+   const device=engine.getDevice?.();
+   const proc=device?acquireMineralFacadeMaps(device):{maps:[{view:null as unknown as GPUTextureView,sampler:null as unknown as GPUSampler},{view:null as unknown as GPUTextureView,sampler:null as unknown as GPUSampler},{view:null as unknown as GPUTextureView,sampler:null as unknown as GPUSampler}],metres:[2.2,2.2] as const};
+   const result:LoadedSet={id,maps:proc.maps,metres:proc.metres,heightMetres:0,reduceRepeat:false,masonryAtlas:false,stochasticStone:false,roofAtlas:false,roofStagger:false};
+   this.loaded.set(id,result);return Promise.resolve(result);
+  }
   const item=TEXTURE_CATALOG.find(m=>m.id===id);if(!item||!this.scene)return Promise.reject(new Error('Nepoznat materijal'));
   const manager=(this.scene.getEngine() as unknown as TextureEngine).textureManager;
   // ForgeNG's asset resolver treats a leading slash as an asset-relative path.
@@ -77,7 +86,7 @@ export class BuildingTextures {
  }
  async prepare(selection:TextureSelection,isCurrent:()=>boolean=()=>true):Promise<boolean>{
   const revision=++this.revision;
-  for(const role of ['facade','floor','roof'] as const){const id=selection[role];if(id&&!TEXTURE_CATALOG.some(m=>m.id===id&&(m.roles as readonly string[]).includes(role)))throw new Error('Materijal ne odgovara površini');}
+  for(const role of ['facade','floor','roof'] as const){const id=selection[role];if(id&&!(role==='facade'&&id===MINERAL_FACADE)&&!TEXTURE_CATALOG.some(m=>m.id===id&&(m.roles as readonly string[]).includes(role)))throw new Error('Materijal ne odgovara površini');}
   await Promise.all([...new Set(Object.values(selection).filter(Boolean))].map(id=>this.load(id)));
   if(revision!==this.revision||!isCurrent())return false;
   this.selection={...selection};return true;
@@ -92,6 +101,7 @@ export class BuildingTextures {
  async prepareInterior(){await Promise.all([this.load(WET_TILES),this.load(UTILITY_FLOOR)]);}
  private assetId(role:Exclude<SurfaceRole,'interior'>){return role==='timber'||role==='joinery'?ROOF_TIMBER:role==='terrace'?TERRACE_TILES:role==='wetFloor'?WET_TILES:role==='utilityFloor'?UTILITY_FLOOR:this.selection[role];}
  active(role?:SurfaceRole){return !!role&&role!=='interior'&&!!this.loaded.get(this.assetId(role));}
+ isTinted(role?:SurfaceRole){return role==='facade'&&this.selection.facade===MINERAL_FACADE;}
  apply(mesh:StandardMesh,role?:SurfaceRole,enabled=true,metricUvs=false){
   const asset=enabled&&role&&role!=='interior'?this.loaded.get(this.assetId(role)):undefined,key=asset?asset.id+':'+role+':'+metricUvs:'';
   const material=mesh.getMaterial() as TextureMaterial;
