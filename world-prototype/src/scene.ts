@@ -32,7 +32,7 @@ import {TransportMap,transportPlaces,transportPlaceLabel} from "./transportMap.t
 import {publicSpaceId} from "./cityPavement.ts";
 import {urbanPlanPlaces} from "./urbanPlanPlaces.ts";
 import {coastalViews} from "./coastalHeights.ts";
-import {daylight,ISLAND_LIGHT_CENTER,ISLAND_SHADOW_EXTENT,streetShadows,streetShadowView,SUN_MAP_SIZE,SunShadowWindow} from "./sunlight.ts";
+import {daylight,formatSolarHour,ISLAND_LIGHT_CENTER,ISLAND_SHADOW_EXTENT,presetHours,streetShadows,streetShadowView,SUN_MAP_SIZE,SunShadowWindow,sunStateAt,type SolarState} from "./sunlight.ts";
 import {civicPavers,roofs,exteriorNames} from "./exteriorMaterials.ts";
 import type {PackedSurfaces} from "./surfacePatches.ts";
 import type { RenderTile } from "./geometry.ts";
@@ -79,6 +79,9 @@ export class NeighborhoodScene extends Scene {
   private shadowWindow=new SunShadowWindow();
   private streetCascades=false;
   private time:TimeOfDay="day";
+  private sunHour=presetHours.day;
+  private solar:SolarState=sunStateAt(presetHours.day);
+  private sunPlaying=false;
   private clearAir=true;
   constructor() {
     super("neighborhood");
@@ -170,32 +173,51 @@ export class NeighborhoodScene extends Scene {
     this.requestGeneration(0);
   }
   private setTime(time:TimeOfDay) {
+    this.setSunHour(presetHours[time]);
+  }
+  private setSunHour(rawHour:number) {
     if(!this.sun) return;
-    this.time=time;
-    const light=daylight[time];
+    const solar=sunStateAt(rawHour);
+    const modeChanged=solar.mode!==this.time;
+    this.sunHour=solar.hour;
+    this.solar=solar;
+    this.time=solar.mode;
     const api=this.getRenderApi();
     const environment=api.Lighting as typeof api.Lighting & {
       setSkyboxIntensity(value:number):void;setIBLIntensity(value:number):void;
       configureShadows(settings:{primaryShadowOnly:boolean;maxShadowLights:number}):void;
     };
     this.setAir();
-    environment.setSkyboxIntensity(light.background);
-    environment.setIBLIntensity(light.ibl);
-    api.setAmbientLight(light.sky[0],light.sky[1],light.sky[2],light.ambient);
-    this.sun.setDirection(light.direction[0],light.direction[1],light.direction[2]);
-    this.sun.color.set(light.sun);
-    this.sun.intensity=light.intensity;
+    environment.setSkyboxIntensity(solar.background);
+    environment.setIBLIntensity(solar.ibl);
+    api.setAmbientLight(solar.sky[0],solar.sky[1],solar.sky[2],solar.ambient);
+    this.sun.setDirection(solar.direction[0],solar.direction[1],solar.direction[2]);
+    this.sun.color.set(solar.sun);
+    this.sun.intensity=solar.intensity;
     this.sun.update();
     api.lightingSettings.shadows.softness=.55;
-    api.lightingSettings.shadows.strength=light.shadowStrength;
-    environment.configureShadows({primaryShadowOnly:time==="day",maxShadowLights:time==="day"?1:2});
+    api.lightingSettings.shadows.strength=solar.shadowStrength;
+    if(modeChanged){
+      environment.configureShadows({primaryShadowOnly:solar.mode==="day",maxShadowLights:solar.mode==="day"?1:2});
+    }
     api.updateShadowSettings();
-    this.renderer?.setTime(time);
+    this.renderer?.setSunDirection(solar.direction);
+    this.renderer?.setTime(solar.mode);
+    this.syncSunUI();
+  }
+  private syncSunUI() {
+    const slider=document.getElementById("sun-hour") as HTMLInputElement|null;
+    if(slider && Math.abs(Number(slider.value)-this.sunHour)>.01) slider.value=this.sunHour.toFixed(2);
+    const readout=document.getElementById("sun-readout");
+    if(readout) readout.textContent=`${formatSolarHour(this.sunHour)} · ${this.solar.label}`;
+    const icon=document.getElementById("sun-icon");
+    if(icon) icon.textContent=this.solar.mode==="night"?"🌙":this.solar.mode==="dusk"?"🌅":"☀";
+    const select=document.getElementById("daylight") as HTMLSelectElement|null;
+    if(select && select.value!==this.time) select.value=this.time;
   }
   private setAir() {
-    const {time,clearAir}=this;
-    const air=time==="day"?{color:[.44,.56,.69],density:clearAir ? .012 : .028}:time==="dusk"?
-      {color:[.31,.20,.165],density:clearAir ? .023 : .036}:{color:[.006,.010,.018],density:clearAir ? .015 : .021};
+    const {solar,clearAir}=this;
+    const air={color:[...solar.fog],density:clearAir?solar.fogDensityClear:solar.fogDensityHazy};
     const atmosphere=this.getEngine() as typeof this.engine & {Atmosphere:{setFog(v:{
       enabled:boolean;color:number[];density:number;aerialPerspectiveStrength:number}):void}};
     atmosphere.Atmosphere.setFog({...air,enabled:true,aerialPerspectiveStrength:0});
@@ -219,8 +241,40 @@ export class NeighborhoodScene extends Scene {
     },{signal});
     const daylight=element<HTMLSelectElement>("daylight");
     daylight.addEventListener("change",()=>{
+      this.sunPlaying=false;
+      const playBtn=document.getElementById("sun-play");
+      if(playBtn){playBtn.setAttribute("aria-pressed","false");playBtn.textContent="▶";}
       this.setTime(daylight.value as TimeOfDay);
       if(this.orbit.walking) element("game").focus({preventScroll:true});
+    },{signal});
+    const sunControl=document.getElementById("sun-control");
+    if(sunControl){
+      for(const evt of ["pointerdown","mousedown","wheel"] as const){
+        sunControl.addEventListener(evt,e=>e.stopPropagation(),{signal});
+      }
+    }
+    const sunSlider=document.getElementById("sun-hour") as HTMLInputElement|null;
+    const sunPlay=document.getElementById("sun-play") as HTMLButtonElement|null;
+    const stopSunPlay=()=>{
+      if(!this.sunPlaying)return;
+      this.sunPlaying=false;
+      if(sunPlay){sunPlay.setAttribute("aria-pressed","false");sunPlay.textContent="▶";}
+    };
+    sunSlider?.addEventListener("input",()=>{
+      stopSunPlay();
+      this.setSunHour(Number(sunSlider.value));
+    },{signal});
+    for(const btn of document.querySelectorAll<HTMLButtonElement>("[data-sun-hour]")){
+      btn.addEventListener("click",()=>{
+        stopSunPlay();
+        this.setSunHour(Number(btn.dataset.sunHour));
+        if(this.orbit.walking) element("game").focus({preventScroll:true});
+      },{signal});
+    }
+    sunPlay?.addEventListener("click",()=>{
+      this.sunPlaying=!this.sunPlaying;
+      sunPlay.setAttribute("aria-pressed",String(this.sunPlaying));
+      sunPlay.textContent=this.sunPlaying?"❚❚":"▶";
     },{signal});
     const sound=element<HTMLInputElement>("landscape-sound");
     const syncSound=()=>this.landscapeAudio.setWalking(this.orbit.walking && !this.orbit.ridingFerry && !this.orbit.ridingTrain && !this.orbit.drivingMotorway && sound.checked && !document.hidden);
@@ -417,7 +471,9 @@ export class NeighborhoodScene extends Scene {
     clearTimeout(this.timer);
     const query=new URLSearchParams(location.search);
     const view=query.get("view");
-    const overviewMatches=!view || ["island","network","plan","harbor"].includes(view);
+    // Go straight to the full, detailed scene (backed by pre-baked island-plan.bin + island-models.bin)
+    // instead of showing the low-detail opening proxy with floating road ribbons.
+    const overviewMatches=false;
     const roadLabel=view==="drive-white-city"?"White City · vožnja do tornja":
       view==="tunnel"?"A1 · ulaz u tunel":view==="bridge"?"A1 · most preko zaliva":
       view==="drive"||view?.startsWith("drive-")?"A1 · panoramska vožnja":"";
@@ -502,6 +558,7 @@ export class NeighborhoodScene extends Scene {
           this.world = world;
           this.landscapeAudio.setRoads([...world.roads,...world.region?.roads??[]]);
           next.setWind(Number(element<HTMLInputElement>("wind").value)/100);
+          next.setSunDirection(this.solar.direction);
           next.setTime(this.time);
           old?.destroy();
           this.uploadMs = performance.now() - started;
@@ -660,7 +717,7 @@ export class NeighborhoodScene extends Scene {
             );
         }
       };
-      const presetUrl=import.meta.env.PROD?new URL(import.meta.env.BASE_URL+"island-plan.bin",document.baseURI).href:undefined;
+      const presetUrl=!new URLSearchParams(location.search).has("fresh")?new URL(import.meta.env.BASE_URL+"island-plan.bin",document.baseURI).href:undefined;
       const settings=this.settings();
       let openingLoad:Promise<void>|undefined;
       if(!this.world && overviewMatches && presetUrl && isPublishedIsland(settings) && typeof DecompressionStream!=="undefined"){
@@ -671,7 +728,7 @@ export class NeighborhoodScene extends Scene {
           if(this.disposed || revision!==this.revision || this.world){opening.dispose();return;}
           this.opening=opening;this.openingTime=undefined;
           if(view==="island" || view==="network" || view==="plan")this.orbit.openIsland();
-          else if(view)this.orbit.openHarbor(opening.frame);
+          else if(view==="harbor")this.orbit.openHarbor(opening.frame);
           else this.orbit.openAvenue(opening.spawn);
           this.orbit.update(0);
           element("harbor-view").hidden=false;
@@ -772,6 +829,7 @@ export class NeighborhoodScene extends Scene {
   }
   public override update(dt: number) {
     super.update(dt);
+    if(this.sunPlaying) this.setSunHour((this.sunHour+dt*.65)%24);
     this.renderer?.motorwayTraffic?.tick(dt);
     this.orbit?.update(dt);
     if(this.orbit?.drivingMotorway)this.showMotorwaySpeed();

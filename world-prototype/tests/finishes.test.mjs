@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { generateWorld } from "../src/world.ts";
+import { cachedWorld } from "./worldFixture.mjs";
 import { neighborhoodFinishes } from "../src/buildingFinishes.ts";
 import { TEXTURE_CATALOG } from "../../src/scene/textureCatalog.ts";
 import { seedOf } from "../src/math.ts";
@@ -11,7 +12,7 @@ import {generateJoinery,leafMatrix} from "../../src/scene/joineryData.ts";
 import {transform} from "../src/math.ts";
 import { exteriorMaterials } from "../src/exteriorMaterials.ts";
 
-const world = generateWorld();
+const world = cachedWorld();
 const finishes = neighborhoodFinishes(world);
 
 test("glass panes keep their transforms outside opaque batches and the primary finishes have visible faces", () => {

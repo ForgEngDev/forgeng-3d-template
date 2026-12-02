@@ -230,6 +230,94 @@ canvas {
   display: flex;
   gap: 6px;
 }
+#sun-control {
+  position: absolute;
+  top: 72px;
+  left: 24px;
+  z-index: 2;
+  width: 328px;
+  background: #f4f3edea;
+  backdrop-filter: blur(8px);
+  border: 1px solid #c8d1c488;
+  border-radius: 7px;
+  padding: 9px 12px 10px;
+  box-shadow: 0 4px 14px #1f332e1a;
+  user-select: none;
+}
+#sun-control .sun-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+#sun-control .sun-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font: 600 11px "Space Grotesk", sans-serif;
+  color: #233a37;
+  white-space: nowrap;
+}
+#sun-control .sun-presets {
+  display: inline-flex;
+  gap: 3px;
+}
+#sun-control .sun-presets button {
+  padding: 3px 6px;
+  font-size: 10px;
+  line-height: 1.2;
+  border-radius: 4px;
+  border: 1px solid #c8d1c4;
+  background: #fbfaf6;
+  color: #2c433f;
+  cursor: pointer;
+}
+#sun-control .sun-presets button:hover,
+#sun-control .sun-presets button[aria-pressed="true"] {
+  background: #233a37;
+  color: #f4f3ed;
+  border-color: #233a37;
+}
+#sun-hour {
+  width: 100%;
+  height: 8px;
+  margin: 0;
+  appearance: none;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    #18243c 0%,
+    #1c2d4a 20%,
+    #e28b4d 28%,
+    #8bc3e8 42%,
+    #74b9e8 55%,
+    #e48d4e 78%,
+    #253352 86%,
+    #18243c 100%
+  );
+  outline: none;
+  cursor: pointer;
+}
+#sun-hour::-webkit-slider-thumb {
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #fff9e6;
+  border: 2px solid #233a37;
+  box-shadow: 0 1px 4px #00000044;
+  cursor: grab;
+}
+#sun-hour::-moz-range-thumb {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #fff9e6;
+  border: 2px solid #233a37;
+  box-shadow: 0 1px 4px #00000044;
+  cursor: grab;
+}
 .dot {
   display: inline-block;
   width: 6px;
@@ -445,6 +533,11 @@ canvas {
   .top > span { display: none; }
   .top > div { overflow-x: auto; scrollbar-width: none; }
   .top button { flex: none; min-height: 44px; }
+  #sun-control {
+    top: calc(max(8px, env(safe-area-inset-top)) + 52px);
+    left: max(8px, env(safe-area-inset-left));
+    width: min(288px, calc(100% - 16px));
+  }
   .bottom {
     left: max(8px, env(safe-area-inset-left));
     right: max(8px, env(safe-area-inset-right));

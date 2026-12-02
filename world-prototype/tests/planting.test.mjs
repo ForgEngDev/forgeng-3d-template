@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { generateWorld } from "../src/world.ts";
+import { cachedWorld as generateWorld } from "./worldFixture.mjs";
 import { isTree, planPlanting } from "../src/planting.ts";
 import { Terrain } from "../src/terrain.ts";
 import { inside, segment } from "../src/math.ts";

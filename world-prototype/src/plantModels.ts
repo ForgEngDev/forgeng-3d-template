@@ -6,6 +6,7 @@ import { isTree } from "./planting.ts";
 import type { MeshData } from "./geometry.ts";
 
 import { fieldNoise, random } from "./math.ts";
+import { buildObalaTreesSurfaces, loadTreesApi, type TreesTextureRole } from "./treesAdapter.ts";
 
 export interface PlantSurface {
   kind: PlantKind;
@@ -13,7 +14,7 @@ export interface PlantSurface {
   far?:boolean;
   mesh: GeometryData;
   color: string;
-  texture?: "bark" | "boxwood" | "hornbeam-bark" | "canopy" | "flower" | "crown" | "botanical";
+  texture?: "bark" | "boxwood" | "hornbeam-bark" | "canopy" | "flower" | "crown" | "botanical" | TreesTextureRole;
 }
 const empty = (): MeshData => ({
   positions: [],
@@ -234,6 +235,15 @@ export const meadowFlowers=()=>groundPlants("daisies",3)[0].mesh;
 let cached: Promise<PlantSurface[]> | undefined;
 export function plantModels() {
   cached ??= (async () => {
+    try {
+      const treesApi = await loadTreesApi();
+      return [
+        ...buildObalaTreesSurfaces(treesApi),
+        ...groundPlants("fern"),
+      ];
+    } catch (error) {
+      console.warn("Trees Delivery API unavailable, falling back to local botanical models:", error);
+    }
     const assets: [PlantKind, string, NonNullable<PlantSurface["texture"]>][] =
       [
         ["alderA", "alder-a-bark", "bark"],

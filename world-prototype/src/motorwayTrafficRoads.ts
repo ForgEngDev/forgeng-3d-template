@@ -89,19 +89,23 @@ function bayCollector(roads:Road[],node:string,off:boolean,ramp:V3[],surface:(x:
     const y=span?mix(grade(a.p,ia),grade(b.p,ib),f):surface(x,z);
     return [x,y+.035,z];
   }
-  const turn=9,end=point(turn),next=point(turn+3),heading=horizontal(end,next);
-  const approach:V3=[tip[0]+dx*3.3,tip[1],tip[2]+dz*3.3];
-  const departure:V3=[end[0]-(next[0]-end[0])*3.3/heading,end[1],end[2]-(next[2]-end[2])*3.3/heading];
+  const totalLen=knots.at(-1)!;
+  const turn=Math.min(24,Math.max(12,totalLen*.25),Math.max(6,totalLen-10));
+  const end=point(turn),next=point(Math.min(totalLen,turn+3)),heading=horizontal(end,next)||1;
+  const chord=horizontal(tip,end);
+  const handle=Math.max(4,Math.min(11,chord*.40));
+  const approach:V3=[tip[0]+dx*handle,tip[1],tip[2]+dz*handle];
+  const departure:V3=[end[0]-(next[0]-end[0])*handle/heading,end[1],end[2]-(next[2]-end[2])*handle/heading];
   const tail:V3[]=[];
-  for(let i=1;i<=8;i++){
-    const f=i/8,u=1-f;
+  for(let i=1;i<=12;i++){
+    const f=i/12,u=1-f;
     const x=u**3*tip[0]+3*u*u*f*approach[0]+3*u*f*f*departure[0]+f**3*end[0];
     const z=u**3*tip[2]+3*u*u*f*approach[2]+3*u*f*f*departure[2]+f**3*end[2];
     tail.push([x,mix(tip[1],end[1],f),z]);
   }
-  const limit=Math.min(65,knots.at(-1)!-8);
+  const limit=Math.min(220,totalLen-8);
   for(let d=turn+2;d<limit;d+=2)tail.push(point(d));
-  tail.push(point(limit));
+  if(limit>turn)tail.push(point(limit));
   return off?[...ramp,...tail]:[...tail.reverse(),...ramp];
 }
 
@@ -193,7 +197,7 @@ export function motorwayTrafficRoads(roads:Road[],surface:(x:number,z:number)=>n
       joinPoints.push([p[0]+(delta[0]*c-delta[2]*s)*t,p[1]+delta[1]*t,p[2]+(delta[0]*s+delta[2]*c)*t]);
     }
     if(!join){if(off)surveyed[0]=mainPoint;else surveyed[surveyed.length-1]=mainPoint;}
-    const approach=arm.destination?.code==="M2"?bayCollector(roads,localNode,off,surveyed,surface):surveyed;
+    const approach=!trunk&&road.id!==whiteCityExit?bayCollector(roads,localNode,off,surveyed,surface):surveyed;
     const points=off?[...joinPoints,...approach]:[...approach,...joinPoints.reverse()];
     const knots=stations(points),length=knots.at(-1)!;
     if(length<1||knots.some((d,i)=>i>0&&d-knots[i-1]<.00001))continue;

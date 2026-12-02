@@ -22,16 +22,17 @@ export function facadeReflections(code:string){
         let foot=max(length(dpdx(in.worldPos)),length(dpdy(in.worldPos)));
         let spread=min(.15,max(length(dpdx(ray)),length(dpdy(ray))));
         if(abs(in.uv.x-${vehicleFinishUv("glass")})<.001){
-          let upward=normalize(vec3f(ray.x,abs(ray.y)+.018,ray.z));
-          var glow=citySky(upward,1.7)*mix(vec3f(.33,.37,.37),vec3f(1.),smoothstep(-.40,.08,ray.y));
-          if(distToCamera<140. && foot<1.){
+          let upward=normalize(vec3f(ray.x,abs(ray.y)+.06,ray.z));
+          var glow=citySky(upward,1.85)*mix(vec3f(.42,.48,.52),vec3f(1.),smoothstep(-.35,.12,ray.y));
+          if(distToCamera<160. && foot<1.){
             let probe=cityLight(ray,in.worldPos+paneN*.08,vec2f(1e6),foot,spread);
-            glow=mix(glow,probe,.86*(1.-smoothstep(80.,140.,distToCamera)));
+            glow=mix(glow,probe,.72*(1.-smoothstep(90.,160.,distToCamera)));
           }
           let faceOn=clamp(dot(V,paneN),0.,1.);
-          let reflectance=mix(.19,.87,pow(1.-faceOn,4.));
-          let brightness=clamp(getIblIntensity()*1.34,.04,1.);
-          finalColor=directLighting+mix(ambient,glow*vec3f(.84,.94,1.)*brightness,reflectance)+emissiveColor;
+          let reflectance=mix(.38,.92,pow(1.-faceOn,3.));
+          let brightness=clamp(getIblIntensity()*1.45,.08,1.15);
+          let glassTint=vec3f(.74,.89,1.);
+          finalColor=directLighting+mix(ambient,glow*glassTint*brightness,reflectance)+emissiveColor;
         }
       }
     `.replace(/\s+/g," "):"";

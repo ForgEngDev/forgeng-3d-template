@@ -133,7 +133,7 @@ export async function createIslandWater(scene:Scene,mesh:WaterMesh,level:number,
       uniforms.set(camera.viewProjectionMatrix,0);uniforms.set(camera.position,16);
       uniforms[19]=(performance.now()/1000)%65536;
       uniforms[20]=-light.direction[0];uniforms[21]=-light.direction[1];uniforms[22]=-light.direction[2];
-      uniforms[23]=time==="day"?1:time==="dusk"?.35:.045;
+      uniforms[23]=time==="day"?1:time==="dusk"?.32:.012;
       uniforms[24]=level;uniforms[25]=.28+.90*wind;
       device.queue.writeBuffer(uniform,0,uniforms);
       pass.setPipeline(pipeline);pass.setBindGroup(0,group);pass.setVertexBuffer(0,vertexBuffer);

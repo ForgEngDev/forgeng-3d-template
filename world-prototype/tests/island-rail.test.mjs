@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {generateRegionalWorld} from "../src/world.ts";
+import {cachedRegionalWorld as generateRegionalWorld} from "./worldFixture.mjs";
 import {airportClearance} from "../src/islandAir.ts";
 import {islandRailBores,islandRailFloor,islandRailMeshes,railGuardBlocks,terminalBuffers} from "../src/islandRailMesh.ts";
 import {islandRailService} from "../src/islandRailService.ts";

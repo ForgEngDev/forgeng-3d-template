@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {generateRegionalWorld} from "../src/world.ts";
+import {cachedRegionalWorld as generateRegionalWorld} from "./worldFixture.mjs";
 import {motorwayRoute} from "../src/motorwayNetwork.ts";
 import {roadCrossings} from "../src/islandRing.ts";
 import {airportRoadConflict} from "../src/islandAir.ts";

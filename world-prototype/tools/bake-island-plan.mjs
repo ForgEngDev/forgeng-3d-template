@@ -64,9 +64,11 @@ bakeOpening(world,join(process.argv[2],"island-overview.bin"));
   const packed=new Packr({structuredClone:true}).pack(chart);
   writeFileSync(join(process.argv[2],"island-chart.bin"),gzipSync(packed));
 }
-// Facade meshes are deterministic from the seed and expensive to transfer.
-// Preserve shared parcel, street and site references in the rest of the plan.
+// Pre-bake the deterministic building model catalog so the browser loads it
+// in milliseconds instead of regenerating all ~76+ buildings on the main/worker CPU.
 const modelCount=world.region.models.length;
+const modelsBytes=new Packr({structuredClone:true}).pack({format:1,modelCount,models:world.region.models});
+writeFileSync(join(process.argv[2],"island-models.bin"),gzipSync(modelsBytes,{level:6}));
 world.region.models=[];
 world.timings={};
 // MessagePack encodes -0 as an integer. Keep its IEEE sign, including in

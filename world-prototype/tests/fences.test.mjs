@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { generateWorld } from "../src/world.ts";
+import { cachedWorld } from "./worldFixture.mjs";
 import { buildParcelEdges, pointKey } from "../src/parcelTopology.ts";
 import { planFences, fenceParts, fenceDistance } from "../src/fences.ts";
 import { Terrain } from "../src/terrain.ts";
@@ -14,7 +15,7 @@ import {
 import { SIDEWALK_WIDTH, planSidewalks, sidewalkLift } from "../src/sidewalks.ts";
 import { ribbon } from "../src/geometry.ts";
 
-const fixture = generateWorld();
+const fixture = cachedWorld();
 const perimeter = (p) =>
   p.boundary.reduce(
     (s, a, i) => s + distance(a, p.boundary[(i + 1) % p.boundary.length]),

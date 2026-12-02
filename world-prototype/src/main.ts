@@ -35,9 +35,9 @@ function preloadIsland(file:string){
 }
 async function boot() {
   try {
-    if(import.meta.env.PROD){
-      if(!view||view==="island"||view==="harbor")preloadIsland("island-overview.bin");
-      if(!view)preloadIsland("island-arrival.bin");
+    if(import.meta.env.PROD||!query.has("fresh")){
+      preloadIsland("island-plan.bin");
+      preloadIsland("island-models.bin");
     }
     const [{default:ForgEng},{NeighborhoodScene}]=await Promise.all([import("forgeng"),import("./scene.ts")]);
     const scene=new NeighborhoodScene(),pacing=new FramePacing();

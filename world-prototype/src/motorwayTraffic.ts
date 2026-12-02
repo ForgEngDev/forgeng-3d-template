@@ -232,7 +232,7 @@ export function motorwayTrafficService(roads:Road[],surface:(x:number,z:number)=
       const cruise=Math.min(car.cruise,path.speed(car.d));
       let pace=Math.min(lead.pace,cruise);
       let room=lead.room,branch:TrafficRamp|undefined,distance=Infinity;
-      const nextStreet=car.ride==="city"&&path===city?.path.entry?city.path:undefined;
+      const nextStreet=path===city?.path.entry&&(car.ride==="city"||!car.ride)?city.path:undefined;
       if(isLine(path))({room,pace,branch,distance}=moveOnLine(car,path,lead,cruise));
       else if(isStreet(path)){
         const stop=path.stops.find(stop=>stop.d>=car.d-.001);

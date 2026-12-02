@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { generateWorld } from "../src/world.ts";
+import { cachedWorld } from "./worldFixture.mjs";
 import { MAP_SIZE, CORE_SIZE, CORE_NORTH, CORE_WEST, NORTH, SOUTH, WEST, EAST, CHUNK_SIZE, terrainStep, CHUNKS_PER_SIDE, Terrain } from "../src/terrain.ts";
 import { terrainTiles, terrainBatches, ribbon, prepareSurfaces, waterSurface } from "../src/geometry.ts";
 import {streetLayout} from "../src/streetFootprints.ts";
@@ -17,7 +18,7 @@ import { partMatrix } from "../../src/scene/buildingData.ts";
 const near = (a, b, eps = 1e-6) =>
   assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
 const canonical = (w) => JSON.stringify({ ...w, timings: {} });
-const fixture = generateWorld();
+const fixture = cachedWorld();
 
 test("the expanded world keeps dry inland relief and is surrounded by sea", () => {
   const t = new Terrain(fixture.settings);

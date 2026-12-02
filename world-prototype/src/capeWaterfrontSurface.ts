@@ -16,7 +16,7 @@ export const waterfrontWalkRise=.18;
 export const waterfrontSeaWalkRise=.23;
 export const waterfrontParapetWidth=.36;
 export const waterfrontParapetHeight=.80;
-export const capeWaterfrontAvenue=(road:Road)=>road.id.startsWith(waterfrontAvenuePrefix);
+export const capeWaterfrontAvenue=(road:Road)=>Boolean(road.id?.startsWith(waterfrontAvenuePrefix));
 
 const curbWidth=.22,medianRise=.20,asphaltRise=.035;
 const empty=():MeshData=>({positions:[],normals:[],uvs:[],indices:[]});

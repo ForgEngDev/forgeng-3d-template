@@ -191,6 +191,19 @@
         <button id="network-go">Otvori pogled</button>
         <p id="regional-itinerary" aria-live="polite" hidden></p>
       </dialog>
+      <div id="sun-control" aria-label="Položaj sunca" role="group">
+        <div class="sun-head">
+          <span class="sun-title"><span id="sun-icon" aria-hidden="true">☀</span> <output id="sun-readout">15:30 · Popodne</output></span>
+          <div class="sun-presets">
+            <button type="button" data-sun-hour="6.5" title="Jutro (06:30)">Zora</button>
+            <button type="button" data-sun-hour="12.5" title="Podne (12:30)">Podne</button>
+            <button type="button" data-sun-hour="18.85" title="Sumrak (18:50)">Sumrak</button>
+            <button type="button" data-sun-hour="22" title="Noć (22:00)">Noć</button>
+            <button type="button" id="sun-play" title="Automatski ciklus dana i noći" aria-pressed="false">▶</button>
+          </div>
+        </div>
+        <input id="sun-hour" type="range" min="0" max="24" step="0.05" value="15.5" aria-label="Sat u danu (položaj sunca)" />
+      </div>
       <div id="loading">Pokretanje ForgeNG prikaza…</div>
       <a id="loading-map" href="?view=plan&feature=white-city" hidden>Otvori kartu White Cityja</a>
       <a id="island-photo" hidden>Pogledaj sliku ostrva</a>

@@ -3,7 +3,8 @@ import { bakeGround, type GroundFields } from "./groundBake.ts";
 import type {BlockGround} from "./blockGround.ts";
 import {motorwayAsphalt} from "./motorwayAsphalt.ts";
 import type { PlantSurface } from "./plantModels.ts";
-import {applyTreeFinish} from "./treeMaterials.ts";
+import { applyTreeFinish } from "./treeMaterials.ts";
+import { isTreesTextureRole, loadTreesApi, treesMaterialRole, type BotanicalMaterialController } from "./treesAdapter.ts";
 import type { Scene, StandardMesh } from "forgeng";
 import {
   BuildingTextures,
@@ -79,7 +80,7 @@ async function load(scene: Scene) {
   const forestMaps = (suffix:string) => Promise.all([
     landscapeMap("forest-color" + suffix, true), landscapeMap("forest-normal" + suffix, false),
   ]);
-  const [asphalt, grass, sand, bark, boxwood, hornbeamBark, canopy, flower, outcrop, crowns, botanical, forestOverview, meadowCover] = await Promise.all([
+  const [asphalt, grass, sand, bark, boxwood, hornbeamBark, canopy, flower, outcrop, crowns, botanical, forestOverview, meadowCover, treesMaterials] = await Promise.all([
     Promise.all(
       [colorUrl, normalUrl, ormUrl].map((url, i) =>
         manager.load(new URL(url, location.href).href, {
@@ -100,6 +101,7 @@ async function load(scene: Scene) {
     maskedAtlas("botanical",8),
     forestMaps("-overview"),
     landscapeMap("meadow-cover",false),
+    loadTreesApi().then((api): BotanicalMaterialController => api.createBotanicalMaterials(scene.getEngine().getDevice())).catch(() => undefined),
     finishes.prepare({ floor: DEFAULT_TEXTURES.floor, facade: "", roof: "" }),
     finishes.prepareTimber(),
     finishes.prepareTerrace(),
@@ -155,6 +157,10 @@ async function load(scene: Scene) {
       (mesh as StandardMesh & {refreshMaterialBindings():void}).refreshMaterialBindings();
     },
     applyPlant(mesh: StandardMesh, role: NonNullable<PlantSurface["texture"]>) {
+      if (isTreesTextureRole(role)) {
+        treesMaterials?.apply(mesh, treesMaterialRole(role));
+        return;
+      }
       const map = { botanical, bark, boxwood, flower, crown:crowns, "hornbeam-bark":hornbeamBark[0], canopy:canopy[0] }[role];
       const material = mesh.getMaterial() as RoadMaterial;
       material.setAlbedoTexture(map.view);

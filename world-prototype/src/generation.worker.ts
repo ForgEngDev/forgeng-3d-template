@@ -47,30 +47,33 @@ self.onmessage = async (e: MessageEvent) => {
         // A missing or interrupted release asset can always be regenerated.
       }
     }
+    const fromPreset=Boolean(world);
     const soil=world?.region?.capeWaterfront?readSoil(e.data.presetUrl).catch(()=>undefined):undefined;
     if(!world){
       progress("Planiranje naselja i saobraćaja oko zaliva…");
       world=generateRegionalWorld(e.data.settings);
     }
-    if(!world.region?.capeCorePreview){
-      applyCivicInfrastructure(world);
-      applyCivicFacilities(world);
-      applyCivicBuildings(world);
-      applyUrbanFrontages(world);
-      applyCapeCorePreview(world);
+    if(!fromPreset){
+      if(!world.region?.capeCorePreview){
+        applyCivicInfrastructure(world);
+        applyCivicFacilities(world);
+        applyCivicBuildings(world);
+        applyUrbanFrontages(world);
+        applyCapeCorePreview(world);
+      }
+      applyCapeCentralPark(world);
+      applyCapeSportsDistrict(world);
+      applyCapeStationAccess(world);
+      applyCapeSportsExpansion(world);
+      addCapeSportsSeawardAccess(world);
+      addCapeSportsLandwardAccess(world);
+      applyCapeParkMotorwayLink(world);
+      applyCapeWaterfront(world);
+      applyCapeWaterfrontHomes(world);
+      applyCapeGardenHeights(world);
+      applyCapeGardenPublicRealm(world);
+      applyCapeTraffic(world);
     }
-    applyCapeCentralPark(world);
-    applyCapeSportsDistrict(world);
-    applyCapeStationAccess(world);
-    applyCapeSportsExpansion(world);
-    addCapeSportsSeawardAccess(world);
-    addCapeSportsLandwardAccess(world);
-    applyCapeParkMotorwayLink(world);
-    applyCapeWaterfront(world);
-    applyCapeWaterfrontHomes(world);
-    applyCapeGardenHeights(world);
-    applyCapeGardenPublicRealm(world);
-    applyCapeTraffic(world);
     // Full facade buffers are not read by terrain, paving or vegetation generation.
     // Deserialize the architectural catalog in independent browser tasks while the worker is still active.
     for(const [index,model] of (world.region?.models??[]).entries()){

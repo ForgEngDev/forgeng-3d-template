@@ -6,7 +6,7 @@ import {waterfrontFinishShader} from "./tools/waterfront-finish-shader.ts";
 import {treeLighting} from "./tools/tree-lighting.ts";
 import { defineConfig } from "vite";
 import path from "node:path";
-import { readFileSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import {execFileSync} from "node:child_process";
 import {
   buildingMapFiles,
@@ -23,6 +23,26 @@ export default defineConfig({
   base: "./",
   publicDir: path.join(root, "public"),
   plugins: [
+    {
+      name: "dev-baked-island-assets",
+      apply: "serve",
+      configureServer(server) {
+        const bakedDir = path.join(import.meta.dirname, "dist");
+        server.middlewares.use((req, res, next) => {
+          const cleanUrl = (req.url ?? "").split("?")[0];
+          if (!/^\/(?:island-[a-z0-9-]+\.bin|districts\/[a-z0-9_-]+\.bin)$/i.test(cleanUrl)) {
+            return next();
+          }
+          const filePath = path.join(bakedDir, cleanUrl.slice(1));
+          if (!existsSync(filePath)) return next();
+          const stat = statSync(filePath);
+          res.setHeader("Content-Type", "application/octet-stream");
+          res.setHeader("Content-Length", String(stat.size));
+          res.setHeader("Cache-Control", "no-cache");
+          createReadStream(filePath).pipe(res);
+        });
+      },
+    },
     {
       name:"published-island-plan",
       apply:"build",

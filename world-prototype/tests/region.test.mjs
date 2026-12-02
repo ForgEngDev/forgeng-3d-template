@@ -4,7 +4,7 @@ import {ruralAlignment} from "../src/ruralAlignment.ts";
 import {sitePoint} from "../src/townPlan.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
-import {generateRegionalWorld} from "../src/world.ts";
+import {cachedRegionalWorld as generateRegionalWorld} from "./worldFixture.mjs";
 import {grade,inside,polygonsOverlap,segment} from "../src/math.ts";
 import {Terrain, WEST,EAST,MAP_HALF,CORE_NORTH,CORE_SIZE,CORE_WEST} from "../src/terrain.ts";
 import {WorldCamera} from "../src/camera.ts";

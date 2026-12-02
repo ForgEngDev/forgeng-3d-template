@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {generateRegionalWorld} from "../src/world.ts";
+import {cachedRegionalWorld as generateRegionalWorld} from "./worldFixture.mjs";
 import {Terrain} from "../src/terrain.ts";
 import {airportClearance,airportDevelopmentClearance,airportDimensions,airportPoint,airportRoadConflict} from "../src/islandAir.ts";
 import {metroBand,metroCentre} from "../src/metroZoning.ts";

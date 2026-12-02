@@ -22,7 +22,7 @@ import {capeParkFence,inCapeParkMeadow} from "./capeCentralPark.ts";
 import {capeSportsGround} from "./capeSportsGround.ts";
 
 export type PlantKind =
-  "alderA" | "alderB" | "hornbeam" | "pine" | "fir" | "poplar" | "willow" | "scrub" | "palm" | "fern" | "boxwood" | "grass" | "reeds" | "daisies";
+  "alderA" | "alderB" | "hornbeam" | "pine" | "fir" | "poplar" | "willow" | "cherry" | "scrub" | "palm" | "fern" | "boxwood" | "oleander" | "grass" | "reeds" | "daisies" | "gardenBed";
 /** Vegetation above a covered bore remains part of the hillside. */
 export function railPlantingCorridors(world:World){
   const corridors:{points:V3[];width:number}[]=[];
@@ -58,12 +58,12 @@ export function railPlantingCorridors(world:World){
   return corridors;
 }
 export function isTree(kind: PlantKind) {
-  return kind === "fir" || kind === "willow" || kind === "poplar" || kind === "palm" || kind === "pine" || kind === "alderA" || kind === "alderB" || kind === "hornbeam";
+  return kind === "fir" || kind === "willow" || kind === "poplar" || kind === "palm" || kind === "pine" || kind === "alderA" || kind === "alderB" || kind === "hornbeam" || kind === "cherry";
 }
-export function isShrub(kind:PlantKind) {return kind==="boxwood" || kind==="scrub";}
+export function isShrub(kind:PlantKind) {return kind==="boxwood" || kind==="scrub" || kind==="oleander";}
 const spread:Record<PlantKind,number>={
-  palm:.48, willow:.52, poplar:.24, fir:.36, pine:.44, hornbeam:.48, alderA:.37, alderB:.37,
-  boxwood:.52, scrub:.65, grass:.56, reeds:.38, fern:.38, daisies:.38,
+  palm:.48, willow:.52, poplar:.24, fir:.36, pine:.44, hornbeam:.48, alderA:.37, alderB:.37, cherry:.44,
+  boxwood:.52, scrub:.65, oleander:.54, grass:.56, reeds:.38, fern:.38, daisies:.38, gardenBed:.42,
 };
 export const plantRadius=(kind:PlantKind,scale:number)=>spread[kind]*scale;
 const parkingPavement=capeParking.surfaces.filter(p=>p.finish!=="cityCrossings").map(p=>p.polygon);
@@ -262,7 +262,7 @@ export function planPlanting(world: World, t = new Terrain(world.settings, world
         const shore=y-t.waterLevel(x,z),species=rng();
         if(shore<1.25)continue;
         const waterside=!!lake&&shore<5&&Math.hypot((u-lake[0])/88,(v-lake[1])/117)<1.3;
-        const kind=waterside&&species<.53?"willow":species<.26?"alderA":species<.49?"alderB":"hornbeam";
+        const kind=waterside&&species<.53?"willow":species<.10?"cherry":species<.28?"alderA":species<.50?"alderB":"hornbeam";
         const size=11+4*cluster+6*rng()-(waterside?1.4:0);
         if(plant(kind,x,z,size,rng()*Math.PI*2,.58,"park")&&rng()<.25){
           if(inside(capeCoreLocal([x+2,z+1.5]),outline))plant("fern",x+2,z+1.5,.95+rng()*.8,rng()*Math.PI*2,1,"park");
@@ -299,7 +299,7 @@ export function planPlanting(world: World, t = new Terrain(world.settings, world
       const pos = point(0.12 + 0.76 * rng(), 0.16 + 0.7 * rng());
       if (
         plant(
-          i % 3 === 0 ? "hornbeam" : rng() < 0.6 ? "alderA" : "alderB",
+          i % 3 === 0 ? "hornbeam" : rng() < 0.22 ? "cherry" : rng() < 0.58 ? "alderA" : "alderB",
           ...pos,
           (park ? 8 : 5.2) + rng() * 3.5,
           rng() * 6.28,
@@ -346,7 +346,7 @@ export function planPlanting(world: World, t = new Terrain(world.settings, world
             lot.coordinates.yaw,
           );
           if (inside([v[0], v[2]], lot.boundary))
-            plant("daisies", v[0], v[2], 0.9 + rng() * 0.55, rng() * 6.28);
+            plant(i % 3 === 0 ? "gardenBed" : "daisies", v[0], v[2], 0.9 + rng() * 0.55, rng() * 6.28);
         }
       }
     }
@@ -357,8 +357,9 @@ export function planPlanting(world: World, t = new Terrain(world.settings, world
         0.12 + (0.66 * (i + rng())) / 24,
       );
       const hedge = i % 5 === 0;
+      const bed = !hedge && i % 3 === 0;
       plant(
-        hedge ? "boxwood" : "daisies",
+        hedge ? "boxwood" : bed ? "gardenBed" : "daisies",
         ...pos,
         hedge ? 1 + rng() * 0.45 : 0.78 + rng() * 0.32,
         rng() * 6.28,
@@ -366,12 +367,14 @@ export function planPlanting(world: World, t = new Terrain(world.settings, world
     }
   }
   for(const [x,z] of medianPlanting){
-    const shrub=plant("boxwood",x,z,.75+.20*fieldNoise(x*.1,z*.1,t.seed),x*.74,1,"street");
+    const shrubKind=fieldNoise(x*.17,z*.17,t.seed+9)>.28?"oleander":"boxwood";
+    const shrub=plant(shrubKind,x,z,(shrubKind==="oleander"?1.05:.75)+.20*fieldNoise(x*.1,z*.1,t.seed),x*.74,1,"street");
     if(shrub){shrub.origin[1]+=.17;shrub.plantedMedian=true;}
   }
   for(const [x,z] of world.region?.capeVillaGardens?.shrubs??[]){
-    const height=.90+.22*fieldNoise(x*.23,z*.23,t.seed);
-    plant("boxwood",x,z,height,x*.31,.75,"street");
+    const shrubKind=fieldNoise(x*.19,z*.19,t.seed+13)>.08?"oleander":"boxwood";
+    const height=(shrubKind==="oleander"?1.28:.90)+.22*fieldNoise(x*.23,z*.23,t.seed);
+    plant(shrubKind,x,z,height,x*.31,.75,"street");
   }
   const plantedIslands=medianTrees??cityPavement({roads:world.region?.roads.filter(road=>road.surveyedSidewalk)??[],
     sites:[],models:[]}).medianTrees;
