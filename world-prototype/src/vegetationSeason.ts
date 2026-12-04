@@ -8,7 +8,7 @@ export function readSeason(value:string|null):Season {
 }
 
 export function deciduous(kind:PlantKind){
-  return kind==="cherry" || kind==="hornbeam" || kind==="alderA" || kind==="alderB" || kind==="poplar" || kind==="willow";
+  return kind==="cherry" || kind==="hornbeam" || kind==="alderA" || kind==="alderB" || kind==="poplar" || kind==="willow" || kind==="oak" || kind==="beech" || kind==="birch";
 }
 
 type Tint=[number,number,number];
@@ -16,6 +16,7 @@ type SeasonalGeometry=GeometryData & {skipTangentGeneration:boolean};
 const autumn:Partial<Record<PlantKind,Tint>>={
   hornbeam:[1.95,.76,.38],alderA:[1.55,.86,.54],alderB:[1.36,.89,.62],
   willow:[2.4,.94,.66],poplar:[3.1,.89,.42],cherry:[2.05,.58,.48],
+  oak:[1.85,.78,.45],beech:[2.12,.71,.37],birch:[2.31,1.02,.52],
 };
 export function seasonalLeafColor(mesh:GeometryData,kind:PlantKind,season:Season):GeometryData {
   if(season==="summer")return mesh;

@@ -2,16 +2,22 @@ import type { GeometryData, InstancedMesh, Scene, StandardMesh } from "forgeng";
 import type { PlantKind } from "./planting.ts";
 import type { PlantSurface } from "./plantModels.ts";
 import { simplifyForestCrown } from "./forestCrown.ts";
+import { TREES_API_PATH } from "./treesDelivery.ts";
+export { TREES_API_RELEASE } from "./treesDelivery.ts";
 import {cherryBloom,deciduous,seasonalLeafColor,type Season} from "./vegetationSeason.ts";
 export type {Season} from "./vegetationSeason.ts";
 
 export const TREES_API_VERSION = "1.0.0";
-export const TREES_API_RELEASE = "20261202T164305Z-fb1692e4df2c";
-export const TREES_MODULE_URL = import.meta.env?.VITE_TREES_MODULE_URL || `https://play.forgeng.dev/trees/releases/${TREES_API_RELEASE}/api/v1/trees.esm.js`;
+const bundledEntry = "../vendor/trees/trees.esm.js";
+const bundledUrl = typeof document === "undefined"
+  ? new URL(bundledEntry, import.meta.url).href
+  : new URL(TREES_API_PATH + "trees.esm.js", document.baseURI).href;
+export const TREES_MODULE_URL = import.meta.env?.VITE_TREES_MODULE_URL || bundledUrl;
 
 export type BotanicalCategory = "trees" | "shrubs";
 export type BotanicalKind = "hornbeam" | "alder_a" | "alder_b" | "weeping_willow" | "poplar" |
-  "mediterranean_pine" | "spruce" | "date_palm" | "mediterranean_maquis" | "boxwood_hedge" | "blossoming_cherry";
+  "mediterranean_pine" | "spruce" | "date_palm" | "mediterranean_maquis" | "boxwood_hedge" | "blossoming_cherry" |
+  "english_oak" | "european_beech" | "silver_birch";
 
 export type GrowthStage = "sapling" | "mature" | "ancient";
 export type BotanicalLod = "hero" | "forest" | "distant";
@@ -80,6 +86,7 @@ export interface TreesApiModule {
 interface HabitatSpeciesSpec {
   readonly species: BotanicalKind;
   readonly seed: number;
+  readonly fallback?: BotanicalKind;
 }
 
 // Match Obala's native planting kinds to the verified Trees release.
@@ -89,6 +96,9 @@ export const OBALA_HABITAT_MAP = {
   fir: { species: "spruce", seed: 23 },
   poplar: { species: "poplar", seed: 13 },
   hornbeam: { species: "hornbeam", seed: 11 },
+  oak: { species: "english_oak", seed: 11, fallback: "hornbeam" },
+  beech: { species: "european_beech", seed: 11, fallback: "hornbeam" },
+  birch: { species: "silver_birch", seed: 11, fallback: "alder_b" },
   alderB: { species: "alder_b", seed: 19 },
   alderA: { species: "alder_a", seed: 11 },
   willow: { species: "weeping_willow", seed: 29 },
@@ -100,9 +110,10 @@ export const OBALA_HABITAT_MAP = {
 
 type ApiPlantKind = keyof typeof OBALA_HABITAT_MAP;
 const detailedCrowns = ["willow", "poplar", "pine", "fir"] as const;
-export const nativeTreeProxies = [...detailedCrowns, "hornbeam", "alderA", "alderB", "palm", "cherry"] as const;
+const proceduralCrowns = ["oak", "beech", "birch"] as const;
+export const nativeTreeProxies = [...detailedCrowns, ...proceduralCrowns, "hornbeam", "alderA", "alderB", "palm", "cherry"] as const;
 export function hasDetailedTreeCrown(kind: PlantKind): boolean {
-  return kind==="cherry" || detailedCrowns.some(value => value === kind);
+  return kind==="cherry" || detailedCrowns.some(value => value === kind) || proceduralCrowns.some(value => value === kind);
 }
 export function usesNativeTreeProxy(kind: PlantKind): boolean {
   return nativeTreeProxies.some(value => value === kind);
@@ -233,7 +244,9 @@ export function obalaPlantTier(api: TreesApiModule, kind: PlantKind, tier: "near
   const mapping = (OBALA_HABITAT_MAP as Partial<Record<PlantKind, HabitatSpeciesSpec>>)[kind];
   if (!mapping) throw Error(`No Trees species for ${kind}`);
   const seasonalApi=api.OBALA_SEASONAL_GEOMETRY===true;
-  const species=seasonalApi && kind==="cherry"?"blossoming_cherry":mapping.species;
+  const {fallback}=mapping;
+  const species=seasonalApi && kind==="cherry" ? "blossoming_cherry" :
+    fallback && !api.BOTANICAL_CATALOG?.some(entry=>entry.kind===mapping.species) ? fallback : mapping.species;
   const {seed}=mapping;
   const lod = ({near:"hero", middle:"forest", far:"distant"} as const)[tier];
   const surfaces: PlantSurface[] = [];
@@ -243,9 +256,10 @@ export function obalaPlantTier(api: TreesApiModule, kind: PlantKind, tier: "near
   return surfaces;
 }
 
-export function buildObalaTreesSurfaces(api: TreesApiModule, season: Season = "summer"): PlantSurface[] {
+export function buildObalaTreesSurfaces(api: TreesApiModule, season: Season = "summer", kinds?: ReadonlySet<PlantKind>): PlantSurface[] {
   const surfaces: PlantSurface[] = [];
   for (const kind of Object.keys(OBALA_HABITAT_MAP) as ApiPlantKind[]) {
+    if (kinds && !kinds.has(kind)) continue;
     surfaces.push(...obalaPlantTier(api, kind, "near", season), ...obalaPlantTier(api, kind, "middle", season));
     if (!usesNativeTreeProxy(kind)) surfaces.push(...obalaPlantTier(api, kind, "far", season));
   }

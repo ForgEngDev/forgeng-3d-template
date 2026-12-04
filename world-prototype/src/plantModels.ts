@@ -197,10 +197,22 @@ function distantTree(kind: PlantKind,row:number,botanical=false):PlantSurface {
   return {kind,mesh,color:"#ffffff",texture:botanical?"botanical":"crown",far:true};
 }
 const botanicalTypes=["palm","willow","poplar","fir","pine","scrub"] as const;
+const woodlandProxies = {
+  oak:{row:2,width:1.10,height:.98,summer:"#f0ebdc",autumn:"#efac74"},
+  beech:{row:2,width:.84,height:.94,summer:"#e1e9e3",autumn:"#ff995f"},
+  birch:{row:0,width:.62,height:.94,summer:"#f1ffd9",autumn:"#fbe58a"},
+} as const;
 export function openingTree(kind:PlantKind,season:Season="summer"){
   const row=botanicalTypes.findIndex(k=>k===kind);
-  const surface=row>=0?distantTree(kind,row,true):distantTree(kind,kind==="alderA"?0:kind==="alderB"?1:2);
-  return seasonNativeSurface(surface,season)[0];
+  const proxy=woodlandProxies[kind as keyof typeof woodlandProxies];
+  const surface=row>=0?distantTree(kind,row,true):distantTree(kind,proxy?.row ?? (kind==="alderA"?0:kind==="alderB"?1:2));
+  const seasonal=seasonNativeSurface(surface,season)[0];
+  if(proxy && season!=="winter"){
+    const positions=seasonal.mesh.positions;
+    for(let i=0;i<positions.length;i++)positions[i]*=i%3===1?proxy.height:proxy.width;
+    if(season==="summer" || season==="autumn")seasonal.color=proxy[season];
+  }
+  return seasonal;
 }
 const middleTrees=new Map<string,Promise<GeometryData>>();
 export function botanicalMiddle(kind:PlantKind){
@@ -245,10 +257,11 @@ function localGroundCover(): PlantSurface[] {
 }
 
 let localModels: Promise<PlantSurface[]> | undefined;
-export async function plantModels(api?: TreesApiModule, season:Season="summer"): Promise<PlantSurface[]> {
+export async function plantModels(api?: TreesApiModule, season:Season="summer", kinds?:ReadonlySet<PlantKind>): Promise<PlantSurface[]> {
   if (api) {
     try {
-      return [...buildObalaTreesSurfaces(api,season), ...nativeTreeProxies.map(kind=>openingTree(kind,season)), ...localGroundCover()];
+      const proxies=nativeTreeProxies.filter(kind=>!kinds || kinds.has(kind));
+      return [...buildObalaTreesSurfaces(api,season,kinds), ...proxies.map(kind=>openingTree(kind,season)), ...localGroundCover()];
     } catch (error) {
       console.warn("Trees Delivery API unavailable, falling back to local botanical models:", error);
     }
@@ -307,6 +320,10 @@ export async function plantModels(api?: TreesApiModule, season:Season="summer"):
     const cherry=models.filter(model=>model.kind==="hornbeam").map(model=>({...model,kind:"cherry" as const}));
     return [
       ...models, ...cherry, openingTree("cherry"),
+      ...(["oak","beech","birch"] as const).flatMap(kind=>[
+        ...models.filter(model=>model.kind===(kind==="birch"?"alderB":"hornbeam")).map(model=>({...model,kind})),
+        openingTree(kind),
+      ]),
       {...shrub,middle:true,mesh:shrubTier(shrub.mesh,.15,1.50)},
       {...shrub,far:true,mesh:shrubTier(shrub.mesh,.32,2.3)},
       distantTree("alderA",0),distantTree("alderB",1),distantTree("hornbeam",2),

@@ -22,7 +22,7 @@ import {capeParkFence,inCapeParkMeadow} from "./capeCentralPark.ts";
 import {capeSportsGround} from "./capeSportsGround.ts";
 
 export type PlantKind =
-  "alderA" | "alderB" | "hornbeam" | "pine" | "fir" | "poplar" | "willow" | "cherry" | "scrub" | "palm" | "fern" | "boxwood" | "oleander" | "grass" | "reeds" | "daisies" | "gardenBed";
+  "alderA" | "alderB" | "hornbeam" | "oak" | "beech" | "birch" | "pine" | "fir" | "poplar" | "willow" | "cherry" | "scrub" | "palm" | "fern" | "boxwood" | "oleander" | "grass" | "reeds" | "daisies" | "gardenBed";
 /** Vegetation above a covered bore remains part of the hillside. */
 export function railPlantingCorridors(world:World){
   const corridors:{points:V3[];width:number}[]=[];
@@ -58,11 +58,11 @@ export function railPlantingCorridors(world:World){
   return corridors;
 }
 export function isTree(kind: PlantKind) {
-  return kind === "fir" || kind === "willow" || kind === "poplar" || kind === "palm" || kind === "pine" || kind === "alderA" || kind === "alderB" || kind === "hornbeam" || kind === "cherry";
+  return kind === "fir" || kind === "willow" || kind === "poplar" || kind === "palm" || kind === "pine" || kind === "alderA" || kind === "alderB" || kind === "hornbeam" || kind === "cherry" || kind === "oak" || kind === "beech" || kind === "birch";
 }
 export function isShrub(kind:PlantKind) {return kind==="boxwood" || kind==="scrub" || kind==="oleander";}
 const spread:Record<PlantKind,number>={
-  palm:.48, willow:.52, poplar:.24, fir:.36, pine:.44, hornbeam:.48, alderA:.37, alderB:.37, cherry:.44,
+  palm:.48, willow:.52, poplar:.24, fir:.36, pine:.44, hornbeam:.48, alderA:.37, alderB:.37, cherry:.44, oak:.55, beech:.45, birch:.29,
   boxwood:.52, scrub:.65, oleander:.54, grass:.56, reeds:.38, fern:.38, daisies:.38, gardenBed:.42,
 };
 export const plantRadius=(kind:PlantKind,scale:number)=>spread[kind]*scale;
@@ -77,6 +77,19 @@ export interface Plant {
   yaw: number;
   plantedMedian?:boolean;
   dryness?:number;
+}
+
+/** Select woodland species from positions shared by procedural and baked planting. */
+export function woodlandTreeKind<Kind extends PlantKind>(kind:Kind,x:number,z:number,scale:number):Kind|"oak"|"beech"|"birch" {
+  if(kind!=="hornbeam" || Math.fround(scale)<11)return kind;
+  // Quantize to the same precision as the opening packet before assigning stands.
+  x=Math.fround(x);z=Math.fround(z);
+  const s=Math.imul(Math.floor(x*8),0x9e3779b1)^Math.imul(Math.floor(z*8),0x85ebca77);
+  const pick=(Math.imul(s^(s>>>15),0x2c1b3c6d)>>>0)/0x100000000;
+  const stand=fieldNoise(x/80,z/80,491);
+  if(pick<.13+.10*Math.max(0,stand))return "oak";
+  if(pick<.22+.10*Math.max(0,-stand))return "beech";
+  return pick<.31?"birch":kind;
 }
 
 export function planPlanting(world: World, t = new Terrain(world.settings, world.earthworks).enableCache(),medianPlanting:XZ[]=[],curbPlan?:CurbTrees,medianTrees?:XZ[]): Plant[] {

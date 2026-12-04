@@ -1533,8 +1533,9 @@ export class WorldRenderer {
       console.warn("Trees API materials unavailable, using local plant models",error);
       return undefined;
     });
+    const plantedKinds=new Set(species.keys());
     const getModels=async(season:Season)=>{
-      const models=await plantModels(treesBinding?.api,season);
+      const models=await plantModels(treesBinding?.api,season,plantedKinds);
       if(!treesBinding)return models;
       try {await prepareTreesSurfaces(treesBinding.materials,models);return models;}
       catch(error){

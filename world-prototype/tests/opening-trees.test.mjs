@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {openingTrees} from "../src/openingTrees.ts";
-import {buildObalaTreesSurfaces,nativeTreeProxies,obalaPlantTier} from "../src/treesAdapter.ts";
+import {buildObalaTreesSurfaces,loadTreesApi,nativeTreeProxies,obalaPlantTier} from "../src/treesAdapter.ts";
+import {woodlandTreeKind} from "../src/planting.ts";
+import {bareTree} from "../src/vegetationSeason.ts";
 import {createCameraFrustum} from "../src/cameraFrustum.ts";
 import {testCamera} from "./testCamera.mjs";
 
@@ -57,6 +59,35 @@ test("the opening and full world share native placement scale, canonical species
     assert.ok(obalaPlantTier(api,kind,"far").every(s=>s.kind===kind && s.far));
     assert.ok(requests.some(r=>r.species===species && r.lod==="distant"));
   }
+});
+
+test("the pinned delivery bundle contains three distinct woodland species with correctly scaled seasonal meshes",async()=>{
+  const api=await loadTreesApi();
+  const batches=buildObalaTreesSurfaces(api,"summer",new Set(["oak","beech","birch"]));
+  assert.deepEqual(new Set(batches.map(batch=>batch.kind)),new Set(["oak","beech","birch"]));
+  for(const [kind,species] of [["oak","english_oak"],["beech","european_beech"],["birch","silver_birch"]]){
+    assert.ok(api.BOTANICAL_CATALOG.some(entry=>entry.kind===species));
+    assert.ok(nativeTreeProxies.includes(kind));
+    assert.equal(bareTree(kind).indices.length/3,10);
+    const medium=obalaPlantTier(api,kind,"middle");
+    const foliage=medium.find(batch=>batch.texture==="trees-foliage").mesh;
+    let height=0;
+    for(let i=1;i<foliage.positions.length;i+=3)height=Math.max(height,foliage.positions[i]);
+    assert.ok(height>.85 && height<1.10);
+    assert.ok(!obalaPlantTier(api,kind,"middle","winter").some(batch=>batch.texture==="trees-foliage"));
+  }
+});
+
+test("baked and live coordinates choose the same woodland tree without replacing young trees",()=>{
+  const placed=new Set();
+  for(let i=0;i<2000;i++){
+    const x=-1711.677+i*1.35,z=1823.483-i*.81;
+    const kind=woodlandTreeKind("hornbeam",x,z,14);
+    assert.equal(kind,woodlandTreeKind("hornbeam",Math.fround(x),Math.fround(z),14));
+    assert.equal(woodlandTreeKind("hornbeam",x,z,8),"hornbeam");
+    placed.add(kind);
+  }
+  assert.deepEqual(placed,new Set(["hornbeam","oak","beech","birch"]));
 });
 
 test("a slow VPS leaves the first frame available, keeps the proxy resident and only allocates visible hero trees",async()=>{

@@ -1,5 +1,6 @@
 import {worldProtection} from "./motorwayProtection.ts";
 import {generateWorkerGround} from "./workerGround.ts";
+import {woodlandTreeKind} from "./planting.ts";
 import {readSectorGround} from "./readSectorGround.ts";
 import type {groundTransferSnapshot} from "./groundTransfers.ts";
 import {readIslandSoil} from "./islandSoil.ts";
@@ -121,6 +122,9 @@ self.onmessage = async (e: MessageEvent) => {
     if(sectorGround && !bakedGround)progress("Oblikovanje terena, obale i ulica…");
     const generationStarted=performance.now();
     const {renderTiles,packed,walkGrid,plants}=bakedGround??generateWorkerGround(world,terrain,protection);
+    for(const plant of plants){
+      plant.kind=woodlandTreeKind(plant.kind,plant.origin[0],plant.origin[2],plant.scale);
+    }
     if(loadedGround?.data)world.timings.sectorGround=loadedGround.ms;
     else world.timings.proceduralGround=performance.now()-generationStarted;
     const fences=fenceParts(world,terrain),finishes=neighborhoodFinishes(world);

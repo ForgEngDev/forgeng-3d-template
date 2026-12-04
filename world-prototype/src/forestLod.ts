@@ -48,7 +48,7 @@ class TreeList {
 
 function ditherProgress(pixels:number,lower:number,upper:number){
   const t=(upper-pixels)/(upper-lower);
-  return Math.round(32*t*t*(3-2*t))/32;
+  return Math.round(64*t*t*(3-2*t))/64;
 }
 
 interface Cell {x:number;y:number;z:number;radius:number;height:number;minHeight:number;ids:number[];state:"out"|"mixed"|"far"}
@@ -106,9 +106,9 @@ export class ForestLod {
   update(eye:ArrayLike<number>,fx:number,fy:number,fz:number,focal:number,outsideSphere:OutsideSphere,shadowReach:number){
     const {near,middle,far}=this.levels;
     const counts=[near.count,middle.count,far.count];
-    // The individual-leaf crowns pay off when a tree fills a substantial part of the view.
-    const nearStart=this.detailedCrown?156:84,nearFull=this.detailedCrown?224:108;
-    const middleStart=this.detailedCrown?22:20,middleFull=this.detailedCrown?39:30;
+    // Fade in screen space so the hero keeps its shape while the camera leaves the crown.
+    const nearStart=this.detailedCrown?112:64,nearFull=this.detailedCrown?205:112;
+    const middleStart=this.detailedCrown?22:15,middleFull=this.detailedCrown?48:38;
     for(const cell of this.cells){
       const x=cell.x-eye[0],y=cell.y-eye[1],z=cell.z-eye[2],depth=x*fx+y*fy+z*fz;
       const r=cell.radius+cell.height*shadowReach+4;

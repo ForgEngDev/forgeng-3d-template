@@ -4,12 +4,16 @@ const is=(role:keyof typeof treeRoughness)=>`abs(material.params.y-${treeRoughne
 
 const finish=`
   let firNeedles=${is("fir-needles")};
-  let woodlandLeaf=${is("canopy")} || ${is("crown")} || firNeedles;
+  let proceduralLeaf=abs(material.params.y-.56)<.0001 && abs(inst.alphaCutoff-.42)<.0001;
+  let woodlandLeaf=${is("canopy")} || ${is("crown")} || firNeedles || proceduralLeaf;
   let botanicalTree=${is("botanical")};
   let woodlandBark=${is("bark")} || ${is("hornbeam-bark")};
   var woodySurface=0.;
   var leafTransmission=0.;
   var barkRelief=vec3f(0.);
+  var crownOutward=vec3f(0.,1.,0.);
+  var crownShade=0.;
+  var crownAmbient=1.;
   if(woodlandLeaf || botanicalTree || woodlandBark){
     // Botanical tiles 16-21 contain the six trunks. Tiles 32 and up are crown portraits.
     let atlasTile=floor(in.uv.x*8.)+8.*floor(in.uv.y*8.);
@@ -27,7 +31,9 @@ const finish=`
         sin(dot(local,vec3f(13.9,-6.8,11.1))-.72*phase);
       let exposure=clamp(.17+.55*top+.30*outer+.20*variation,0.,1.);
       let canopyColor=mix(vec3f(.68,.77,.82),vec3f(1.22,1.13,1.02),exposure);
-      baseColor*=mix(canopyColor,vec3f(1.),select(0.,.34,portrait));
+      baseColor*=mix(canopyColor,vec3f(1.),select(0.,.28,portrait));
+      crownOutward=normalize(vec3f(local.x, .24+(local.y-.57)*.74, local.z)+vec3f(.0001));
+      crownShade=select(.16,.42,portrait)*smoothstep(.0,.13,length(local.xz));
       if(firNeedles){baseColor*=mix(vec3f(1.12,1.18,1.33),vec3f(1.),smoothstep(-.34,.10,V.y));}
       // Crown cards include the trunk in their silhouette. Suppress scattering in brown and dark pixels.
       let greenLeaf=smoothstep(-.012,.045,albedoTexColor.g-.91*albedoTexColor.r)*
@@ -74,13 +80,14 @@ export function treeLighting(source:string){
   // depth by the packed instance slot can reverse their order when slots move.
   source=source.replace(jitter,"if(inst.alphaCutoff>0.001 && !"+treeCutout+"){let wpn=");
   let stages=0;
-  const shader=source.replace(/var baseColor=albedoTexColor\.rgb\*material\.albedo\.rgb\*inst\.color\.rgb[^;]*;[^]*?(?=var finalColor=directLighting\+ambient\+emissiveColor;)/g,(body)=>{
+  const shader=source.replace(/var baseColor=albedoTexColor\.rgb\*material\.albedo\.rgb\*inst\.color\.rgb[^;]*;[^]*?var finalColor=directLighting\+ambient\+emissiveColor;/g,(body)=>{
     const color=body.indexOf(";");
     const normal="let N_lit=normalize(mix(N,vec3<f32>(0.0,1.0,0.0),litFlatten));";
     const roughness="finalRoughness=clamp(material.params.y*mrSample.g,0.03,1.0);";
     const affects="if(!lightAffectsSurface(light,in.worldPos,N_geom,L,lightDistance)){continue;}";
     const radiance="getLightRadianceWithDerivatives(i,light,in.worldPos,N_geom,recvShadows";
     const coat="directLighting+=clearcoatSpecular(N_lit,V,L,clearcoatRoughness)*radiance*(clearcoat*0.25);";
+    const ambientSum="var finalColor=directLighting+ambient+emissiveColor;";
     const sample="var alpha=albedoTexColor.a*material.albedo.a$$VERTEX_COLOR_ALPHA$$;";
     const cutout="if(effectiveAlphaCutoff>0.0){if(alpha<effectiveAlphaCutoff){discard;}alpha=1.0;}";
     const shadowFacing="let backfaceShadowMul=1.0;";
@@ -96,6 +103,10 @@ export function treeLighting(source:string){
       .replace(normal,"let N_lit=normalize(mix(N,vec3<f32>(0.0,1.0,0.0),litFlatten)+barkRelief);")
       .replace(affects,`
         let leafSun=leafTransmission>.001 && light.direction.w<.5;
+        if(crownShade>0. && light.direction.w<.5){
+          let crownFacing=smoothstep(-.46,.65,dot(crownOutward,L));
+          crownAmbient=min(crownAmbient,1.-crownShade*(1.-crownFacing));
+        }
         if(!leafSun && !lightAffectsSurface(light,in.worldPos,N_geom,L,lightDistance)){continue;}
         var receivingNormal=N_geom;
         if(leafSun){
@@ -105,6 +116,7 @@ export function treeLighting(source:string){
       .replace(radiance,radiance.replace("N_geom","receivingNormal"))
       .replace(shadowFacing,"let backfaceShadowMul=select(1.0,.72,firNeedles);")
       .replace(coat,coat+transport)
+      .replace(ambientSum,"var finalColor=(directLighting+ambient)*crownAmbient+emissiveColor;")
       .replace(/[\r\n]+/g," ");
   });
   if(stages!==2)throw Error("Expected both ForgeNG instanced tree fragment stages, found "+stages);

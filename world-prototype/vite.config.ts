@@ -11,7 +11,8 @@ import {cacheInstancedShaders} from "./tools/cache-instanced-shaders.ts";
 import {prepareForgeGeometry} from "./tools/prepare-forge-geometry.ts";
 import { defineConfig } from "vite";
 import path from "node:path";
-import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { TREES_API_PATH } from "./src/treesDelivery.ts";
 import {execFileSync} from "node:child_process";
 import {
   buildingMapFiles,
@@ -24,10 +25,28 @@ import {
 import { TEXTURE_CATALOG } from "../src/scene/textureCatalog.ts";
 import { civicPavers,roofs } from "./src/exteriorMaterials.ts";
 const root = path.resolve(import.meta.dirname, "..");
+const treesDir=path.join(import.meta.dirname,"vendor","trees");
+const treesFiles=["trees.esm.js",...readdirSync(path.join(treesDir,"obala-assets")).map(file=>"obala-assets/"+file)];
 export default defineConfig({
   base: "./",
   publicDir: path.join(root, "public"),
   plugins: [
+    {
+      name:"trees-delivery-api",
+      configureServer(server){
+        server.middlewares.use("/"+TREES_API_PATH,(req,res,next)=>{
+          const file=(req.url ?? "").split("?")[0].replace(/^\//,"");
+          if(!treesFiles.includes(file))return next();
+          res.setHeader("Content-Type",file.endsWith(".js")?"text/javascript":"image/webp");
+          createReadStream(path.join(treesDir,file)).pipe(res);
+        });
+      },
+      generateBundle(){
+        for(const file of treesFiles){
+          this.emitFile({type:"asset",fileName:TREES_API_PATH+file,source:readFileSync(path.join(treesDir,file))});
+        }
+      },
+    },
     {
       name: "traffic-review",
       generateBundle() {

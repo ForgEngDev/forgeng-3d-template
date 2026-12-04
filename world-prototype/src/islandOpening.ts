@@ -10,7 +10,7 @@ import type {HarborFrame} from "./harborFrame.ts";
 import {openingTree} from "./plantModels.ts";
 import {openingTrees} from "./openingTrees.ts";
 import type {Season} from "./vegetationSeason.ts";
-import type {PlantKind} from "./planting.ts";
+import {woodlandTreeKind,type PlantKind} from "./planting.ts";
 import {openingMaterials,type ReflectionPacket} from "./openingMaterials.ts";
 
 interface OpeningData {
@@ -35,7 +35,18 @@ export async function loadOpening(scene:Scene,url:URL,signal:AbortSignal,startIn
   let season=initialSeason,revision=0;
   let trees=openingTrees(scene,signal,()=>{dirty=true;},undefined,season);
   let staging:typeof trees|undefined;
-  const treeGroups=data.groups.flatMap(({tree,sites})=>tree?[{tree,sites}]:[]);
+  const treeGroups=data.groups.flatMap<{tree:Exclude<PlantKind,"fern">;sites:Float32Array}>(({tree,sites})=>{
+    if(!tree)return [];
+    if(tree!=="hornbeam")return [{tree,sites}];
+    const species=new Map<Exclude<PlantKind,"fern">,number[]>();
+    for(let i=0;i<sites.length;i+=8){
+      const kind=woodlandTreeKind(tree,sites[i],sites[i+2],sites[i+4]);
+      let group=species.get(kind);
+      if(!group){group=[];species.set(kind,group);}
+      group.push(...sites.subarray(i,i+8));
+    }
+    return [...species].map(([tree,group])=>({tree,sites:Float32Array.from(group)}));
+  });
   const dispose=()=>{alive=false;trees.dispose();staging?.dispose();sectors?.dispose();districts.dispose();for(const mesh of meshes.splice(0))mesh.destroy();materials.dispose();};
   async function setSeason(next:Season){
     if(!alive || next===season && !staging)return;
@@ -61,11 +72,15 @@ export async function loadOpening(scene:Scene,url:URL,signal:AbortSignal,startIn
     const roads=data.groups.find(group=>group.roadOverview);
     sectors=await openingSectors(scene,url,signal,data,roads?.mesh);
     if(arrival)await districts.arrive(arrival.districts,arrival.props,(x,z)=>Math.hypot(x-spawnEye[0],z-spawnEye[2])<200||!firstView.outsideSphere(x,scene.camera.target[1],z,210));
+    for(const {tree,sites} of treeGroups){
+      signal.throwIfAborted();
+      await trees.add(tree,sites,()=>openingTree(tree,season),materials.prepare);
+    }
     for(const group of data.groups){
       if(group.roadOverview)continue;
       const {sites,model,tree,mesh}=group;
       signal.throwIfAborted();
-      if(tree){await trees.add(tree,sites,()=>openingTree(tree,season),materials.prepare);continue;}
+      if(tree)continue;
       if(!mesh?.indices?.length || !sites.length)continue;
       const count=sites.length/8;
       const object=await scene.add.instancedMesh(surfaceGeometry(mesh,false),count,1).name("island-overview").castShadows(false).skipCooperativeYield().build();
