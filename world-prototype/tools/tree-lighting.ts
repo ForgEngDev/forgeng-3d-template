@@ -14,6 +14,8 @@ const finish=`
   var crownOutward=vec3f(0.,1.,0.);
   var crownShade=0.;
   var crownAmbient=1.;
+  // Evaluate derivatives before the material-dependent branch.
+  let footprint=max(length(dpdx(in.worldPos)),length(dpdy(in.worldPos)));
   if(woodlandLeaf || botanicalTree || woodlandBark){
     // Botanical tiles 16-21 contain the six trunks. Tiles 32 and up are crown portraits.
     let atlasTile=floor(in.uv.x*8.)+8.*floor(in.uv.y*8.);
@@ -40,7 +42,6 @@ const finish=`
         smoothstep(.034,.12,albedoTexColor.g);
       leafTransmission=(.48+.52*exposure)*select(1.,.72*greenLeaf,portrait);
     }
-    let footprint=max(length(dpdx(in.worldPos)),length(dpdy(in.worldPos)));
     if(woodySurface>.5 && distToCamera<42.){
       let across=normalize(vec3f(N_geom.z+.00001,0.,-N_geom.x));
       let u=dot(offset,across);
