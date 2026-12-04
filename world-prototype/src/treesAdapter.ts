@@ -11,7 +11,7 @@ export const TREES_API_VERSION = "1.0.0";
 const bundledEntry = "../vendor/trees/trees.esm.js";
 const bundledUrl = typeof document === "undefined"
   ? new URL(bundledEntry, import.meta.url).href
-  : new URL(TREES_API_PATH + "trees.esm.js", document.baseURI).href;
+  : new URL((import.meta.env?.BASE_URL ?? "./") + TREES_API_PATH + "trees.esm.js", document.baseURI).href;
 export const TREES_MODULE_URL = import.meta.env?.VITE_TREES_MODULE_URL || bundledUrl;
 
 export type BotanicalCategory = "trees" | "shrubs";
