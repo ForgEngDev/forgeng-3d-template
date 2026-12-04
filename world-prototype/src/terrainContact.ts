@@ -80,12 +80,14 @@ export function contactOverview(tile:RenderTile,mesh:MeshData,n:number,mask:(x:n
   // A graded city terrace can already be one exact plane. Keep those cells
   // coarse when the native vertices agree to 0.1 mm, including on the edges.
   if(locks.some(Boolean)){
-    const nonPlanar=new Uint8Array(width*width),p=tile.positions;
+    const nonPlanar=new Uint8Array(width*width),retained=new Uint32Array(width*width),p=tile.positions;
     for(let k=0;k<tile.indices.length;k+=3){
       const a=3*tile.indices[k],b=3*tile.indices[k+1],c=3*tile.indices[k+2];
       const i=Math.floor(((p[a]+p[b]+p[c])/3-x0)/step),j=Math.floor(((p[a+2]+p[b+2]+p[c+2])/3-z0)/step);
       const cell=j*width+i;
-      if(!locks[cell]||nonPlanar[cell])continue;
+      if(!locks[cell])continue;
+      if(i>=0&&i<width&&j>=0&&j<width)retained[cell]+=3;
+      if(nonPlanar[cell])continue;
       const v=3*(j*n+i)+1,y=mesh.positions[v];
       const gx=(mesh.positions[v+3]-y)/step,gz=(mesh.positions[v+3*n]-y)/step;
       const left=x0+i*step,top=z0+j*step;
@@ -96,6 +98,11 @@ export function contactOverview(tile:RenderTile,mesh:MeshData,n:number,mask:(x:n
       }
     }
     locks.set(nonPlanar);
+    // These original triangles are appended after all cuts. The overview
+    // already exceeds the index budget if the retained cells alone fill it.
+    let retainedIndices=0;
+    for(let i=0;i<locks.length;i++)if(locks[i])retainedIndices+=retained[i];
+    if(retainedIndices>=tile.indices.length*.90)return false;
   }
   const adjacent=(i:number,j:number)=>locked(i,j-1)||locked(i,j+1)||locked(i-1,j)||locked(i+1,j);
   const around=Array.from({length:width},(_,i)=>locked(i,-1)||locked(i,width)||locked(-1,i)||locked(width,i));

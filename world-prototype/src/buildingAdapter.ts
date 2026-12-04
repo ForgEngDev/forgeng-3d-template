@@ -1,6 +1,4 @@
-import { generateCatalog } from "../../src/scene/catalogData.ts";
-import { generateJoinery, leafMatrix } from "../../src/scene/joineryData.ts";
-import { partMatrix } from "../../src/scene/buildingData.ts";
+import { getBuildingsApi } from "./buildingsApiAdapter.ts";
 import type {
   Parcel,
   BuildingOutput,
@@ -17,6 +15,7 @@ export function buildingCatalog(
   floors: number,
   basement: boolean,
 ) {
+  const { generateCatalog } = getBuildingsApi();
   const house = family === "house";
   const model = generateCatalog("compact", seed, {
     family,
@@ -66,6 +65,7 @@ export function adaptBuilding(
     model.depth / 1000 > parcel.rules.maxDepth
   )
     throw Error("Gabarit generatora prelazi dozvoljenu zonu");
+  const { generateJoinery, leafMatrix, partMatrix } = getBuildingsApi();
   const joinery = generateJoinery(model),
     doors = joinery.openings.filter(
       (o) => o.exterior && o.type === "door" && (o.level ?? 0) === 0,

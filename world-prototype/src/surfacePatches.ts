@@ -27,7 +27,10 @@ export function exteriorVisibleFrom({positions:p,indices}:SurfacePatch){
 
 /** Cut between complete triangles. Border vertices retain their original UVs
  * and normals so the asphalt and curb still meet precisely across patches. */
-export function packSurface(mesh:MeshData, transfer:ArrayBuffer[]):SurfacePatch[] {
+export function packSurface(mesh:MeshData, transfer:ArrayBuffer[], sectors?:{
+  key:(x:number,z:number)=>number;
+  add:(sector:number,patch:SurfacePatch)=>void;
+}):SurfacePatch[] {
   const {positions,indices,normals,uvs}=mesh;
   const count=indices.length/3;
   if(count===0)return [];
@@ -38,6 +41,7 @@ export function packSurface(mesh:MeshData, transfer:ArrayBuffer[]):SurfacePatch[
     cx[t]=(positions[a]+positions[b]+positions[c])/3;cz[t]=(positions[a+2]+positions[b+2]+positions[c+2])/3;
   }
   const patches:SurfacePatch[]=[],indexMap=new Int32Array(positions.length/3).fill(-1);
+  let sector=0;
   function collect(start:number,end:number){
     const source:number[]=[],out=new Uint32Array((end-start)*3);
     for(let j=start;j<end;j++){
@@ -58,8 +62,10 @@ export function packSurface(mesh:MeshData, transfer:ArrayBuffer[]):SurfacePatch[
       uv[j*2]=uvs[id*2];uv[j*2+1]=uvs[id*2+1];
     }
     transfer.push(p.buffer,n.buffer,uv.buffer,out.buffer);
-    patches.push({positions:p,normals:n,uvs:uv,indices:out,minX,maxX,minY,maxY,minZ,maxZ,
-      x:(minX+maxX)/2,y:(minY+maxY)/2,z:(minZ+maxZ)/2,radius:Math.hypot(maxX-minX,maxY-minY,maxZ-minZ)/2+.1});
+    const patch={positions:p,normals:n,uvs:uv,indices:out,minX,maxX,minY,maxY,minZ,maxZ,
+      x:(minX+maxX)/2,y:(minY+maxY)/2,z:(minZ+maxZ)/2,radius:Math.hypot(maxX-minX,maxY-minY,maxZ-minZ)/2+.1};
+    patches.push(patch);
+    sectors?.add(sector,patch);
   }
   function split(start:number,end:number){
     if(end-start<=8500){collect(start,end);return;}
@@ -76,7 +82,22 @@ export function packSurface(mesh:MeshData, transfer:ArrayBuffer[]):SurfacePatch[
     }
     split(start,cut);split(cut,end);
   }
-  split(0,count);
+  if(sectors){
+    // Keep triangles whole. A seam between independently loaded packets therefore
+    // has the same vertices, normals and texture coordinates as the source road.
+    const groups=new Map<number,number[]>();
+    for(let i=0;i<count;i++){
+      const key=sectors.key(cx[i],cz[i]),group=groups.get(key);
+      if(group)group.push(i);else groups.set(key,[i]);
+    }
+    let start=0;
+    for(const [key,group] of groups){
+      sector=key;
+      order.set(group,start);
+      split(start,start+group.length);
+      start+=group.length;
+    }
+  }else split(0,count);
   return patches;
 }
 
@@ -91,6 +112,7 @@ export function packSurfaces(layers:SurfaceLayers,transfer:ArrayBuffer[]):Packed
 export function pavementDetailWidth(layer:keyof SurfaceLayers){
   if(layer==="boundaryFence")return 1.91;
   if(layer==="safetyRail")return .36;
+  if(layer==="sidewalkGuards")return .85;
   if(layer==="railOverhead")return .22;
   return layer==="curbs"?.48:layer==="sidewalkJoints"?.012:0;
 }

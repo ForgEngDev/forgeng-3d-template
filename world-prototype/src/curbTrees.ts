@@ -4,10 +4,12 @@ import type {Road,V3,XZ} from "./contracts.ts";
 import {segment} from "./math.ts";
 import type {Region} from "./region.ts";
 import {corridorDistance} from "./woodland.ts";
+import {pulloutWidth} from "./capeSidewalk.ts";
 
 interface CurbBed {center:XZ;polygon:XZ[];side:number}
 export interface CurbTrees {
   bedsByRoad:Map<string,CurbBed[]>;
+  soilHeights?:Map<XZ,number>;
   /** Original planting point to new trunk centre. Null reserves an unobstructed walk. */
   placements:Map<XZ,XZ|null>;
 }
@@ -55,6 +57,9 @@ export function planCurbTrees(r:TreeRegion,alleys:BlockAlley[]=[]):CurbTrees{
   }
   for(const stop of r.streetFixtures?.stops??[])obstacle(stop.origin[0],stop.origin[2],5.6);
   for(const signal of r.streetFixtures?.signals??[])obstacle(signal.origin[0],signal.origin[2],3.8);
+  for(const sign of r.streetFixtures?.signs??[])obstacle(sign.origin[0],sign.origin[2],2.2);
+  for(const crossing of r.streetFixtures?.pedestrianCrossings??[])for(const end of crossing.ends)
+    obstacle(end.origin[0],end.origin[2],2.2);
   for(const p of r.furniture??[])if(p.kind!=="paving"||p.size[1]>.2)
     obstacle(p.center[0],p.center[2],1.6+Math.hypot(p.size[0],p.size[2])/2);
   for(const tree of r.trees){
@@ -80,6 +85,7 @@ export function planCurbTrees(r:TreeRegion,alleys:BlockAlley[]=[]):CurbTrees{
     for(const shift of [0,-2.4,2.4,-4.8,4.8]){
       const at=station+shift;
       if(at-half<setbacks(road.from)||length-at-half<setbacks(road.to))continue;
+      if(road.pullout?.parking&&[at-half,at,at+half].some(s=>pulloutWidth(road,s,side)>.02))continue;
       if(lampCount&&Math.abs((at/length*lampCount%1)-.5)*length/lampCount<2.8)continue;
       const center=pos(at,kerbMargin+soilWidth/2),[x,z]=center;
       if(passage(x,z)<half+.7||occupied.get(key(x,z))?.some(p=>Math.hypot(p.x-x,p.z-z)<p.radius)||

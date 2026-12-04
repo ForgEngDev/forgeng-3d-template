@@ -16,6 +16,7 @@ import {applyCapeCrown} from "./capeCrown.ts";
 import {applyCapeWestQuarter} from "./capeWestQuarter.ts";
 import {applyCapeStationDistrict} from "./capeStationDistrict.ts";
 import {CAPE_WALK_LIFT} from "./cityPavement.ts";
+import {capeGardenCourtSite} from "./capeGardenCourts.ts";
 import {segment} from "./math.ts";
 
 type Style = "hall"|"library"|"brick"|"retail"|"office"|"apartments"|"workshop"|"hotel"|"market";
@@ -282,8 +283,10 @@ export function civicBuildingFootprints(world:World){
   return region?.sites.flatMap(site=>{
     if(!site.civicParcel)return [];
     const model=region.models[site.model];
+    if(capeGardenCourtSite(site)&&model.envelope?.plates.length)
+      return model.envelope.plates.map(plate=>plate.map(p=>sitePoint(site,...p)));
     return capeCoreModelKey(site.civicParcel)||capeCrownBuildingPlots.has(site.civicParcel)||
-      capeWestBuildingPlots.has(site.civicParcel)||capeSideBuildingPlots.has(site.civicParcel)?
+      capeWestBuildingPlots.has(site.civicParcel)||capeSideBuildingPlots.has(site.civicParcel)||capeGardenCourtSite(site)?
       [capeCoreFootprint(site,model)]:
       (model.envelope?.plates??[]).map(plate=>plate.map(p=>sitePoint(site,...p)));
   })??[];

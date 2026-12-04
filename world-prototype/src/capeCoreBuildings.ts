@@ -1,4 +1,4 @@
-import {generateCatalog} from "../../src/scene/catalogData.ts";
+import {getBuildingsApi} from "./buildingsApiAdapter.ts";
 import {capeCoreHeight,capeCoreLocal,capeCorePlots,capeCorePoint,capeCoreYaw} from "./capeCoreStreets.ts";
 import type {Road,V3,XZ} from "./contracts.ts";
 import {compileTownModel,type TownModel,type TownPart} from "./townArchitecture.ts";
@@ -35,7 +35,7 @@ export function capeCoreModel(id:string){
 }
 
 export function capeCoreCatalogModel(floors:number,form:Spec[1],facadeTint=""){
-  const catalog=generateCatalog("large",921,{family:floors>=12?"tower":"office",floors,form,urbanGrid:"6x4",
+  const catalog=getBuildingsApi().generateCatalog("large",921,{family:floors>=12?"tower":"office",floors,form,urbanGrid:"6x4",
     slope:0,clearance:350,basement:true,basementFloors:2,attic:false,yard:false});
   const model=compileTownModel(catalog,"plain",{includeFoundation:true,includeBasement:true,catalogFacade:true,facadeTint});
   const halfW=model.width/2,halfD=model.depth/2;

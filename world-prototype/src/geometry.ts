@@ -31,6 +31,8 @@ import {StreetFootprints,streetLayout} from "./streetFootprints.ts";
 import {planBlockGround} from "./blockGround.ts";
 import {civicFacilities,civicSlabHeight} from "./civicFacilities.ts";
 import {civicBuildingFootprints} from "./civicBuildings.ts";
+import {capeCoreLocal} from "./capeCoreStreets.ts";
+import {sitePoint} from "./townPlan.ts";
 import { CURB_WIDTH, planSidewalks, sidewalkLift } from "./sidewalks.ts";
 import type { RiverStation } from "./watershed.ts";
 export interface MeshData {
@@ -98,6 +100,7 @@ export function terrainOverview(tile:RenderTile,span:number,contact?:(x:number,z
     const k=z*n+x;mesh.indices.push(k,k+n,k+1,k+1,k+n,k+n+1);
   }
   const restoreContact=contact && contactOverview(tile,mesh,n,contact);
+  if(restoreContact===false)return;
   const skirtStart=mesh.positions.length/3;
   // Skirts hide subpixel cracks between neighbouring resolutions.
   const ring:number[]=[];
@@ -368,7 +371,7 @@ export interface TerrainTile {
   data: MeshData;
 }
 export interface SurfaceLayers {
-  boundaryFence:MeshData;safetyRail:MeshData;
+  boundaryFence:MeshData;safetyRail:MeshData;sidewalkGuards:MeshData;
   railBallast:MeshData;railSteel:MeshData;railConcrete:MeshData;railCanopies:MeshData;
   railTrackbed:MeshData;railEarth:MeshData;railOverhead:MeshData;
   structures:MeshData;tunnelExterior:MeshData;
@@ -731,9 +734,9 @@ function capeSportsDecks(roads:Road[],t:Terrain){
 }
 /** Join only the two paved verges at each urban junction. An asphalt street
  * no longer covers a second, almost coplanar textured street underneath. */
-function urbanSidewalks(roads:Road[],t:Terrain,occupied:StreetFootprints,walkHeights?:WalkPatch[]){
+function urbanSidewalkOutlines(roads:Road[],occupied:StreetFootprints,emit:(part:XZ[],origin:V3)=>void){
   type Arm={dx:number;dz:number;half:number};
-  const junctions=new Map<string,Arm[]>(),walk=pavement(t,()=>.071);
+  const junctions=new Map<string,Arm[]>();
   const streets=roads.filter(r=>!r.motorway && !r.motorwayRamp && r.points.length>=2 &&
     r.id!=="regional-link" && !r.id.startsWith("island-link-") && !r.id.startsWith("ring-"));
   function arm(a:V3,b:V3,half:number):Arm{
@@ -770,15 +773,24 @@ function urbanSidewalks(roads:Road[],t:Terrain,occupied:StreetFootprints,walkHei
         const start=(n:number)=>i===1?corner(a,d,r.from,side,n,len*.45):bend(r,i-1,side,n);
         const end=(n:number)=>i===r.points.length-1?corner(b,back,r.to,-side,n,len*.45):bend(r,i,side,n);
         const polygon=[start(0),end(0),end(width),start(width)];
-        for(const part of occupied.outside(polygon)){
-          walk.drape(part);
-          walkHeights?.push({polygon:part,x:a[0],z:a[2],h:.071,gx:0,gz:0});
-        }
+        for(const part of occupied.outside(polygon))emit(part,a);
         occupied.add(polygon);
       }
     }
   }
-  return walk.mesh;
+}
+
+function secondarySidewalkRoads(world:World,layout:ReturnType<typeof streetLayout>){
+  return (world.region?.roads??[]).filter(r=>!capeSportsBridge(r)&&!capeSportsLandLink(r)&&
+    !capeWaterfrontAvenue(r)&&(!layout.city||!isCityStreet(r.id)||r.points.length!==2));
+}
+
+function sidewalkOwnership(layout:ReturnType<typeof streetLayout>){
+  const occupied=new StreetFootprints();
+  for(const {polygon} of layout.streets.areas)occupied.add(polygon);
+  for(const {outline} of layout.entranceGround)occupied.add(outline);
+  for(const {polygon} of layout.city?.surfaces??[])occupied.add(polygon);
+  return occupied;
 }
 
 // Thresholds and the back of the public sidewalk are survey controls. Build
@@ -823,7 +835,7 @@ function frontageMeshes(patches:ReturnType<typeof streetLayout>["frontages"],gro
   return {tops,edges};
 }
 
-export function prepareSurfaces(world: World, t = new Terrain(world.settings, world.earthworks).enableCache(), layout=streetLayout(world,t), protectionRuns=worldProtection(world,t),walkHeights?:WalkPatch[]): SurfaceLayers {
+export function prepareSurfaces(world: World, t = new Terrain(world.settings, world.earthworks).enableCache(), layout=streetLayout(world,t), protectionRuns=worldProtection(world,t),walkHeights?:WalkPatch[],includeHiddenRoadbed=true): SurfaceLayers {
   const outline = (
       boundary: World["parcels"][number]["boundary"],
       width: number,
@@ -902,41 +914,42 @@ export function prepareSurfaces(world: World, t = new Terrain(world.settings, wo
   const sports=world.region?.capeSportsDistrict,sportsGround=capeSportsGround(sports);
   const sportsHeight=sportsGround ? .028 : .075;
   const sportsStone=pavement(t,()=>sportsHeight);
-  const {city,streets}=layout;
-  const occupied=new StreetFootprints();
-  for(const {polygon} of streets.areas)occupied.add(polygon);
+  const {city}=layout;
+  const occupied=sidewalkOwnership(layout);
   const entrancePlots=new StreetFootprints();
-  for(const {outline} of layout.entranceGround){
-    occupied.add(outline);
-    entrancePlots.add(outline);
-  }
+  for(const {outline} of layout.entranceGround)entrancePlots.add(outline);
   const entrancePaving=frontageMeshes(layout.frontages,t);
   sidewalks.push(entrancePaving.tops);
   curbs.push(entrancePaving.edges);
   let capeForecourts:MeshData|undefined,medianSoil:MeshData|undefined;
-  const cityRoads=pavement(t,()=>0),crossings=pavement(t,()=>0);
-  const stripeFootprints=new StreetFootprints(), streetBed=pavement(t,()=>0);
+  const cityRoads=pavement(t,()=>0),crossings=pavement(t,()=>.014),cityLanePaint=pavement(t,()=>.014);
+  const stripeFootprints=new StreetFootprints(),asphaltCuts=new StreetFootprints(),streetBed=pavement(t,()=>0);
   const gardens=pavement(t,()=>.075);
   const streetPaint=pavement(t,()=>0);
   if(city){
     let patch:typeof city.surfaces[number];
     const height=(p:XZ)=>cityPatchLift(patch,p[0],p[1]);
-    const buffers={walk:pavement(t,height),curb:pavement(t,height),forecourt:pavement(t,height),
+    const curb=pavement(t,height);
+    const buffers={walk:pavement(t,height),warning:pavement(t,height),curb,curbCap:curb,forecourt:pavement(t,height),
       medianSoil:pavement(t,height),medianEdge:pavement(t,height)};
     for(patch of city.surfaces){
       const pieces=patch.kind==="forecourt"?entrancePlots.outside(patch.polygon):[patch.polygon];
       if(!patch.surveyed||!layout.civic)
         for(const piece of pieces)buffers[patch.kind].drape(piece);
-      occupied.add(patch.polygon);
     }
     for(const stripe of city.markings){crossings.drape(stripe);stripeFootprints.add(stripe);}
-    for(const stripe of city.laneDashes){streetPaint.drape(stripe);stripeFootprints.add(stripe);}
-    for(const island of city.medians)stripeFootprints.add(island);
+    for(const stripe of city.laneDashes){cityLanePaint.drape(stripe);stripeFootprints.add(stripe);}
+    for(const island of city.medians){stripeFootprints.add(island);asphaltCuts.add(island);}
     sidewalks.push(buffers.walk.mesh,buffers.medianEdge.mesh);curbs.push(buffers.curb.mesh);
     medianSoil=buffers.medianSoil.mesh;
     capeForecourts=buffers.forecourt.mesh;
   }
-  sidewalks.push(urbanSidewalks((world.region?.roads??[]).filter(r=>!capeSportsBridge(r)&&!capeSportsLandLink(r)&&!capeWaterfrontAvenue(r)&&(!city || !isCityStreet(r.id) || r.points.length!==2)),t,occupied,walkHeights));
+  const secondaryWalks=pavement(t,()=>.071);
+  urbanSidewalkOutlines(secondarySidewalkRoads(world,layout),occupied,(polygon,[x,,z])=>{
+    secondaryWalks.drape(polygon);
+    walkHeights?.push({polygon,x,z,h:.071,gx:0,gz:0});
+  });
+  sidewalks.push(secondaryWalks.mesh);
   for(const garden of [...world.region?.gardens??[],...world.region?.capeCoreBeds??[]]){
     for(const part of occupied.outside(garden))gardens.drape(part);
     occupied.add(garden);
@@ -973,14 +986,16 @@ export function prepareSurfaces(world: World, t = new Terrain(world.settings, wo
   }
   sidewalks.push(passages.mesh);
   for(const stripe of world.region?.markings ?? []){
-    for (const part of stripeFootprints.outside(stripe)) streetPaint.drape(part);
+    for(const part of stripeFootprints.outside(stripe)){
+      streetPaint.drape(part);asphaltCuts.add(part);
+    }
     stripeFootprints.add(stripe);
   }
   for(const polygon of layout.asphalt){
-    streetBed.drape(polygon);
-    for(const part of stripeFootprints.outside(polygon))cityRoads.drape(part);
+    // Paint sits above continuous asphalt, including between zebra bars.
+    for(const part of asphaltCuts.outside(polygon))cityRoads.drape(part);
   }
-  for(const polygon of layout.regionalBed)streetBed.drape(polygon);
+  if(includeHiddenRoadbed)for(const polygon of [...layout.asphalt,...layout.regionalBed])streetBed.drape(polygon);
   // Landscape atlases use the same world-space UVs as the uncut terrain tiles.
   for(let i=0;i<streetBed.mesh.uvs.length;i++)streetBed.mesh.uvs[i]/=16;
   const villaSites=new Set(world.region?.vipCoast?.hardscape.map(lot=>lot.site));
@@ -1034,7 +1049,7 @@ export function prepareSurfaces(world: World, t = new Terrain(world.settings, wo
     waterfrontConcrete:mergeGeometry(waterfront?[waterfront.curbs,waterfront.concrete]:[]),
     railBallast:rail.ballast,railSteel:rail.steel,railConcrete:rail.concrete,railCanopies:rail.canopies,
     railTrackbed:rail.trackbed,railEarth:rail.earth,railOverhead:rail.overhead,
-    boundaryFence:protection.fence,safetyRail:protection.steel,
+    boundaryFence:protection.fence,safetyRail:protection.steel,sidewalkGuards:layout.civic?.guardMesh??mergeGeometry([]),
     cityCrossings:crossings.mesh,
     plazas:capeForecourts?mergeGeometry([plazas.mesh,capeForecourts]):plazas.mesh,
     gardens:medianSoil?mergeGeometry([gardens.mesh,medianSoil]):gardens.mesh,
@@ -1071,7 +1086,7 @@ export function prepareSurfaces(world: World, t = new Terrain(world.settings, wo
         .filter((b) => b.pedestrianRoute)
         .map((b) => ribbon(b.pedestrianRoute!, 1.1, t, 0.05)),
     ]),
-    marks: mergeGeometry([streetPaint.mesh,structures.markings,highway.paint,...localPaint,
+    marks: mergeGeometry([streetPaint.mesh,cityLanePaint.mesh,structures.markings,highway.paint,...localPaint,
       ...world.roads
         .filter((r) => r.id.startsWith("main"))
         .map((r) => ribbon(r.points, 0.12, t, 0.055)),
@@ -1098,10 +1113,12 @@ export function prepareSurfaces(world: World, t = new Terrain(world.settings, wo
   for(const layer of [layers.railEarth,layers.railConcrete,layers.shoulders,layers.streetBed,layers.roads])
     cutTerrain(layer,bores,true);
   if(layout.civic){
-    const {ownershipCuts,layers:planned}=layout.civic;
+    const {ownershipCuts,publicCuts,layers:planned}=layout.civic;
+    for(const key of ["sidewalks","sidewalkJoints","curbs","access","plazas","gardens"] as const)
+      cutTerrain(layers[key],publicCuts);
     for(const key of ["streetBed","roads","sidewalks","sidewalkJoints","curbs","access","plazas","gardens","marks","cityCrossings"] as const)
       cutTerrain(layers[key],ownershipCuts);
-    for(const key of ["roads","sidewalks","curbs","plazas","cityCrossings","gardens"] as const)
+    for(const key of ["roads","sidewalks","sidewalkJoints","curbs","plazas","cityCrossings","gardens"] as const)
       layers[key]=mergeGeometry([layers[key],planned[key]]);
   }
   if(waterfront){
@@ -1112,13 +1129,40 @@ export function prepareSurfaces(world: World, t = new Terrain(world.settings, wo
       cutTerrain(layers[key],cuts);
     layers.gardens=mergeGeometry([layers.gardens,waterfront.green]);
   }
+  const slabs=layers.sidewalks;
+  for(let i=0,j=0;i<slabs.positions.length;i+=3,j+=2){
+    const [u,v]=capeCoreLocal([slabs.positions[i],slabs.positions[i+2]]);
+    slabs.uvs[j]=u;slabs.uvs[j+1]=v;
+  }
   return layers;
 }
 export function terrainTiles(world:World,t?:Terrain,layout?:ReturnType<typeof streetLayout>):TerrainTile[]{
   return Array.from(terrainTileStream(world,t,layout));
 }
 export function* terrainTileStream(world: World, t = new Terrain(world.settings, world.earthworks).enableCache(), layout=streetLayout(world,t)):Generator<TerrainTile> {
-  const cuts=world.buildings.flatMap(b=>b.excavation?[excavation(b.excavation)]:[]);
+  const cuts=world.buildings.flatMap(b=>[b.excavation??b.footprint,...b.wings].map(p=>excavation(p)));
+  const region=world.region;
+  for(const site of region?.sites??[]){
+    if(site.civicParcel)continue;
+    const m=region!.models[site.model],w=m.width/2,d=m.depth/2;
+    if(m.family==="carport"||m.family==="undergroundGarage")continue;
+    for(const plate of m.envelope?.plates??[[[-w,-d],[w,-d],[w,d],[-w,d]] as XZ[]])
+      cuts.push(excavation(plate.map(p=>sitePoint(site,...p))));
+  }
+  for(const {outline} of planSidewalks(world))cuts.push(excavation(outline));
+  urbanSidewalkOutlines(secondarySidewalkRoads(world,layout),sidewalkOwnership(layout),polygon=>cuts.push(excavation(polygon)));
+  for(const road of [...world.roads,...region?.roads??[]]){
+    if(layout.roadIds.has(road.id)||layout.ruralAsphalt.has(road)||road.motorway||road.motorwayRamp||
+      capeSportsBridge(road)||capeSportsLandLink(road)||capeWaterfrontAvenue(road))continue;
+    const spans=structureSpans(road);
+    const seal=(points:V3[],round:boolean)=>ribbonPolygons(points,road.width,round,0,p=>cuts.push(excavation(p)));
+    let start=0;
+    for(const {a,b} of spans){
+      if(a>start)seal(road.points.slice(start,a+1),false);
+      start=b;
+    }
+    if(start<road.points.length-1)seal(road.points.slice(start),!spans.length&&!road.id.startsWith("ring-"));
+  }
   for(const bore of tunnelBores(world.region?.roads??[],t))cuts.push(excavation(bore.outline,bore));
   for(const bore of islandRailBores(world.region?.islandRail,t))cuts.push(excavation(bore.outline,bore));
   for(const reach of world.region?.transit?.reaches??[])cuts.push(excavation(reach.outline));

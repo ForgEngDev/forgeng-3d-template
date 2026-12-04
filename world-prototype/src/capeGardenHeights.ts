@@ -1,4 +1,4 @@
-import {generateCatalog} from "../../src/scene/catalogData.ts";
+import {getBuildingsApi} from "./buildingsApiAdapter.ts";
 import {insideCapeCore,capeCoreLocal,capeCorePoint} from "./capeCoreStreets.ts";
 import {terraceGrade} from "./capeCoreTerraces.ts";
 import {cityWalkWidth,isCityStreet} from "./cityPavement.ts";
@@ -30,7 +30,7 @@ const apartments=[
 ] as const;
 export function gardenHeightsModels(){
   return apartments.map(([floors,preset,form,tint],index)=>compileTownModel(
-    generateCatalog(preset,6800+index,{family:"residential",floors,form,clearance:350,slope:0,basement:false,attic:false,yard:false}),
+    getBuildingsApi().generateCatalog(preset,6800+index,{family:"residential",floors,form,clearance:350,slope:0,basement:false,attic:false,yard:false}),
     "plain",{includeFoundation:true,catalogFacade:true,facadeTint:tint}));
 }
 
@@ -133,7 +133,7 @@ export function applyCapeGardenHeights(world:World){
   }
 
   const catalogBase=r.models.length,models=gardenHeightsModels();
-  const houses=[...new Set(r.sites.filter(site=>site.civicParcel?.startsWith("cape-waterfront-homes-")).map(site=>site.model))];
+  const houses=[...new Set(r.sites.filter(site=>site.civicParcel?.startsWith("cape-waterfront-homes-")).map(site=>site.model))].sort((a,b)=>a-b);
   const houseModels=houses.length?houses:r.models.flatMap((model,i)=>model.family==="house"&&model.width<22?[i]:[]);
   if(!houseModels.length)return;
   r.models.push(...models);

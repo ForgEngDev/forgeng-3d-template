@@ -7,8 +7,9 @@ import {capeSportsDeckLayout} from "./capeSportsDeck.ts";
 import {capeSeawardRamp} from "./capeSportsRoads.ts";
 import {capeWaterfrontMotorwayRamp} from "./capeParkMotorwayLink.ts";
 import {horizontal,interpolate,locate,stations} from "./roadSampling.ts";
-import {whiteCityBridge,whiteCityExit,whiteCityStreetPath} from "./whiteCityDrive.ts";
+import {whiteCityBridge,whiteCityExit,whiteCityStreetPath,type WhiteCityLaneSegment} from "./whiteCityDrive.ts";
 import type {Signal} from "./cityStreetFixtures.ts";
+import type {CapeTurn} from "./capeRoadRules.ts";
 
 export const kmh=(value:number)=>value/3.6;
 export const wrap=(d:number,length:number)=>((d%length)+length)%length;
@@ -33,7 +34,8 @@ export interface TrafficRamp extends TrafficPath {
 }
 export interface TrafficStreet extends TrafficPath {
   entry:TrafficRamp;
-  stops:{d:number;signal:Signal}[];
+  stops:{d:number;signal:Signal;turn:CapeTurn}[];
+  segments:(WhiteCityLaneSegment&{first:number;last:number})[];
 }
 
 // Work backwards from each bend, portal and junction at a comfortable
@@ -227,7 +229,7 @@ export function motorwayTrafficRoads(roads:Road[],surface:(x:number,z:number)=>n
   const street=exit&&start!==undefined&&whiteCityStreetPath(roads,exit.road,exit.point(exit.length),exit.point(exit.length-1),surface,signals);
   let city:{start:number;path:TrafficStreet}|undefined;
   if(exit&&start!==undefined&&street){
-    const {points,stops}=street;
+    const {points,stops,segments}=street;
     const knots=stations(points),length=knots.at(-1)!;
     const point=(d:number)=>{
       if(d<0)return exit.point(exit.length+d);
@@ -235,7 +237,10 @@ export function motorwayTrafficRoads(roads:Road[],surface:(x:number,z:number)=>n
       return interpolate(points[index],points[index+1],f);
     };
     const speed=speedProfile(length,false,point,d=>d>=length-.001?0:kmh(50),2);
-    city={start,path:{entry:exit,length,point,speed,stops:stops.map(({index,signal})=>({d:knots[index],signal}))}};
+    city={start,path:{entry:exit,length,point,speed,
+      stops:stops.map(({index,signal,turn})=>({d:knots[index],signal,turn})),
+      segments:segments.map(segment=>({...segment,first:knots[segment.first],last:knots[segment.last]})),
+    }};
   }
   return {lines,ramps,city};
 }

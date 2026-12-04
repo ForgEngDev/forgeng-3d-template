@@ -1,4 +1,5 @@
 import { FramePacing } from "./framePacing.ts";
+import {withFrameVisibility} from "./frameVisibility.ts";
 import islandPhoto from "../obala-ostrvo.jpg?url";
 const settingsToggle = document.querySelector<HTMLButtonElement>("#settings-toggle")!;
 const settingsPanel = document.getElementById("settings-panel")!;
@@ -25,6 +26,7 @@ const standaloneMap=import.meta.env.PROD&&(view==="plan"||view==="network");
 const loadingMap=document.getElementById("loading-map")!;
 if(import.meta.env.PROD&&!standaloneMap){
   loadingMap.hidden=false;
+  document.addEventListener("island-overview-ready",()=>{loadingMap.hidden=true;},{once:true});
   document.addEventListener("world-ready",()=>{loadingMap.hidden=true;},{once:true});
 }
 function preloadIsland(file:string){
@@ -35,9 +37,9 @@ function preloadIsland(file:string){
 }
 async function boot() {
   try {
-    if(import.meta.env.PROD||!query.has("fresh")){
-      preloadIsland("island-plan.bin");
-      preloadIsland("island-models.bin");
+    if(!query.has("fresh") && (!view || view==="cape-core")){
+      preloadIsland("island-overview.bin");
+      preloadIsland("island-arrival.bin");
     }
     const [{default:ForgEng},{NeighborhoodScene}]=await Promise.all([import("forgeng"),import("./scene.ts")]);
     const scene=new NeighborhoodScene(),pacing=new FramePacing();
@@ -62,7 +64,7 @@ async function boot() {
     const metrics=document.getElementById("metrics")!;
     let idle:ReturnType<typeof setTimeout> | undefined;
     let ready=false;
-    let firstWorldReady=false,skyDrawn=false;
+    let firstWorldReady=false,skyDrawn=false,firstCityDrawn=false;
     const frameTarget=document.querySelector<HTMLSelectElement>("#frame-target")!;
     const originalRender=game.engine.render.bind(game.engine);
     let visualDt=0;
@@ -75,7 +77,12 @@ async function boot() {
       if(!firstWorldReady && skyDrawn && !scene.openingNeedsDraw()){visualDt=0;return;}
       pacing.applyViewportBeforeDraw(resizeSurface);
       scene.prepareDraw();
-      originalRender(visualDt,alpha);visualDt=0;skyDrawn=true;
+      withFrameVisibility(()=>originalRender(visualDt,alpha));
+      visualDt=0;skyDrawn=true;
+      if(!firstCityDrawn && (firstWorldReady || viewport.dataset.opening)){
+        performance.mark("obala-first-city-frame");
+        firstCityDrawn=true;
+      }
       if(!ready)return;
       const window=pacing.submitted(now);
       if(window)scene.frameMetrics(window);

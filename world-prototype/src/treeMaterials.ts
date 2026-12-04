@@ -7,6 +7,7 @@ export const treeRoughness={
   canopy:.54129,
   crown:.68129,
   botanical:.59129,
+  "fir-needles":.62129,
 } as const;
 
 export function applyTreeFinish(mesh:StandardMesh,role:string){

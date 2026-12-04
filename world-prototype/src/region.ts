@@ -56,6 +56,10 @@ export interface Region {
   capeGardenHeights?:import("./capeGardenHeights.ts").CapeGardenHeights;
   capeTraffic?:import("./capeTraffic.ts").CapeTrafficPlan;
   capeCoreAprons?:V3[][];
+  capeCourtDrives?:V3[][];
+  capeCourtDriveEdges?:import("./capeGardenCourts.ts").CapeCourtDriveEdge[];
+  capeCourtMarkings?:XZ[][];
+  /** Level frontage platforms that extend onto the outer part of a public sidewalk. */
   capeCoreBeds?:XZ[][];
   vipCoast?:CoastalHeights;
   blockAlleys?:BlockAlley[];

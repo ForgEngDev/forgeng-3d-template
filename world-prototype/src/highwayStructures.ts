@@ -447,6 +447,17 @@ export function highwayCollision(roads:Road[],t:Terrain,protection=motorwayProte
   });
   return {
     solids:(x:number,z:number)=>{const id=key(x,z);return [...(cells.get(id)??[]).flatMap(p=>p.solids),...(medians.get(id)??[])];},
+    lightSolids:(x:number,z:number,radius:number)=>{
+      const result=new Set<Solid>();
+      for(let j=Math.floor((z-radius)/48);j<=Math.floor((z+radius)/48);j++){
+        for(let i=Math.floor((x-radius)/48);i<=Math.floor((x+radius)/48);i++){
+          const cell=i+","+j;
+          for(const piece of cells.get(cell)??[])for(const solid of piece.solids)result.add(solid);
+          for(const solid of medians.get(cell)??[])result.add(solid);
+        }
+      }
+      return [...result];
+    },
     floor:(x:number,z:number,feet:number,natural:number)=>{
       let distance=Infinity,tunnelY:number|undefined,deckY=-Infinity,groundDistance=Infinity,groundY=natural,groundPriority=0;
       for(const p of cells.get(key(x,z))??[]){

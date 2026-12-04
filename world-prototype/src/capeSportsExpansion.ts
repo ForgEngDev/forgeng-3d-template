@@ -1,3 +1,4 @@
+import {stadiumArchitecture,marketHall} from "../../src/scene/sportsArchitecture.ts";
 import type {BuildingPart} from "../../src/scene/buildingData.ts";
 import {capeCorePoint as at,capeCoreYaw} from "./capeCoreStreets.ts";
 import {addCapeSportsInterchange,capeSportsRampTerminals} from "./capeSportsInterchange.ts";
@@ -6,7 +7,7 @@ import type {V3,World,XZ} from "./contracts.ts";
 import {grade} from "./math.ts";
 import type {SignPanel} from "./motorwaySign.ts";
 
-const stone="#d2c9b5",metal="#4c646d",concrete="#aeb3ad",seat="#4a717f";
+const stone="#d2c9b5",concrete="#aeb3ad";
 const xz=([x,,z]:V3):XZ=>[x,z];
 
 export function applyCapeSportsExpansion(world:World){
@@ -43,53 +44,7 @@ export function applyCapeSportsExpansion(world:World){
   plaza(542,554,-596,-550);plaza(542,554,-450,-409);
   plaza(646,669,-588,-570);plaza(646,669,-428,-410);
   plaza(571,639,-605,-601);plaza(571,639,-397,-392);
-  const stands=[
-    {name:"west",u:558,v:-499,facing:0,span:116,bays:7},
-    {name:"east",u:652,v:-499,facing:Math.PI,span:116,bays:7},
-    {name:"south",u:605,v:-411,facing:-Math.PI/2,span:68,bays:4},
-    {name:"north",u:605,v:-587,facing:Math.PI/2,span:68,bays:4},
-  ];
-  for(const {name,u,v,facing,span,bays} of stands){
-    const c=Math.cos(facing),s=Math.sin(facing),yaw=capeCoreYaw+facing;
-    const put=(id:string,kind:BuildingPart["kind"],inward:number,along:number,height:number,size:V3,options:Partial<BuildingPart>)=>
-      add(`stadium-${name}-${id}`,kind,u+inward*c-along*s,v+inward*s+along*c,20+height,size,{yaw,...options});
-    const bay=span/bays;
-    for(let b=0;b<bays;b++){
-      const along=(b+.5)*bay-span/2;
-      for(let r=0;r<11;r++){
-        const front=-3-r*.88,top=.48+r*.45;
-        put(`tier-${b}-${r}`,"stairs",front-.44,along,top*.5,[.88,top,bay-1.55],{tint:concrete});
-        put(`seats-${b}-${r}`,"frame",front-.58,along,top+.22,[.34,.42,bay-2.04],{tint:b%3===1?"#b7884b":seat});
-      }
-      put(`end-cap-${b}`,"wall",-12.6,along,2.55,[.30,4.8,bay-1.55],{tint:stone});
-      put(`front-rail-${b}`,"railing",-2.15,along,.48,[.09,.96,bay-1.72],{tint:metal});
-    }
-    for(let b=0;b<=bays;b++){
-      const along=b*bay-span/2;
-      if(b>0&&b<bays)for(let step=0;step<33;step++)put(`aisle-${b}-${step}`,"stairs",-3-(step+.5)*.88/3,along,
-        .08+step*.15,[.88/3,.16,1.52],{tint:"#ddd6c7"});
-      put(`roof-post-${b}`,"column",-13.05,along,5.65,[.53,11.3,.58],{tint:metal});
-      put(`roof-rib-${b}`,"beam",-6.95,along,10.65,[13.2,.62,.42],{tint:metal,shearYx:.15});
-    }
-    put("roof","roofing",-6.98,0,11.10,[13.4,.42,span+.8],{tint:"#a5b0b0",shearYx:.15});
-    put("fascia","beam",-.29,0,12.10,[.27,.54,span+.85],{tint:metal});
-    put("rear-rail","railing",-13.05,0,5.30,[.12,1.02,span],{tint:metal});
-  }
-  for(const u of [548,661])for(const v of [-576,-423]){
-    add(`stadium-light-pole-${u}-${v}`,"column",u,v,30,[.56,20,.56],{shape:"roundColumn",tint:metal});
-    add(`stadium-light-bank-${u}-${v}`,"frame",u,v,40.25,[3.4,1.16,.36],{tint:metal,yaw:capeCoreYaw+(u<600?0:Math.PI)});
-    for(let n=-2;n<=2;n++)add(`stadium-light-lens-${u}-${v}-${n}`,"frame",u+n*.57,v+.22,40.25,[.44,.8,.11],{tint:"#e0dbca"});
-  }
-  for(const v of [-550,-449]){
-    const back=v+Math.sign(v+499.5)*1.75;
-    for(const u of [601.34,608.66]){
-      add(`stadium-goal-${v}-${u}`,"column",u,v,21.22,[.12,2.44,.12],{tint:"#f3eee0"});
-      add(`stadium-net-support-${v}-${u}`,"frame",u,back,20.88,[.045,1.76,.045],{tint:"#b8c0b9"});
-    }
-    add(`stadium-goal-crossbar-${v}`,"beam",605,v,22.44,[7.44,.12,.12],{tint:"#f3eee0"});
-    for(let k=0;k<=16;k++)add(`stadium-net-u-${v}-${k}`,"frame",601.34+k*7.32/16,back,20.86,[.024,1.72,.024],{tint:"#cdd0c5"});
-    for(let k=1;k<=5;k++)add(`stadium-net-y-${v}-${k}`,"frame",605,back,20+k*.345,[7.32,.023,.023],{tint:"#cdd0c5"});
-  }
+  stadiumArchitecture((id,kind,u,v,y,size,options)=>add(id,kind,u,v,y,size,{...options,yaw:capeCoreYaw+(options?.yaw??0)}));
   sign("stadium-name","CAPE STADIUM","Main concourse · Grandstands",544,-500,26.4);
 
   // Compact extension, with the slip-road collector between the training and retail areas.
@@ -137,26 +92,11 @@ export function applyCapeSportsExpansion(world:World){
   plaza(502,518,-752,-746);plaza(502,531,-878,-872);
 
   // A public square fronts the market; the three retail entrances face the sidewalk.
-  const marketU=563,marketV=-884,y=21.50;
   district.market=rect(531,596,-913,-851);
   district.hardscape.push(district.market);
   plaza(505,532,-912,-851);plaza(531,603,-922,-913);
-  add("market-floor","foundation",marketU,marketV,y-.19,[65,.38,62],{tint:concrete});
-  add("market-roof","roofing",marketU,marketV,y+10.30,[65.9,.65,62.9],{tint:metal});
-  add("market-clerestory","wall",marketU+3,marketV,y+10.85,[41,1.25,40],{tint:"#688591"});
-  add("market-clerestory-roof","roofing",marketU+3,marketV,y+11.6,[42,.30,41],{tint:concrete});
-  add("market-back","wall",595.8,marketV,y+5.15,[.5,10.30,61.65],{tint:stone});
-  for(const v of [-913,-851])add(`market-end-${v}`,"wall",marketU,v,y+5.15,[65,10.30,.48],{tint:stone});
-  add("market-fascia","wall",531.1,marketV,y+8.45,[.45,3.45,62],{tint:stone});
-  add("market-porch","roofing",527.5,marketV,y+4.65,[8.2,.36,55],{tint:metal});
-  for(let j=0;j<=12;j++){
-    const v=-912.5+j*4.75;
-    add(`market-mullion-${j}`,"column",531,v,y+3.36,[.40,6.72,.15],{tint:metal});
-    if(j%3===0)add(`market-post-${j}`,"column",524,v,y+2.24,[.44,4.48,.44],{tint:concrete});
-    if(j%4!==2)add(`market-window-${j}`,"frame",531.05,v+2.35,y+2.15,[.19,4.30,4.52],{tint:"#65808a"});
-    if(j<12)add(`market-upper-window-${j}`,"frame",531.05,v+2.35,y+5.64,[.19,2.06,4.52],{tint:"#55727e"});
-  }
-  sign("market-name","CAPE MARKET HALL","Shopping · Food court",530.8,marketV,y+8.64);
+  marketHall(add);
+  sign("market-name","CAPE MARKET HALL","Shopping · Food court",530.8,-884,21.50+8.64);
 
   // Two open stone-and-metal arches frame the headland and the sea beyond.
   const monumentU=467,monumentV=-1005,platform=19.80;

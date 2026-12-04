@@ -2,13 +2,16 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import plan from "../civic-cape-block-plan.json" with {type:"json"};
 import {DEFAULTS} from "../src/contracts.ts";
-import {applyCivicInfrastructure,civicFloor,civicMeshes,civicParcelAccess,hasCivicInfrastructure} from "../src/civicInfrastructure.ts";
+import {applyCivicInfrastructure,capeCoreWalkPatches,civicFloor,civicMeshes,civicParcelAccess,hasCivicInfrastructure} from "../src/civicInfrastructure.ts";
 import {CollisionWorld,Walker} from "../../src/scene/physics.ts";
 import {capeParking} from "../src/capeStationParking.ts";
 import {capeCivicParcels,capeCoreBlocks,capeCoreIds,capeCoreLocal,capeCoreOpenSpaces,capeCorePoint,capeCoreStreets,capeCrownSquare,layOutCapeCore,replacedCoreRoads} from "../src/capeCoreStreets.ts";
+import {applyCapeCoreBlock} from "../src/capeCoreTerraces.ts";
 import {inside,segment} from "../src/math.ts";
 import {cityPavement} from "../src/cityPavement.ts";
 import {packCityWalk,walkFromGrid} from "../src/cityWalkGrid.ts";
+import {Terrain} from "../src/terrain.ts";
+import {streetLayout} from "../src/streetFootprints.ts";
 
 test("only civic paving beside the square and real parcel approaches remain",()=>{
   for(const leg of plan.stationWalk.legs.slice(0,2)){
@@ -138,6 +141,114 @@ test("all sixteen blocks front the connected two-way street grid",()=>{
       assert.ok(Math.abs(walk(peek(sx,x),peek(sz,z))-sy)<.025,lot.id+" sidewalk level");
     }
   }
+});
+
+test("both lanes approach the wide Crown junction on a continuous grade",()=>{
+  const roads=plan.streets.filter(street=>replacedCoreRoads.has(street.id));
+  const world={settings:{...DEFAULTS},region:{roads,trees:[],furniture:[],gardens:[]},earthworks:[]};
+  assert.ok(layOutCapeCore(world));
+  const terrain=new Terrain(world.settings,world.earthworks).enableCache();
+  const road=world.region.roads.find(r=>r.id==="cape-core-west-cross-0");
+  const [a,b]=road.points,run=Math.hypot(b[0]-a[0],b[2]-a[2]);
+  const dx=(b[0]-a[0])/run,dz=(b[2]-a[2])/run;
+  for(const offset of [-.4,0,.4].map(f=>f*road.width)){
+    let previous;
+    for(let d=-28;d<=8;d+=.25){
+      const height=terrain.surface(b[0]+d*dx-offset*dz,b[2]+d*dz+offset*dx);
+      if(previous!==undefined)
+        assert.ok(Math.abs(height-previous)<.07,`grade jump at ${d} m, lane offset ${offset}`);
+      previous=height;
+    }
+  }
+});
+
+test("later earthworks cannot bury the corners of a surveyed building plinth",()=>{
+  const block=capeCoreBlocks.find(b=>b.id==="C"),{u,v}=block;
+  const corners=[[-8,-18],[8,-18],[8,-8],[-8,-8]];
+  const footprints=[corners.map(([du,dv])=>{
+    const [x,,z]=capeCorePoint(u+du,v+dv);
+    return [x,z];
+  })];
+  const level=block.level-2;
+  const world={settings:{...DEFAULTS},region:{capeCoreAprons:[]},earthworks:[]};
+  applyCapeCoreBlock(world,block,[{door:capeCorePoint(u,v-18,level),footprints}]);
+  world.earthworks.push({id:"adjacent-fill",kind:"pad",points:[capeCorePoint(u,v-13,level+3)],
+    halfWidth:20,blend:4,operation:"cut-fill"});
+  const terrain=new Terrain(world.settings,world.earthworks).enableCache();
+  const paving=capeCoreWalkPatches(world.region.capeCoreAprons);
+  for(const [du,dv] of corners){
+    const [x,,z]=capeCorePoint(u+du+Math.sign(du)*.35,v+dv+Math.sign(dv+13)*.35);
+    assert.ok(terrain.surface(x,z)<=level-.07,`exposed corner at ${du}, ${dv}`);
+  }
+  for(const [du,dv] of [[-8-1.6,-14],[8+1.6,-14],[2,-18-1.6],[2,-8+1.6]]){
+    const [x,,z]=capeCorePoint(u+du,v+dv);
+    const surfaces=paving.filter(p=>inside([x,z],p.polygon));
+    assert.ok(surfaces.length,`pavement along facade at ${du}, ${dv}`);
+    assert.ok(surfaces.every(p=>Math.abs(p.h-level)<1e-8&&Math.hypot(p.gx,p.gz)<1e-8),
+      `level and exposed facade platform at ${du}, ${dv}`);
+  }
+});
+
+test("a low shop platform meets its facade while a higher public sidewalk remains continuous",()=>{
+  const block=capeCoreBlocks.find(b=>b.id==="N"),{west,north}=block;
+  const outline=[[west+.51,north+9],[west+16,north+9],[west+16,north+28],[west+.51,north+28]];
+  const footprints=[outline.map(([u,v])=>{
+    const [x,,z]=capeCorePoint(u,v);
+    return [x,z];
+  })];
+  const level=28,axis=west-block.westInset;
+  const road={id:"cape-core-local-shop",from:"north",to:"south",width:7.2,sidewalkWidth:3.6,
+    surveyedSidewalk:true,points:[capeCorePoint(axis,north-8,34),capeCorePoint(axis,block.south+8,34)]};
+  const world={roads:[],settings:{...DEFAULTS},region:{roads:[road],sites:[],models:[],civicBlocks:[],capeCoreAprons:[]},earthworks:[]};
+  applyCapeCoreBlock(world,block,[{door:capeCorePoint(west+8,north+9,level),footprints}],()=>34);
+  const [x,,z]=capeCorePoint(west+.23,north+17);
+  const aprons=capeCoreWalkPatches(world.region.capeCoreAprons);
+  assert.equal(walkFromGrid(packCityWalk(aprons),true)(x,z),level);
+  const sidewalk=streetLayout(world,{surface:()=>34}).city.surfaces;
+  assert.ok(!sidewalk.some(p=>inside([x,z],p.polygon)),"the road-level sidewalk stops at the lot line");
+  const walk=walkFromGrid(packCityWalk(sidewalk.filter(p=>p.continuous)),true);
+  for(let d=.05;d<3.35;d+=.1){
+    const [u,,v]=capeCorePoint(west-d,north+17);
+    assert.ok(Math.abs(walk(u,v)-34.15)<1e-7,"the high sidewalk spans the whole public right of way");
+  }
+});
+
+test("sidewalk guards stop a fall at a retaining edge and leave a joined ramp open",()=>{
+  const slab=(x0,x1,z0,z1,a,b=a)=>[[x0,a,z0],[x1,a,z0],[x1,b,z1],[x0,b,z1]];
+  const aprons=[slab(0,10,0,4,10),slab(0,5,4,12,8),slab(5,10,4,12,10,9.5)];
+  const ground=(x,z)=>z<=4?10:x<=5?8:10-(z-4)*.5/8;
+  const {guardMesh,guardColliders}=civicMeshes({surface:ground},[],false,aprons);
+  assert.ok(guardMesh.indices.length>0);
+  assert.ok(guardColliders.some(p=>Math.abs(p.center[2]-3.895)<.01&&p.center[0]<5));
+  assert.ok(!guardColliders.some(p=>Math.abs(p.center[2]-3.895)<.01&&p.center[0]>5));
+  const walker=new Walker(new CollisionWorld(guardColliders));
+  walker.spawn([2,10,3.2]);
+  for(let i=0;i<60;i++)walker.update(1/60,0,.045,false,[],ground);
+  assert.ok(walker.grounded&&walker.position[2]<3.9,"rail collider holds the pedestrian on the high side");
+  walker.spawn([8,10,3.2]);
+  for(let i=0;i<60;i++)walker.update(1/60,0,.045,false,[],ground);
+  assert.ok(walker.grounded&&walker.position[2]>5.8,"same-height ramp remains passable");
+});
+
+test("a retaining face follows the lower paving plane through every grade break",()=>{
+  const deck=[[0,15,0],[8,15,0],[8,15,3],[0,15,3]];
+  const lower=[[[0,10,3],[4,12,3],[4,12,7],[0,10,7]],[[4,12,3],[8,11,3],[8,11,7],[4,12,7]]];
+  const {layers}=civicMeshes({surface:()=>8},[],false,[deck,...lower]);
+  const curb=layers.curbs;
+  const contact=[...curb.indices].flatMap(index=>{
+    const [x,y,z]=curb.positions.slice(index*3,index*3+3),nz=curb.normals[index*3+2];
+    return z===3&&nz>.99&&y<14.99?[[x,y]]:[];
+  });
+  for(const [x,height] of [[0,10],[4,12],[8,11]])
+    assert.ok(contact.some(([u,y])=>Math.abs(u-x)<.012&&Math.abs(y-(height-.025))<.012),"face embeds in the adjoining paving");
+});
+
+test("buried terrain heights do not project new walls above a finished sidewalk",()=>{
+  const slab=[[0,10,0],[6,10,0],[6,10,3],[0,10,3]];
+  const {layers}=civicMeshes({surface:()=>18},[],false,[slab]);
+  const curb=layers.curbs.positions;
+  for(let i=0;i<curb.length;i+=3)if(curb[i]>=0&&curb[i]<=6&&curb[i+2]>=0&&curb[i+2]<=3)
+    assert.ok(curb[i+1]<=10,"wall geometry must stay below its owner's finished surface");
 });
 
 test("the compact street survey is rectangular and removes the former inner roads and formation",()=>{

@@ -22,13 +22,18 @@ export async function uploadCityReflection(device:GPUDevice,{data,size}:Pick<Ret
   // lower half is numerical data and is only read with integer texel loads.
   const texture=device.createTexture({label:"City reflection field and sky",size:[w,w],mipLevelCount:5,
     format:"rgba8unorm",usage:GPUTextureUsage.COPY_DST|GPUTextureUsage.TEXTURE_BINDING});
-  for(let i=0;i<5;i++){
-    const width=w>>i,height=size>>i;
-    const m=new OffscreenCanvas(width,height),g=m.getContext("2d")!;
-    g.drawImage(canvas,0,0,width,height);
-    device.queue.writeTexture({texture,mipLevel:i},g.getImageData(0,0,width,height).data,{bytesPerRow:width*4},[width,height]);
+  try{
+    for(let i=0;i<5;i++){
+      const width=w>>i,height=size>>i;
+      const m=new OffscreenCanvas(width,height),g=m.getContext("2d")!;
+      g.drawImage(canvas,0,0,width,height);
+      device.queue.writeTexture({texture,mipLevel:i},g.getImageData(0,0,width,height).data,{bytesPerRow:width*4},[width,height]);
+    }
+    device.queue.writeTexture({texture,origin:[0,size]},data,{bytesPerRow:size*4},[size,size]);
+    device.queue.writeTexture({texture,origin:[size,size]},volumes,{bytesPerRow:size*4},[size,size]);
+    return texture;
+  }catch(error){
+    texture.destroy();
+    throw error;
   }
-  device.queue.writeTexture({texture,origin:[0,size]},data,{bytesPerRow:size*4},[size,size]);
-  device.queue.writeTexture({texture,origin:[size,size]},volumes,{bytesPerRow:size*4},[size,size]);
-  return texture;
 }

@@ -6,7 +6,8 @@ import { isTree } from "./planting.ts";
 import type { MeshData } from "./geometry.ts";
 
 import { fieldNoise, random } from "./math.ts";
-import { buildObalaTreesSurfaces, loadTreesApi, type TreesTextureRole } from "./treesAdapter.ts";
+import { buildObalaTreesSurfaces, nativeTreeProxies, type ObalaTreeFinish, type TreesApiModule, type TreesTextureRole } from "./treesAdapter.ts";
+import {seasonNativeSurface,type Season} from "./vegetationSeason.ts";
 
 export interface PlantSurface {
   kind: PlantKind;
@@ -14,6 +15,7 @@ export interface PlantSurface {
   far?:boolean;
   mesh: GeometryData;
   color: string;
+  treesFinish?: ObalaTreeFinish;
   texture?: "bark" | "boxwood" | "hornbeam-bark" | "canopy" | "flower" | "crown" | "botanical" | TreesTextureRole;
 }
 const empty = (): MeshData => ({
@@ -195,9 +197,10 @@ function distantTree(kind: PlantKind,row:number,botanical=false):PlantSurface {
   return {kind,mesh,color:"#ffffff",texture:botanical?"botanical":"crown",far:true};
 }
 const botanicalTypes=["palm","willow","poplar","fir","pine","scrub"] as const;
-export function openingTree(kind:PlantKind){
+export function openingTree(kind:PlantKind,season:Season="summer"){
   const row=botanicalTypes.findIndex(k=>k===kind);
-  return row>=0?distantTree(kind,row,true):distantTree(kind,kind==="alderA"?0:kind==="alderB"?1:2);
+  const surface=row>=0?distantTree(kind,row,true):distantTree(kind,kind==="alderA"?0:kind==="alderB"?1:2);
+  return seasonNativeSurface(surface,season)[0];
 }
 const middleTrees=new Map<string,Promise<GeometryData>>();
 export function botanicalMiddle(kind:PlantKind){
@@ -232,18 +235,25 @@ function shrubTier(source:GeometryData,step:number,spread:number):GeometryData{
   return m;
 }
 export const meadowFlowers=()=>groundPlants("daisies",3)[0].mesh;
-let cached: Promise<PlantSurface[]> | undefined;
-export function plantModels() {
-  cached ??= (async () => {
+function localGroundCover(): PlantSurface[] {
+  return [
+    ...groundPlants("fern"),
+    {kind:"grass",mesh:meadowBlades(32,.65),color:"#ffffff"},
+    ...groundPlants("reeds"), ...groundPlants("daisies"),
+    ...groundPlants("daisies",19).map(surface=>({...surface,kind:"gardenBed" as const})),
+  ];
+}
+
+let localModels: Promise<PlantSurface[]> | undefined;
+export async function plantModels(api?: TreesApiModule, season:Season="summer"): Promise<PlantSurface[]> {
+  if (api) {
     try {
-      const treesApi = await loadTreesApi();
-      return [
-        ...buildObalaTreesSurfaces(treesApi),
-        ...groundPlants("fern"),
-      ];
+      return [...buildObalaTreesSurfaces(api,season), ...nativeTreeProxies.map(kind=>openingTree(kind,season)), ...localGroundCover()];
     } catch (error) {
       console.warn("Trees Delivery API unavailable, falling back to local botanical models:", error);
     }
+  }
+  localModels ??= (async () => {
     const assets: [PlantKind, string, NonNullable<PlantSurface["texture"]>][] =
       [
         ["alderA", "alder-a-bark", "bark"],
@@ -294,19 +304,21 @@ export function plantModels() {
       mesh:middle?(await botanicalMiddle(kind))!:await readModel(urls["./assets/landscape/"+kind+"-stand.bin"]),
     }))));
     const shrub=models.find(p=>p.kind==="boxwood")!;
+    const cherry=models.filter(model=>model.kind==="hornbeam").map(model=>({...model,kind:"cherry" as const}));
     return [
-      ...models,
+      ...models, ...cherry, openingTree("cherry"),
       {...shrub,middle:true,mesh:shrubTier(shrub.mesh,.15,1.50)},
       {...shrub,far:true,mesh:shrubTier(shrub.mesh,.32,2.3)},
       distantTree("alderA",0),distantTree("alderB",1),distantTree("hornbeam",2),
-      ...botanical,...types.map((kind,i)=>distantTree(kind,i,true)), ...groundPlants("fern"),
-      {kind:"grass" as const,mesh:meadowBlades(32,.65),color:"#ffffff"},
-      ...groundPlants("reeds"),
-      ...groundPlants("daisies"),
+      {...shrub,kind:"oleander" as const},
+      {...shrub,kind:"oleander" as const,middle:true,mesh:shrubTier(shrub.mesh,.15,1.50)},
+      {...shrub,kind:"oleander" as const,far:true,mesh:shrubTier(shrub.mesh,.32,2.3)},
+      ...botanical,...types.map((kind,i)=>distantTree(kind,i,true)), ...localGroundCover(),
     ];
   })().catch((error) => {
-    cached = undefined;
+    localModels = undefined;
     throw error;
   });
-  return cached;
+  const models=await localModels;
+  return season==="summer"?models:models.flatMap(model=>seasonNativeSurface(model,season));
 }

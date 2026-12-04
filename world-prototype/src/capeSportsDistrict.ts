@@ -1,4 +1,5 @@
-import {generateCatalog} from "../../src/scene/catalogData.ts";
+import {sportsHall} from "../../src/scene/sportsArchitecture.ts";
+import {getBuildingsApi} from "./buildingsApiAdapter.ts";
 import type {BuildingPart} from "../../src/scene/buildingData.ts";
 import {capeCoreLocal,capeCorePoint as at,capeCoreYaw} from "./capeCoreStreets.ts";
 import type {Earthwork,Road,V3,World,XZ} from "./contracts.ts";
@@ -37,7 +38,7 @@ export const capeSportsGarageIds=new Set(garages.map(g=>g.id));
 let garageCatalog:ReturnType<typeof makeGarages>|undefined;
 function makeGarages(){
   return garages.map(({seed,floors})=>{
-    const catalog=generateCatalog("large",seed,{family:"parkingGarage",floors,form:"rectangle",basement:false,
+    const catalog=getBuildingsApi().generateCatalog("large",seed,{family:"parkingGarage",floors,form:"rectangle",basement:false,
       basementFloors:0,slope:0,clearance:350,attic:false,yard:false});
     const model=compileTownModel(catalog,"plain",{includeFoundation:true});
     return {model,spaces:catalog.parkingSpaces?.length??0};
@@ -150,29 +151,16 @@ export function applyCapeSportsDistrict(world:World){
 
   const part=(id:string,kind:BuildingPart["kind"],u:number,v:number,y:number,w:number,d:number,h:number,tint:string)=>
     region.furniture.push({id:`cape-sports-${id}`,kind,variant:0,center:at(u,v,y),size:[w,h,d],yaw:capeCoreYaw,tint});
-  const hall=(id:string,label:string,detail:string,u0:number,u1:number,v0:number,v1:number,height:number,color:string)=>{
-    const u=(u0+u1)/2,v=(v0+v1)/2,w=u1-u0,d=v1-v0,y=level(v);
+  const hall=(aquatic:boolean,id:string,label:string,detail:string,u0:number,u1:number,v0:number,v1:number)=>{
+    const v=(v0+v1)/2,y=level(v);
     world.earthworks.push(formedPad(id,u0-1,u1+1,v0-1,v1+1,y-.015,4));
     hardscape.push(polygon(u0-6,u1,v0,v1));
     region.plazas.push(polygon(561,u0+.04,v-10,v+10));
-    part(id+"-slab","foundation",u,v,y-.16,w+.35,d+.35,.34,"#a2a4a0");
-    part(id+"-roof","roofing",u,v,y+height,w+.8,d+.8,.57,"#324d58");
-    part(id+"-upper-roof","roofing",u+.7,v,y+height+.44,w-9,d-8,.41,"#657981");
-    for(const side of [-1,1]){
-      part(id+"-end-"+side,"wall",u,v+side*d/2,y+height/2,w,.42,height,color);
-      part(id+"-glass-end-"+side,"frame",u,v+side*(d/2+.23),y+height-1.68,w-7,.09,1.65,"#507989");
-    }
-    part(id+"-back","wall",u1,v,y+height/2,.44,d,height,color);
-    part(id+"-front-head","wall",u0,v,y+(3.5+height)/2,.44,d,height-3.5,color);
-    for(const side of [-1,1])part(id+"-front-wall-"+side,"wall",u0,v+side*(d/4+2.4),y+1.75,.44,d/2-4.8,3.5,color);
-    part(id+"-entrance","frame",u0+.85,v,y+1.65,.09,9.6,3.3,"#558190");
-    part(id+"-canopy","roofing",u0-3,v,y+3.55,6.2,20,.29,"#3d5d63");
-    for(let k=0;k<=d-2;k+=3.5)part(id+"-rib-"+k,"column",u0-.23,v0+1+k,y+height-1.7,.42,.17,2.1,"#dfe1d8");
-    for(const side of [-1,1])part(id+"-porch-"+side,"column",u0-5.8,v+side*8.2,y+1.74,.28,.32,3.48,"#667b7e");
+    sportsHall(aquatic,(id,kind,u,v,y,[w,h,d],options)=>part(id,kind,u,v,y,w,d,h,options!.tint!),u0,v0,y);
     sign(id+"-name",label,detail,u0-.265,v,y+4.45);
   };
-  hall("aquatics","Cape Aquatic Centre","Indoor pool · Main entrance",575,641,-309,-268,8.3,"#c1c3b4");
-  hall("arena","Cape Arena","Sports hall · Main entrance",575,649,-373,-324,10.6,"#c9b8a0");
+  hall(true,"aquatics","Cape Aquatic Centre","Indoor pool · Main entrance",575,641,-309,-268);
+  hall(false,"arena","Cape Arena","Sports hall · Main entrance",575,649,-373,-324);
   const field=polygon(574,636,-550,-449),track=athleticsLoop(605,-499,trackLevel,40.55);
   const trackLines=Array.from({length:7},(_,i)=>athleticsLoop(605,-499,trackLevel,37.04+i*1.17));
   const courts=[polygon(539,572,-639,-616),polygon(577,610,-639,-616),polygon(615,648,-639,-616)];

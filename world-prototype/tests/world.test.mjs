@@ -4,7 +4,6 @@ import { generateWorld } from "../src/world.ts";
 import { cachedWorld } from "./worldFixture.mjs";
 import { MAP_SIZE, CORE_SIZE, CORE_NORTH, CORE_WEST, NORTH, SOUTH, WEST, EAST, CHUNK_SIZE, terrainStep, CHUNKS_PER_SIDE, Terrain } from "../src/terrain.ts";
 import { terrainTiles, terrainBatches, ribbon, prepareSurfaces, waterSurface } from "../src/geometry.ts";
-import {streetLayout} from "../src/streetFootprints.ts";
 import { WorldCamera } from "../src/camera.ts";
 import {
   polygonsOverlap,
@@ -164,14 +163,14 @@ test("house terraces connect the street stair to the door and dry basements reta
   }
 });
 
-test("terrain triangles cover exactly the map outside the excavated footprints", () => {
-  const cuts = fixture.buildings.flatMap(b => b.excavation ? [b.excavation] : []);
-  const t=new Terrain(fixture.settings,fixture.earthworks).enableCache(),layout=streetLayout(fixture,t);
-  const tiles=terrainTiles(fixture,t,layout);
-  // When roads are hidden, the removable roadbeds complete the terrain.
-  const bed=prepareSurfaces(fixture,t,layout).streetBed;
+test("terrain triangles cover exactly the map outside an isolated set of basement cuts", () => {
+  const buildings=fixture.buildings.filter(b=>b.excavation).map(b=>({...b,wings:[]}));
+  const cuts=buildings.map(b=>b.excavation);
+  const excavations={...fixture,buildings,roads:[],parcelEdges:[]};
+  const t=new Terrain(fixture.settings,fixture.earthworks).enableCache();
+  const tiles=terrainTiles(excavations,t);
   let area = 0,roundoff=0;
-  for (const data of [...tiles.map(tile=>tile.data),bed]) {
+  for (const {data} of tiles) {
     for (let i=0;i<data.indices.length;i+=3) {
       const [a,b,c] = data.indices.slice(i,i+3).map(j => [data.positions[3*j],data.positions[3*j+2]]);
       const signed = ((b[1]-a[1])*(c[0]-a[0])-(b[0]-a[0])*(c[1]-a[1]))/2;

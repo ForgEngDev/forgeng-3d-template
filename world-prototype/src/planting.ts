@@ -85,9 +85,9 @@ export function planPlanting(world: World, t = new Terrain(world.settings, world
   const region=world.region,centralPark=region?.capeCentralPark,sports=region?.capeSportsDistrict;
   const sportsFootprints=[...sports?.hardscape??[],...capeSportsGround(sports)?.stone??[]];
   const gardenRealm=region?.capeGardenHeights?.publicRealm;
-  const courtSurfaces=(gardenRealm?.parks??[]).flatMap(p=>[
+  const courtSurfaces=[...(gardenRealm?.parks??[]).flatMap(p=>[
     ...p.paths,...p.square?[p.square]:[],...p.playground?[p.playground]:[],
-  ]).map(polygon=>{
+  ]),...(region?.capeCourtDrives??[]).map(outline=>outline.map(([x,,z]):XZ=>[x,z]))].map(polygon=>{
     const x=polygon.map(p=>p[0]),z=polygon.map(p=>p[1]);
     return {polygon,west:Math.min(...x),east:Math.max(...x),north:Math.min(...z),south:Math.max(...z)};
   });
@@ -403,7 +403,10 @@ export function planPlanting(world: World, t = new Terrain(world.settings, world
     const climate=islandClimate(x,z,t.base(x,z),t.landscape.wetAt(x,z),t.seed);
     const size=(trunk?5.7:6.4)+1.8*fieldNoise(x*.075,z*.075,t.seed);
     const specimen=plant(climate.tropical>.65?"palm":"hornbeam",x,z,size,x*.23,0.75,"street");
-    if(specimen&&trunk)specimen.origin[1]+=.132;
+    if(specimen&&trunk){
+      const soil=curbTrees?.soilHeights?.get(trunk);
+      specimen.origin[1]=soil===undefined?specimen.origin[1]+.132:soil-.025;
+    }
   }
   const seed = seedOf(world.settings.seed, "meadow"),
     rng = random(seed);

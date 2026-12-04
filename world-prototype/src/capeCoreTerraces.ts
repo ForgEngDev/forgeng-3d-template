@@ -1,11 +1,46 @@
 import type {Earthwork,V3,World,XZ} from "./contracts.ts";
-import {CAPE_WALK_LIFT,subtract} from "./cityPavement.ts";
+import {CAPE_WALK_LIFT,cityWalkWidth,subtract} from "./cityPavement.ts";
 import {clamp} from "./math.ts";
 import {Terrain} from "./terrain.ts";
-import {capeBlockApronParts,capeCoreBlocks,capeCoreHeight,capeCoreLocal,capeCorePerimeter,capeCorePoint,capeCoreYaw} from "./capeCoreStreets.ts";
+import {capeBlockApronParts,capeCoreBlocks,capeCoreHeight,capeCoreLocal,capeCorePerimeter,capeCorePoint,capeCoreYaw,
+  capeCorePlots,capeCrownBuildingPlots,capeWestBuildingPlots,capeSideBuildingPlots} from "./capeCoreStreets.ts";
 import type {placeCapeCoreModel} from "./capeCoreBuildings.ts";
 
 const xz=([x,,z]:V3):XZ=>[x,z];
+
+/** Join the street landing to the door landing within the lot setback. */
+export function capeCoreDoorApproaches(world:World,streetHeight:(x:number,z:number)=>number){
+  const region=world.region!,roads=new Map(region.roads.map(road=>[road.id,road]));
+  const plots=[capeCorePlots,capeCrownBuildingPlots,capeWestBuildingPlots,capeSideBuildingPlots];
+  const approaches:V3[][]=[];
+  for(const [i,site] of region.sites.entries()){
+    if(!site.civicParcel||!plots.some(plot=>plot.has(site.civicParcel!)))continue;
+    const road=roads.get(site.frontStreet??""),door=region.walks[i]?.[0];
+    if(!road?.surveyedSidewalk||road.points.length!==2||!door)continue;
+    const [a,b]=road.points,run=Math.hypot(b[0]-a[0],b[2]-a[2]);
+    const dx=(b[0]-a[0])/run,dz=(b[2]-a[2])/run;
+    const side=Math.sign((door[2]-a[2])*dx-(door[0]-a[0])*dz),nx=-dz*side,nz=dx*side;
+    const depth=(door[0]-a[0])*nx+(door[2]-a[2])*nz-road.width/2-cityWalkWidth(road);
+    if(depth<1.6)continue;
+    const corner=(back:number,lateral:number,height=door[1]):V3=>[door[0]-nx*back+dx*lateral,height,door[2]-nz*back+dz*lateral];
+    const width=.91,landing=.80;
+    const ends=(shift:number)=>[-width,width].map(d=>{
+      const p=corner(depth+.012,shift+d);
+      p[1]=streetHeight(...xz(p));
+      return p;
+    });
+    const straight=ends(0);
+    if(straight.some(p=>!p[1]))continue;
+    const rise=(edge:V3[])=>Math.max(...edge.map(p=>Math.abs(p[1]-door[1])));
+    const alternatives=[straight];
+    if(rise(straight)>(depth-landing)*.083)alternatives.push(ends(-2.2),ends(2.2));
+    const [left,right]=alternatives.filter(edge=>edge.every(p=>p[1])).sort((p,q)=>rise(p)-rise(q))[0];
+    const insideLeft=corner(landing,-width),insideRight=corner(landing,width);
+    approaches.push([left,right,insideRight,insideLeft],
+      [insideLeft,insideRight,corner(-.025,width),corner(-.025,-width)]);
+  }
+  return approaches;
+}
 
 export function terraceGrade(id:string,a:V3,b:V3,c:V3,blend:number):Earthwork {
   const x=(a[0]+b[0]+c[0])/3,z=(a[2]+b[2]+c[2])/3;
@@ -32,7 +67,7 @@ export function applyCapeStreetBlock(world:World,block:Parameters<typeof capeBlo
 }
 export function applyCapeCoreBlock(world:World,block:SurveyedBlock,sites:ReturnType<typeof placeCapeCoreModel>[],heightAt=capeCoreHeight){
   const {id,west,east,north,south,westInset,northInset,southInset}=block;
-  const region=world.region!,lap=.14,eastInset=block.eastInset??7.2,cornerRun=5;
+  const region=world.region!,eastInset=block.eastInset??7.2,cornerRun=5;
   const front=(u:number)=>heightAt(u,north-northInset)+CAPE_WALK_LIFT;
   const rear=(u:number)=>heightAt(u,south+southInset)+CAPE_WALK_LIFT;
   const lerp=(a:number,b:number,t:number)=>a+(b-a)*t;
@@ -72,8 +107,7 @@ export function applyCapeCoreBlock(world:World,block:SurveyedBlock,sites:ReturnT
         y=lerp(y,lot.lower?rear(u):front(u),w);
       }
     }
-    const edge=Math.min(u-west,east-u,v-north,south-v);
-    return y-.024*clamp(1-edge/.14,0,1);
+    return y;
   };
   const stairs=[];
   const v0=block.v+.72,v1=block.v+2.62,mid=(v0+v1)/2;
@@ -84,8 +118,13 @@ export function applyCapeCoreBlock(world:World,block:SurveyedBlock,sites:ReturnT
       stairs.push({u0,u1,from,to,outline});
     }
   }
-  const margin=.82;
-  const rims=lots.map(lot=>({west:lot.left-margin,east:lot.right+margin,north:lot.north-margin,south:lot.south+margin}));
+  const margin=2.45,passageHalf=.90;
+  const rims=lots.map(lot=>({
+    west:Math.min(lot.left,Math.max(lot.left-margin,lot.left>block.u?block.u+passageHalf:west)),
+    east:Math.max(lot.right,Math.min(lot.right+margin,lot.right<block.u?block.u-passageHalf:east)),
+    north:Math.min(lot.north,Math.max(lot.north-margin,lot.north>block.v?block.v+passageHalf:north)),
+    south:Math.max(lot.south,Math.min(lot.south+margin,lot.south<block.v?block.v-passageHalf:south)),
+  }));
   const openings=[...rims.map(rim=>([[rim.west,rim.north],[rim.east,rim.north],
     [rim.east,rim.south],[rim.west,rim.south]] as XZ[]).map(([u,v])=>xz(capeCorePoint(u,v,0)))),
     ...stairs.map(stair=>stair.outline)];
@@ -95,14 +134,17 @@ export function applyCapeCoreBlock(world:World,block:SurveyedBlock,sites:ReturnT
       let exposed=[work.footprint!];
       for(const footprint of holes)exposed=exposed.flatMap(polygon=>subtract(polygon,footprint));
       if(!exposed.length)continue;
-      world.earthworks.push(work);
       const [x0,y0,z0]=work.points[0],[gx,gz]=work.gradient!;
-      for(const polygon of exposed)region.capeCoreAprons!.push(polygon.map(([x,z])=>[x,y0+.11+(x-x0)*gx+(z-z0)*gz,z]));
+      for(const [fragment,polygon] of exposed.entries()){
+        world.earthworks.push({...work,id:fragment?`${work.id}-${fragment}`:work.id,footprint:polygon});
+        const slab:V3[]=polygon.map(([x,z])=>[x,y0+.11+(x-x0)*gx+(z-z0)*gz,z]);
+        region.capeCoreAprons!.push(slab);
+      }
     }
   };
-  const knots=(low:number,high:number,values:number[])=>[low-lap,
+  const knots=(low:number,high:number,values:number[])=>[low,
     ...values.filter(v=>v>low+.015&&v<high-.015).sort((a,b)=>a-b)
-      .filter((v,i,all)=>!i||v-all[i-1]>.015),high+lap];
+      .filter((v,i,all)=>!i||v-all[i-1]>.015),high];
   const us=knots(west,east,[west+cornerRun,east-cornerRun,block.u,
     ...rims.flatMap((rim,i)=>[rim.west,lots[i].doorU,rim.east])]);
   const vs=knots(north,south,[north+cornerRun,south-cornerRun,block.v,...rims.flatMap(rim=>[rim.north,rim.south])]);
@@ -111,27 +153,30 @@ export function applyCapeCoreBlock(world:World,block:SurveyedBlock,sites:ReturnT
     tile([points[j-1][i-1],points[j-1][i],points[j][i],points[j][i-1]],`plot-${i}-${j}`);
   for(const [i,lot] of lots.entries()){
     const {left:lotLeft,right:lotRight,doorU,doorV,level,lower,north,south}=lot,rim=rims[i];
-    const pavement=(u:number,v:number)=>Math.min(pavingLevel(u,v),level);
-    const point=(u:number,v:number)=>capeCorePoint(u,v,pavement(u,v));
-    const border=(a:number,b:number,c:number,d:number,name:string)=>
-      tile([point(a,c),point(b,c),point(b,d),point(a,d)],`lot-${i}-${name}`,[]);
-    // The foundation strip has its own grade. Any high pavement beside it
-    // ends at a concrete riser, without a steep wedge against the windows.
-    const edges=[rim.west,lotLeft,doorU-1,doorU,doorU+1,lotRight,rim.east];
-    for(let j=1;j<edges.length;j++){
-      border(edges[j-1],edges[j],rim.north,north,`front-${j}`);
-      border(edges[j-1],edges[j],south,rim.south,`rear-${j}`);
-    }
+    // Include the terrain samples just outside the paved strip so a triangle
+    // spanning its outer edge cannot bury the corner of the plinth.
+    const clearance=.65,x=(rim.west+rim.east)/2,z=(rim.north+rim.south)/2;
+    const footprint=([[rim.west-clearance,rim.north-clearance],[rim.east+clearance,rim.north-clearance],
+      [rim.east+clearance,rim.south+clearance],[rim.west-clearance,rim.south+clearance]] as XZ[])
+      .map(([u,v])=>xz(capeCorePoint(u,v)));
+    world.earthworks.push({id:`cape-core-terrace-${id}-lot-${i}-clearance`,kind:"pad",
+      points:[capeCorePoint(x,z,level-.11)],
+      halfWidth:(rim.east-rim.west)/2+clearance,halfDepth:(rim.south-rim.north)/2+clearance,
+      yaw:-capeCoreYaw,footprint,blend:.35,surfaceStep:1,pavementCeiling:true,operation:"cut-fill"});
+    const point=(u:number,v:number)=>capeCorePoint(u,v,level);
+    const border=(a:number,b:number,c:number,d:number,name:string)=>{
+      if(b-a>.001&&d-c>.001)tile([point(a,c),point(b,c),point(b,d),point(a,d)],`lot-${i}-${name}`,[]);
+    };
+    // Give each storey entrance a level landing around the exposed plinth.
+    // The surrounding terrace meets its outer edge at a concrete riser.
+    border(rim.west,rim.east,rim.north,north,"front");
+    border(rim.west,rim.east,south,rim.south,"rear");
     border(rim.west,lotLeft,north,south,"west");
     border(lotRight,rim.east,north,south,"east");
-    // Bridge the exposed plinth from the public paving to the recessed sill.
+    // Continue the platform through the opening to the recessed threshold.
     const a=lower?south:north,b=doorV+(lower?-.05:.05);
-    const ground=(u:number)=>pavement(u,a);
     const left=doorU-1.0,right=doorU+1.0;
-    region.capeCoreAprons!.push([capeCorePoint(left,a,ground(left)),capeCorePoint(doorU,a,level),
-      capeCorePoint(doorU,b,level),capeCorePoint(left,b,level)],
-    [capeCorePoint(doorU,a,level),capeCorePoint(right,a,ground(right)),
-      capeCorePoint(right,b,level),capeCorePoint(doorU,b,level)]);
+    region.capeCoreAprons!.push([point(left,a),point(right,a),point(right,b),point(left,b)]);
   }
   for(const {u0,u1,from,to} of stairs){
     const steps=Math.ceil(Math.abs(to-from)/.16),flights=Math.ceil(steps/6);

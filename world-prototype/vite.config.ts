@@ -1,9 +1,14 @@
 import {groundDetailShader} from "./tools/ground-detail-shader.ts";
 import {aerialPerspective} from "./tools/aerial-perspective.ts";
+import {fixTransparentInstances} from "./tools/transparent-instances.ts";
+import {cullShadowCascades,residentInstancePacking,residentInstanceShader,reuseFrameVisibility} from "./tools/resident-instance-packing.ts";
+import {roadHeadlampLightData,roadHeadlampShader} from "./tools/road-headlamp-shader.ts";
 import {facadeReflections} from "./tools/facade-reflections.ts";
 import {landscapeWind} from "./tools/landscape-wind.ts";
 import {waterfrontFinishShader} from "./tools/waterfront-finish-shader.ts";
 import {treeLighting} from "./tools/tree-lighting.ts";
+import {cacheInstancedShaders} from "./tools/cache-instanced-shaders.ts";
+import {prepareForgeGeometry} from "./tools/prepare-forge-geometry.ts";
 import { defineConfig } from "vite";
 import path from "node:path";
 import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
@@ -24,21 +29,29 @@ export default defineConfig({
   publicDir: path.join(root, "public"),
   plugins: [
     {
+      name: "traffic-review",
+      generateBundle() {
+        this.emitFile({type:"asset",fileName:"saobracaj.html",
+          source:readFileSync(path.join(import.meta.dirname,"src/assets/saobracaj.html"))});
+      },
+    },
+    {
       name: "dev-baked-island-assets",
       apply: "serve",
       configureServer(server) {
         const bakedDir = path.join(import.meta.dirname, "dist");
         server.middlewares.use((req, res, next) => {
           const cleanUrl = (req.url ?? "").split("?")[0];
-          if (!/^\/(?:island-[a-z0-9-]+\.bin|districts\/[a-z0-9_-]+\.bin)$/i.test(cleanUrl)) {
+          if (!/^\/(?:island-[a-z0-9-]+\.(?:bin|json)|(?:districts|sectors)\/[a-z0-9_.-]+\.bin)$/i.test(cleanUrl)) {
             return next();
           }
           const filePath = path.join(bakedDir, cleanUrl.slice(1));
           if (!existsSync(filePath)) return next();
           const stat = statSync(filePath);
-          res.setHeader("Content-Type", "application/octet-stream");
+          res.setHeader("Content-Type", cleanUrl.endsWith(".json")?"application/json":"application/octet-stream");
           res.setHeader("Content-Length", String(stat.size));
-          res.setHeader("Cache-Control", "no-cache");
+          const immutable=/-[a-f0-9]{20}\.(bin|json)$/.test(cleanUrl);
+          res.setHeader("Cache-Control", immutable?"public, max-age=31536000, immutable":"no-cache");
           createReadStream(filePath).pipe(res);
         });
       },
@@ -54,10 +67,19 @@ export default defineConfig({
       name:"world-vegetation-wind",
       enforce:"pre",
       transform(code,id){
-        if(/[/\\]core[/\\]forge-core\.esm\.js(?:\?|$)/.test(id))return {code:aerialPerspective(code),map:null};
+        if(/[/\\]core[/\\]forge-core\.esm\.js(?:\?|$)/.test(id)){
+          const surfaces=roadHeadlampLightData(roadHeadlampShader(fixTransparentInstances(aerialPerspective(code))));
+          const resolveSource=(file:string)=>path.join(import.meta.dirname,"src",file).replaceAll("\\","/");
+          const geometry=prepareForgeGeometry(surfaces,resolveSource("prepareGeometry.ts"));
+          const instances=residentInstancePacking(geometry,resolveSource("residentInstances.ts"));
+          const visibility=reuseFrameVisibility(instances,resolveSource("frameVisibility.ts"));
+          return {code:cullShadowCascades(visibility,resolveSource("shadowCascadeVisibility.ts")),map:null};
+        }
+        if(/[/\\](?:ShadowShaderAbi|engine-asset-services)\.js(?:\?|$)/.test(id))return {code:roadHeadlampShader(code),map:null};
         if(/[/\\]forge-pipeline-(?:shader-stack|embedded-wgsl)\.esm\.js(?:\?|$)/.test(id)){
-          const surfaces=id.includes("shader-stack")?treeLighting(waterfrontFinishShader(code)):code;
-          return landscapeWind(groundDetailShader(facadeReflections(surfaces)));
+          const surfaces=id.includes("shader-stack")?residentInstanceShader(treeLighting(waterfrontFinishShader(code))):code;
+          const finished=landscapeWind(groundDetailShader(facadeReflections(surfaces)));
+          return id.includes("shader-stack")?{code:cacheInstancedShaders(finished.code),map:null}:finished;
         }
       },
     },

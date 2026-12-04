@@ -1,19 +1,21 @@
-import {generateCatalog} from "../../src/scene/catalogData.ts";
+import {getBuildingsApi} from "./buildingsApiAdapter.ts";
 import {capeCoreLocal,capeCorePoint,capeCoreYaw} from "./capeCoreStreets.ts";
 import {cityWalkWidth} from "./cityPavement.ts";
 import {capeWaterfrontParkRoad} from "./capeParkMotorwayLink.ts";
 import {capeWaterfrontAvenue,waterfrontLandWalk} from "./capeWaterfrontSurface.ts";
-import {grade,inside,mix,random,seedOf} from "./math.ts";
+import {clamp,grade,inside,mix,random,seedOf,segment} from "./math.ts";
 import {plantRadius} from "./planting.ts";
 import {Terrain} from "./terrain.ts";
-import {compileTownModel} from "./townArchitecture.ts";
+import {compileTownModel,townCourtResidences} from "./townArchitecture.ts";
 import type {TownSite} from "./townPlan.ts";
 import type {BuildingPart} from "../../src/scene/buildingData.ts";
 import type {Earthwork,Road,V3,World,XZ} from "./contracts.ts";
+import {addCapeGardenCourt} from "./capeGardenCourts.ts";
 
 const prefix="cape-waterfront-homes-";
 const cityStreet="cape-core-north-avenue-extension-";
 const outerV=-563.2;
+const villaCounts=[3,5,5,3,3,5,4,4];
 const xz=([x,,z]:V3):XZ=>[x,z];
 const local=(p:V3)=>capeCoreLocal(xz(p));
 const run=(a:V3,b:V3)=>Math.hypot(a[0]-b[0],a[2]-b[2]);
@@ -38,7 +40,7 @@ const designs=[
 export const capeWaterfrontHome=(site:TownSite)=>site.civicParcel?.startsWith(prefix)??false;
 
 function house({preset,floors,seed,tint}:typeof designs[number]){
-  const catalog=generateCatalog(preset,seed,{family:"attachedGarage",floors,basement:false,
+  const catalog=getBuildingsApi().generateCatalog(preset,seed,{family:"attachedGarage",floors,basement:false,
     slope:0,clearance:350,attic:false,yard:true});
   const model=compileTownModel(catalog,"plain",{includeFoundation:true,catalogFacade:true,facadeTint:tint});
   const wall=catalog.walls.find(w=>w.id==="L0:garage:front")!;
@@ -125,7 +127,7 @@ function villaLot(world:World,gardens:CapeVillaGardens,lot:Lot,road:Road,height:
   const index=(order+modelIndex+designs.length)%designs.length;
   const {model,garage}=designs[modelIndex<0?2:index];
   const front=road.width/2+cityWalkWidth(road)+1.1;
-  const houseAt=front+12.5+(block+slot)%3;
+  const houseAt=front+clamp(back-front-model.depth-14.8,5.7,10.5);
   const shift=Math.min(2.2,(east-west-model.width-6)*.15);
   const centerU=(west+east)/2+(slot%2===0?-shift:shift);
   const v=(s:number)=>streetV+s*sign;
@@ -162,7 +164,7 @@ function villaLot(world:World,gardens:CapeVillaGardens,lot:Lot,road:Road,height:
     capeCorePoint(walkU,v(landing),threshold),capeCorePoint(walkU,v(walkStart),walkY),
   ]);
 
-  const poolAt=houseAt+model.depth/2+9.15,poolU=centerU+sign*1.8;
+  const poolAt=houseAt+model.depth/2+7.5,poolU=centerU+sign*1.8;
   const poolY=height(poolU,v(poolAt)),halfLength=Math.min(5.3,(east-west)/2-4.1),halfWater=2.04;
   const deck=halfLength+1.55,deckNear=poolAt-3.55,deckFar=poolAt+4.75;
   const pool=rectangle(poolU-halfLength,poolAt-halfWater,poolU+halfLength,poolAt+halfWater);
@@ -209,7 +211,22 @@ export function applyCapeWaterfrontHomes(world:World){
   const node=(i:number)=>prefix+"junction-"+i;
   region.roads.splice(region.roads.indexOf(coast),1,...divide(coast,coastMeeting,node(0),"cape-waterfront-avenue-1"));
   const parkIndex=region.roads.indexOf(park);
-  region.roads.splice(parkIndex,1,...divide(park,parkMeeting,node(outer.length-1),park.id+"-homes"));
+  const [courtParkRoad,parkLink]=divide(park,parkMeeting,node(outer.length-1),park.id+"-homes");
+  courtParkRoad.courtSidewalk=-1;
+  region.roads.splice(parkIndex,1,courtParkRoad,parkLink);
+  const cityRoads=sides.slice(0,-1).map((side,i)=>region.roads.find(r=>r.from===side.to&&r.to===sides[i+1].to)!);
+  // The former city boundary now runs through the public frontage and across new streets.
+  const benchIds=cityRoads.map(r=>r.id+"-bench-");
+  const formerBench=(id:string)=>benchIds.some(prefix=>id.startsWith(prefix));
+  region.furniture=region.furniture.filter(part=>!formerBench(part.id));
+  world.earthworks=world.earthworks.filter(edit=>!formerBench(edit.id));
+  const rims=cityRoads.map(road=>{
+    const [a,v]=local(road.points[0]),[b]=local(road.points[1]);
+    return {lo:Math.min(a,b),hi:Math.max(a,b),v:v-road.width/2-cityWalkWidth(road)};
+  });
+  region.capeCoreAprons=region.capeCoreAprons?.filter(outline=>!rims.some(({lo,hi,v})=>
+    outline.every(p=>{const [u,z]=local(p);return u>lo&&u<hi&&z<v+.01&&z>v-.69;})&&
+    outline.some(p=>Math.abs(local(p)[1]-v+.68)<.01)));
   const outsideCrossing=(p:V3)=>run(p,coastMeeting.point)>6.5;
   region.capeWaterfront.palms=region.capeWaterfront.palms.filter(outsideCrossing);
   region.capeWaterfront.medianLights=region.capeWaterfront.medianLights.filter(({point})=>outsideCrossing(point));
@@ -225,16 +242,40 @@ export function applyCapeWaterfrontHomes(world:World){
   }
   for(let i=1;i<sides.length-1;i++){
     const prior=sides[i];
-    street("cross-"+i,prior.to,node(i),inner[i],outer[i],prior.width,prior.boulevard?.medianWidth);
+    street("cross-"+i,prior.to,node(i),inner[i],outer[i],prior.width,prior.boulevard?.medianWidth).courtSidewalk=0;
   }
   const gardens:CapeVillaGardens={paving:[],pools:[],shrubs:[]};
   const lots:VillaLot[]=[],bounds:XZ[][]=[];
+  const sourceGround=new Terrain(world.settings,[...world.earthworks]).enableCache();
+  const keepClear=region.roads.filter(r=>r.motorway||r.motorwayRamp||capeWaterfrontAvenue(r)).flatMap(road=>{
+    const clearance=road.width/2+(capeWaterfrontAvenue(road)?waterfrontLandWalk+5:18);
+    return road.points.slice(1).map((b,j)=>({a:road.points[j],b,clearance}));
+  });
+  const safeDepth=(west:number,east:number)=>{
+    const width=east-west,samples=Math.ceil(width/3);
+    for(let depth=54;depth>=37;depth--){
+      const corners=Array.from({length:samples+1},(_,i)=>mix(west,east,i/samples)).flatMap(u=>
+        [outerV-8,outerV-depth/2,outerV-depth].map(v=>capeCorePoint(u,v,0)));
+      if(corners.every(([x,,z])=>sourceGround.surface(x,z)>sourceGround.waterLevel(x,z)+1.2&&
+        keepClear.every(({a,b,clearance})=>segment(x,z,a,b).distance>=clearance)))return depth;
+    }
+    return 0;
+  };
   const modelOffset=region.models.length;
   region.models.push(...capeWaterfrontHomeModels());
+  const garage=region.models.find(model=>model.family==="garageRow");
+  if(!garage)throw Error("Garden Courts need the garage row catalog model");
+  // The surveyed court already joins every door. The catalog apron is for standalone plots.
+  const withoutApproach=(parts:typeof garage.near)=>parts.filter(part=>!part.id.startsWith("vehicle:approach:"));
+  // The worker transfers each model's mesh buffers separately.
+  const courtGarage=region.models.push({...structuredClone(garage),near:withoutApproach(garage.near),
+    far:withoutApproach(garage.far),skyline:withoutApproach(garage.skyline)})-1;
+  const residentialSet=townCourtResidences(seedOf(world.settings.seed,"city")>>>0);
+  const courtResidences=residentialSet.map(model=>region.models.push(model)-1);
   for(let i=0;i<inner.length-1;i++){
     const a=outer[i],b=outer[i+1],c=inner[i+1],d=inner[i];
     const collector=street("local-"+i,node(i),node(i+1),a,b);
-    const city=region.roads.find(r=>r.from===sides[i].to&&r.to===sides[i+1].to)!;
+    const city=cityRoads[i];
     const [nearU,innerV]=local(d),[farU]=local(c),[leftU]=local(a),[rightU]=local(b);
     const west=Math.max(nearU,leftU)+(i===0?coast.width/2+waterfrontLandWalk:sides[i].width/2+3.6)+1.75;
     const east=Math.min(farU,rightU)-(i===inner.length-2?park.width/2+1.7:sides[i+1].width/2+3.6)-1.75;
@@ -244,17 +285,31 @@ export function applyCapeWaterfrontHomes(world:World){
       const road=mix(a[1],b[1],(u-leftU)/(rightU-leftU)),town=mix(d[1],c[1],(u-nearU)/(farU-nearU));
       return mix(road,town,along);
     };
-    const midU=(west+east)/2,midV=(front+back)/2;
-    const across=(height(east,midV)-height(west,midV))/(east-west);
-    const along=(height(midU,back)-height(midU,front))/(back-front);
-    world.earthworks.push(lotPad(prefix+"yard-"+i,midU,midV,height(midU,midV),(east-west)/2,(back-front)/2,4.5,
-      gradient(across,along)));
+    const accessWest=i%2===1,accessId=prefix+"cross-"+(accessWest?i:i+1);
+    const access=region.roads.find(r=>r.id===accessId)!;
+    collector.courtSidewalk=1;
+    city.courtSidewalk=-1;
+    const other=region.roads.find(r=>r.id===prefix+"cross-"+(accessWest?i+1:i));
+    addCapeGardenCourt(world,i,courtGarage,west,east,collector,city,access,accessWest,height,other,courtResidences,
+      i===inner.length-2?courtParkRoad:undefined);
     bounds.push(box(west,front,east,back));
-    for(const [row,{road,streetV,sign}] of [{road:collector,streetV:outerV,sign:1},{road:city,streetV:innerV,sign:-1}].entries()){
-      for(const [side,[u0,u1]] of [[west,midU-.65],[midU+.65,east]].entries()){
-        lots.push(villaLot(world,gardens,{west:u0,east:u1,streetV,sign,back:Math.abs(midV-streetV)-.72},
-          road,height,i,row*2+side,modelOffset));
-      }
+    // The villas now face Garden Drive from the coastal side. Each parcel stops
+    // short of the curved promenade, motorway approaches and the shoreline.
+    const count=villaCounts[i],start=leftU+(i===0?37:3.3),end=rightU-(i===inner.length-2?10:3.3);
+    const fractions=i===0?[0,.40,.70,1]:Array.from({length:count+1},(_,slot)=>slot/count);
+    for(let slot=0;slot<count;slot++){
+      const west=mix(start,end,fractions[slot])+.38,east=mix(start,end,fractions[slot+1])-.38;
+      const depth=safeDepth(west,east);
+      if(!depth)throw Error("No land between Garden Drive and the coastal corridor for villa "+i+"/"+slot);
+      const u=(west+east)/2,v=outerV-(depth+8)/2;
+      const street=(u:number)=>mix(a[1],b[1],(u-leftU)/(rightU-leftU));
+      const [x,,z]=capeCorePoint(u,outerV-depth,0),rear=sourceGround.surface(x,z);
+      const fall=clamp((rear-street(u))/depth,-.115,.08);
+      const land=(u:number,v:number)=>street(u)+(outerV-v)*fall;
+      world.earthworks.push(lotPad(prefix+"yard-"+i+"-"+slot,u,v,land(u,v),(east-west)/2,(depth-8)/2,2.1,
+        gradient((b[1]-a[1])/(rightU-leftU),-fall)));
+      bounds.push(box(west,outerV-depth,east,outerV-8));
+      lots.push(villaLot(world,gardens,{west,east,streetV:outerV,sign:-1,back:depth},collector,land,i,slot,modelOffset));
     }
   }
   gardens.trees=lots.flatMap(gardenTrees);

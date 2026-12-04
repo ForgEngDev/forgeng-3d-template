@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 3010 --strictPort",
     "build": "tsc -p tsconfig.json && vite build",
-    "test": "node tools/run-tests.mjs"
+    "test": "node tools/run-tests.mjs",
+    "audit:traffic": "node tools/audit-city-traffic.mjs"
   },
   "dependencies": {
     "msgpackr": "2.1.4"

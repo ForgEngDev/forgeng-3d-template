@@ -1,3 +1,4 @@
+import {streetStationRoof,platformShelter} from "../../src/scene/railStationArchitecture.ts";
 import type {V3,XZ} from "./contracts.ts";
 import type {MeshData} from "./geometry.ts";
 import type {Bore} from "./highwayStructures.ts";
@@ -166,9 +167,9 @@ export function islandRailMeshes(rail:IslandRail,terrain?:Terrain){
     const {slabs,guards,ramps}=stationCirculation(station);
     for(const {a,b,width} of ramps)inclinedBeam(concrete,a,b,width,.26);
     if(station.streetHall){
-      const y=station.access[1],roof=(u:number,h:number)=>at(pos(u,12.08),y+h);
-      inclinedBeam(canopies,roof(-12.65,3.28),roof(-8,4.20),5.45,.23);
-      inclinedBeam(canopies,roof(-8,4.20),roof(-3.35,3.28),5.45,.23);
+      const y=station.access[1];
+      streetStationRoof((u0,u1,v,y0,y1,width,thickness)=>
+        inclinedBeam(canopies,at(pos(u0,v),y+y0),at(pos(u1,v),y+y1),width,thickness));
     }
     if(station.platformLink&&!station.parentStation){
       const {along,end}=station.platformLink,a=pos(along,5.71),b=offset(xz(end),dir,0,-station.side*.60);
@@ -222,10 +223,8 @@ export function islandRailMeshes(rail:IslandRail,terrain?:Terrain){
     }
     for(const far of station.doubleTrack?[false,true]:[false]){
       const v=(distance:number)=>far?-2*regionalTrackOffset-distance:distance;
-      const start=station.doubleTrack?3.8:-12,end=station.doubleTrack?17:12;
-      box(canopies,pos(start,v(3.55)),pos(end,v(3.55)),4.15,h+3.24,h+3.00);
-      for(const u of station.doubleTrack?[5,15]:[-10,0,10])
-        box(steel,pos(u-.15,v(4.48)),pos(u+.15,v(4.48)),.22,h+3.0,h-.12);
+      platformShelter(!!station.doubleTrack,(kind,u0,u1,across,width,top,bottom)=>
+        box(kind==="roofing"?canopies:steel,pos(u0,v(across)),pos(u1,v(across)),width,h+top,h+bottom));
       box(steel,pos(-19.8,v(1.94)),pos(19.8,v(1.94)),.22,h+.027,h+.004);
       if(far&&station.transfer){
         const edge=v(sharedPlatformEdge(station)-.27);

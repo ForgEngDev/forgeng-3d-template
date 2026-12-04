@@ -2,6 +2,7 @@ import {restoreLandSurvey} from "./terrain.ts";
 import {capeCentralLakeId,capeCentralParkId,capeCentralParkName} from "./capeCentralPark.ts";
 import {capeWaterfrontId,capeWaterfrontName} from "./capeWaterfront.ts";
 import {palmFacadeParcel,palmFacadeView} from "./palmFacadeSite.ts";
+import {capeGardenCourtsView,capeGardenCourtSite} from "./capeGardenCourts.ts";
 import {capeSportsId,capeSportsName} from "./capeSportsDistrict.ts";
 import {gardenHeightsId} from "./capeGardenHeights.ts";
 import {hasCivicInfrastructure} from "./civicInfrastructure.ts";
@@ -24,7 +25,10 @@ import {
 import { WorldRenderer } from "./renderer.ts";
 import {neighborhoodMaterials} from "./neighborhoodMaterials.ts";
 import {loadOpening} from "./islandOpening.ts";
-import {plantModels} from "./plantModels.ts";
+import {groundTransferSnapshot} from "./groundTransfers.ts";
+import {loadTreesBinding,releaseTreesBinding} from "./treesAdapter.ts";
+import {treeLodViewportScale} from "./forestLod.ts";
+import {readSeason} from "./vegetationSeason.ts";
 import { WorldCamera } from "./camera.ts";
 import {whiteCityDistrictNames,whiteCityName} from "./whiteCityNames.ts";
 import type {Plant} from "./planting.ts";
@@ -33,7 +37,7 @@ import {publicSpaceId} from "./cityPavement.ts";
 import {urbanPlanPlaces} from "./urbanPlanPlaces.ts";
 import {coastalViews} from "./coastalHeights.ts";
 import {daylight,formatSolarHour,ISLAND_LIGHT_CENTER,ISLAND_SHADOW_EXTENT,presetHours,streetShadows,streetShadowView,SUN_MAP_SIZE,SunShadowWindow,sunStateAt,type SolarState} from "./sunlight.ts";
-import {civicPavers,roofs,exteriorNames} from "./exteriorMaterials.ts";
+import {exteriorNames} from "./exteriorMaterials.ts";
 import type {PackedSurfaces} from "./surfacePatches.ts";
 import type { RenderTile } from "./geometry.ts";
 const element = <T extends HTMLElement = HTMLElement>(id: string) =>
@@ -43,6 +47,7 @@ export class NeighborhoodScene extends Scene {
   private transportMap?:TransportMap;
   private landscapeAudio=new LandscapeAudio();
   private windLevel=.7;
+  private season=readSeason(new URLSearchParams(location.search).get("season"));
   private canvas?:HTMLCanvasElement;
   private renderer?: WorldRenderer;
   private world?: World;
@@ -64,7 +69,7 @@ export class NeighborhoodScene extends Scene {
     const m=this.camera.viewProjectionMatrix;
     if(!this.opening.dirty && this.openingTime===this.time && this.openingWidth===this.canvas.clientWidth &&
       this.openingHeight===this.canvas.clientHeight && m.every((v,i)=>v===this.openingView[i]))return false;
-    this.opening.update(m);
+    this.opening.update(m,treeLodViewportScale*(this.canvas.clientHeight||720),this.time==="dusk"?5:2.5);
     this.openingView.set(m);this.openingTime=this.time;
     this.openingWidth=this.canvas.clientWidth;this.openingHeight=this.canvas.clientHeight;
     return true;
@@ -238,6 +243,13 @@ export class NeighborhoodScene extends Scene {
     visibility.addEventListener("change",()=>{
       this.clearAir=visibility.value==="clear";
       this.setAir();
+    },{signal});
+    const season=element<HTMLSelectElement>("season");
+    season.value=this.season;
+    season.addEventListener("change",()=>{
+      this.season=readSeason(season.value);
+      const update=this.renderer?.setSeason(this.season) ?? this.opening?.setSeason(this.season);
+      void update?.catch(error=>console.warn("Promena godišnjeg doba nije primenjena",error));
     },{signal});
     const daylight=element<HTMLSelectElement>("daylight");
     daylight.addEventListener("change",()=>{
@@ -471,9 +483,7 @@ export class NeighborhoodScene extends Scene {
     clearTimeout(this.timer);
     const query=new URLSearchParams(location.search);
     const view=query.get("view");
-    // Go straight to the full, detailed scene (backed by pre-baked island-plan.bin + island-models.bin)
-    // instead of showing the low-detail opening proxy with floating road ribbons.
-    const overviewMatches=false;
+    const cityOpening=!view || view==="cape-core";
     const roadLabel=view==="drive-white-city"?"White City · vožnja do tornja":
       view==="tunnel"?"A1 · ulaz u tunel":view==="bridge"?"A1 · most preko zaliva":
       view==="drive"||view?.startsWith("drive-")?"A1 · panoramska vožnja":"";
@@ -495,11 +505,16 @@ export class NeighborhoodScene extends Scene {
       let plan:World|undefined,protection:Parameters<typeof this.orbit.fit>[6];
       worker.onmessage = async (e) => {
         if (revision !== this.revision || this.disposed) return;
+        if(e.data.requestTransfers && presetUrl){
+          const port=e.ports[0];
+          port.postMessage(groundTransferSnapshot(new URL(presetUrl)));port.close();
+          return;
+        }
         if(e.data.plan){plan=e.data.plan;return;}
         if(e.data.protection){protection=e.data.protection;return;}
         if(e.data.model){models[e.data.index]=e.data.model;return;}
         if(e.data.progress){
-          element("status").textContent=e.data.progress;
+          if(!this.opening)element("status").textContent=e.data.progress;
           if(!this.world)element("loading").textContent=loadingText(e.data.progress);
           return;
         }
@@ -512,11 +527,12 @@ export class NeighborhoodScene extends Scene {
         const world = plan,
           tiles = e.data.tiles as RenderTile[],
           surfaces = e.data.surfaces as PackedSurfaces,
-          next = new WorldRenderer(query.get("finish")!=="original"),
+          next = new WorldRenderer(query.get("finish")!=="original",this.season),
           started = performance.now();
         world.timings=e.data.timings;
+        performance.mark("obala-worker-ground",{detail:{source:e.data.groundSource,timings:world.timings}});
         if(world.region)world.region.models=models;
-        element("status").textContent = "Priprema 3D prikaza…";
+        if(!this.opening)element("status").textContent = "Priprema 3D prikaza…";
         if (!this.world) element("loading").textContent = loadingText("Učitavanje zgrada, vode i vegetacije…");
         try {
           restoreLandSurvey(world.settings,e.data.survey);
@@ -537,6 +553,8 @@ export class NeighborhoodScene extends Scene {
               e.data.finishes,
               e.data.plants,
               e.data.cover, e.data.geology,e.data.waterMesh,query.get("view")??undefined,
+              presetUrl && isPublishedIsland(settings)?new URL("island-reflection.bin",presetUrl):undefined,
+              e.data.walkGrid,
             ))
           )
             return;
@@ -551,10 +569,12 @@ export class NeighborhoodScene extends Scene {
               box.checked;
           const openingDestination=this.openingDestination;
           const avenue=this.opening?.spawn;
-          const resumeFlight=this.opening && (!view || openingDestination) ? this.orbit.retainFlight() : undefined;
+          const resumeFlight=this.opening ? this.orbit.retainFlight() : undefined;
           this.closeOpening();
           const old = this.renderer;
           this.renderer = next;
+          next.activate();
+          void next.setSeason(this.season).catch(error=>console.warn("Promena godišnjeg doba nije primenjena",error));
           this.world = world;
           this.landscapeAudio.setRoads([...world.roads,...world.region?.roads??[]]);
           next.setWind(Number(element<HTMLInputElement>("wind").value)/100);
@@ -563,6 +583,7 @@ export class NeighborhoodScene extends Scene {
           old?.destroy();
           this.uploadMs = performance.now() - started;
           this.orbit.fit(world, next.terrain, e.data.plants,tiles,surfaces,e.data.walkGrid,protection);
+          next.setRoadLightSolids(this.orbit.roadLightSolids);
           this.orbit.railPassenger=next.railPassenger;
           this.orbit.motorwayTraffic=next.motorwayTraffic;
           this.transportMap?.setWorld(world,e.data.geology);
@@ -646,6 +667,8 @@ export class NeighborhoodScene extends Scene {
             menu.add(new Option("Palm Avenue · sa šetališta","palm-avenue"));
             if(world.region.sites.some(site=>site.civicParcel===palmFacadeParcel))
               menu.add(new Option("Palm Avenue · fasada",palmFacadeView));
+            if(world.region.sites.some(capeGardenCourtSite))
+              menu.add(new Option("Garden Drive · stambeni blokovi",capeGardenCourtsView));
           }
           if(world.region?.capeGardenHeights)menu.add(new Option(whiteCityDistrictNames[gardenHeightsId],gardenHeightsId));
           if(this.orbit.beach)menu.add(new Option("Talasi na obali","shore"));
@@ -719,44 +742,24 @@ export class NeighborhoodScene extends Scene {
       };
       const presetUrl=!new URLSearchParams(location.search).has("fresh")?new URL(import.meta.env.BASE_URL+"island-plan.bin",document.baseURI).href:undefined;
       const settings=this.settings();
-      let openingLoad:Promise<void>|undefined;
-      if(!this.world && overviewMatches && presetUrl && isPublishedIsland(settings) && typeof DecompressionStream!=="undefined"){
+      if(!this.world && cityOpening && presetUrl && isPublishedIsland(settings) && typeof DecompressionStream!=="undefined"){
         const controller=this.openingRequest=new AbortController();
-        openingLoad=loadOpening(this,new URL("island-overview.bin",presetUrl),controller.signal,!view,pose=>{
+        void loadOpening(this,new URL("island-overview.bin",presetUrl),controller.signal,true,pose=>{
+          if(controller.signal.aborted)return;
           this.orbit.openAvenue(pose);this.orbit.update(0);
-        }).then(opening=>{
-          if(this.disposed || revision!==this.revision || this.world){opening.dispose();return;}
+        },this.season).then(opening=>{
+          if(controller.signal.aborted || this.disposed || revision!==this.revision || this.world){opening.dispose();return;}
           this.opening=opening;this.openingTime=undefined;
-          if(view==="island" || view==="network" || view==="plan")this.orbit.openIsland();
-          else if(view==="harbor")this.orbit.openHarbor(opening.frame);
-          else this.orbit.openAvenue(opening.spawn);
-          this.orbit.update(0);
+          void opening.setSeason(this.season).catch(error=>console.warn("Promena godišnjeg doba nije primenjena",error));
           element("harbor-view").hidden=false;
-          element("status").textContent=view?"Pregled ostrva · Učitavanje detalja":"Centar grada · Slobodan let";
+          element("status").textContent="Centar grada · Slobodan let";
           element("viewport").dataset.opening="true";
           this.syncWalking();
-          // These finishes will be used by the published scene. Overlap their downloads
-          // with worker geometry, after the overview has received its network priority.
-          void neighborhoodMaterials(this).then(async materials=>{
-            await Promise.allSettled([
-              (async()=>{for(const id of roofs){if(controller.signal.aborted)return;await materials.forExterior("roof",id);}})(),
-              materials.forExterior("floor",civicPavers),
-            ]);
-          }).catch(()=>{});
           document.dispatchEvent(new Event("island-overview-ready"));
-        }).catch(()=>{/* The full scene loads independently on every path. */});
+        }).catch(()=>{controller.abort();});
       }
-      let started=false;
-      const startWorld=()=>{
-        if(started||this.disposed||revision!==this.revision)return;
-        started=true;worker.postMessage({revision,settings,presetUrl});
-        if(!this.world)void Promise.allSettled([neighborhoodMaterials(this),plantModels()]);
-      };
-      if(openingLoad){
-        // Give first-frame geometry the connection first. A stalled optional packet cannot hold up the world.
-        const deadline=setTimeout(startWorld,30000);
-        void openingLoad.finally(()=>{clearTimeout(deadline);startWorld();});
-      }else startWorld();
+      worker.postMessage({revision,settings,presetUrl,pageTransfers:true});
+      if(!this.world)void Promise.allSettled([neighborhoodMaterials(this),loadTreesBinding(this)]);
     }, delay);
   }
   private reportError(message: string) {
@@ -866,7 +869,7 @@ export class NeighborhoodScene extends Scene {
         this.orbit.target,this.orbit.distance,this.camera.aspect||1,this.camera.fov,close);
     }
     this.renderer?.updateVegetation(this.camera,this.orbit.walking,this.canvas?.height || 720,this.sun?.shadowExtent,
-      this.orbit.motorwayRider,this.orbit.motorwayChase);
+      this.orbit.motorwayRider,this.orbit.motorwayChase,this.orbit.drivingMotorway?this.orbit.position:undefined,this.canvas?.clientHeight || 720);
   }
   frameMetrics(frame:FrameWindow){
     if(!this.renderer || !this.world)return;
@@ -884,6 +887,7 @@ export class NeighborhoodScene extends Scene {
     this.landscapeAudio.destroy();
     this.orbit?.destroy();
     this.renderer?.destroy();
+    releaseTreesBinding(this);
     super.destroy();
   }
 }

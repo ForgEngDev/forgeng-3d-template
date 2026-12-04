@@ -4,11 +4,10 @@ import {textureRole} from "../../src/scene/textures.ts";
 import {exteriorMaterials} from "./exteriorMaterials.ts";
 import {townEnvelope} from "./townEnvelope.ts";
 import {towerCrown} from "./towerCrown.ts";
-import {generateCatalog} from "../../src/scene/catalogData.ts";
-import {generateJoinery} from "../../src/scene/joineryData.ts";
-import {familyProfile,type BuildingForm,type FamilyId} from "../../src/scene/families.ts";
+import {getBuildingsApi} from "./buildingsApiAdapter.ts";
+import {isCrossOrRingForm,type BuildingForm,type FamilyId} from "../../src/scene/families.ts";
 import type {BuildingPart} from "../../src/scene/buildingData.ts";
-import type {SiteModel} from "../../src/scene/siteData.ts";
+import type {SiteModel,SiteSettings} from "../../src/scene/siteData.ts";
 import type {XZ,V3} from "./contracts.ts";
 
 export interface TownPart extends BuildingPart { finish?:string; face?:number; liningFace?:number; collisionOnly?:boolean; windowOpening?:string; roomCode?:number; reveal?:{normal:number;depth:number}; curtainUV?:{bays:number;pitch:number;topBand:boolean}; glazedStorey?:[number,number] }
@@ -50,15 +49,48 @@ const specs:Spec[]=[
   ["residential",6,"compact","rectangle","uehgfgag"],
   ["industrial",1,"compact","rectangle","sexkaitb"],
 ];
+function townCatalog([family,floors,preset,form]:Spec,seed:number,entrance:Pick<SiteSettings,"courtyardEntrance"|"streetEntrance">={}){
+  const {generateCatalog}=getBuildingsApi();
+  return generateCatalog(preset,seed%100000,{family,floors,form,...entrance,
+    institutionStyle:family==="assembly"?"classical":"expressive",basement:false,slope:0,clearance:350,attic:false,yard:false});
+}
+
 export function townModels(seed:number):TownModel[]{
-  return specs.map(([family,floors,preset,form,facade],index)=>{
-    const model=generateCatalog(preset,(seed+index)%100000,{family,floors,form,
-      institutionStyle:family==="assembly"?"classical":"expressive",basement:false,slope:0,clearance:350,attic:false,yard:false});
-    return compileTownModel(model,facade);
+  return specs.map((spec,index)=>compileTownModel(townCatalog(spec,seed+index),spec[4]));
+}
+
+export function townCourtResidences(seed:number):TownModel[]{
+  return specs.flatMap((spec,index)=>{
+    const [family,,preset,form,facade]=spec;
+    if(family!=="residential"||preset==="large")return [];
+    const court=form==="u",model=townCatalog(spec,seed+index,{courtyardEntrance:court,streetEntrance:!court});
+    const doorWall=court?model.axesZ[1]:0;
+    const closed=new Set<string>(),infill:BuildingPart[]=[];
+    let entries=0;
+    for(const wall of model.walls){
+      if(!wall.exterior)continue;
+      wall.openings=wall.openings.filter(opening=>{
+        if(opening.type!=="door"||opening.level!==0||!opening.connects.includes("outside"))return true;
+        const along=wall.axis==="x";
+        if(along&&wall.at===doorWall){entries++;return true;}
+        closed.add(opening.id);
+        const u=(opening.offset+opening.width/2)/1000,v=wall.at/1000;
+        infill.push({id:opening.id+":infill",kind:"wall",wallId:wall.id,group:"ground",level:0,variant:0,
+          center:[(along?u:v)-model.width/2000,(opening.baseY??model.groundElevation/1000)+(opening.sill+opening.height/2)/1000,
+            (along?v:u)-model.depth/2000],
+          size:[(along?opening.width:wall.thickness)/1000,opening.height/1000,(along?wall.thickness:opening.width)/1000]});
+        return false;
+      });
+    }
+    if(entries!==1)throw Error("Garden Court residence needs exactly one garage-facing entrance");
+    model.openings=model.openings.filter(opening=>!closed.has(opening.id));
+    model.parts=model.parts.filter(part=>part.group!=="yard"&&!closed.has(part.openingId??"")).concat(infill);
+    return [compileTownModel(model,facade)];
   });
 }
 
 export function compileTownModel(model:SiteModel,facade:string,{includeFoundation=false,includeBasement=false,catalogFacade=false,facadeTint=""}={}){
+    const {familyProfile,generateJoinery}=getBuildingsApi();
     const family=familyProfile(model.family??"house").id,floors=model.floorCount??1;
     const {width,depth,groundElevation}=model, pitch=(model.profile?.pitch??3000)/1000;
     const walls=model.walls.filter(w=>w.exterior);
@@ -133,7 +165,7 @@ export function compileTownModel(model:SiteModel,facade:string,{includeFoundatio
     // Broad weather panels also seal the walking collision at windows.
     near.push(...coarse,...join.colliders);far.push(...coarse);
     const publicDoors=joinery.openings.filter(o=>o.type==="door"&&o.exterior&&(o.level??0)===0&&o.connects.includes("outside"));
-    const streetEntrance=model.settings.urbanGrid==="6x4"||model.settings.streetEntrance;
+    const streetEntrance=model.settings.urbanGrid==="6x4"||model.settings.streetEntrance||isCrossOrRingForm(model.settings.form);
     const entrance=streetEntrance?publicDoors.find(o=>o.leaves.some(l=>Math.abs(l.along[0])>.5&&l.pivot[2]<0)):
       model.settings.courtyardEntrance?publicDoors.find(o=>o.leaves.some(l=>Math.abs(l.along[0])>.5)):publicDoors[0];
     if(!entrance?.leaves.length)throw Error("Nedostaje ulaz za "+family);

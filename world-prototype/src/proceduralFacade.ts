@@ -37,18 +37,19 @@ export function facadeWeathering(geometry:GeometryData):GeometryData{
   return {...geometry,colors};
 }
 
-function generateFacade(device:GPUDevice){
+function generateFacade(device:GPUDevice,sidewalk:boolean){
   const color=new Uint8Array(size*size*4),normal=new Uint8Array(color.length),orm=new Uint8Array(color.length);
   const height=new Float32Array(size*size);
   for(let y=0;y<size;y++)for(let x=0;x<size;x++){
     const u=x/size,v=y/size,i=y*size+x,index=i*4;
     const grain=noise(u*58,v*58,67,58),fine=noise(u*119,v*119,11,119);
-    const tone=.955+.032*grain+.013*fine;
+    const joint=sidewalk?1-clamp(Math.min(x,y,size-x,size-y)/1.3,0,1):0;
+    const tone=.955+.032*grain+.013*fine-.25*joint;
     const ao=.94+.043*grain+.017*fine;
     const rough=.58+.115*grain+.065*fine;
-    color.set([255*tone,252*tone,246*tone,255],index);
+    color.set([(sidewalk?226:255)*tone,(sidewalk?226:252)*tone,(sidewalk?225:246)*tone,255],index);
     orm.set([255*ao,255*rough,0,255],index);
-    height[i]=.0028*grain+.00095*fine;
+    height[i]=.0028*grain+.00095*fine-.0015*joint;
   }
   const at=(x:number,y:number)=>height[((y+size)%size)*size+(x+size)%size];
   const metresPerStep=tileMetres/size;
@@ -60,7 +61,7 @@ function generateFacade(device:GPUDevice){
   const maps=[{name:"base color",format:"rgba8unorm-srgb",pixels:color},
     {name:"normal",format:"rgba8unorm",pixels:normal},{name:"occlusion and roughness",format:"rgba8unorm",pixels:orm}] as const;
   const textures=maps.map(({name,format,pixels})=>{
-    const texture=device.createTexture({label:"Obala mineral render "+name,format,size:[size,size],mipLevelCount:levels,
+    const texture=device.createTexture({label:(sidewalk?"Obala concrete sidewalk ":"Obala mineral render ")+name,format,size:[size,size],mipLevelCount:levels,
       usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST});
     let data=pixels;
     for(let level=0,width=size;level<levels;level++,width/=2){
@@ -96,17 +97,20 @@ function generateFacade(device:GPUDevice){
 }
 
 const materials=new WeakMap<GPUDevice,{facade:ReturnType<typeof generateFacade>;users:number}>();
+const sidewalks=new WeakMap<GPUDevice,{facade:ReturnType<typeof generateFacade>;users:number}>();
+export const sidewalkConcreteColor="#dce0e1";
 
 /** The opening preview and full renderer can overlap on one device. */
-export function acquireFacadeMaterial(device:GPUDevice){
-  let material=materials.get(device);
-  if(!material){material={facade:generateFacade(device),users:0};materials.set(device,material);}
+export function acquireFacadeMaterial(device:GPUDevice,finish:"render"|"sidewalk"="render"){
+  const cache=finish==="sidewalk"?sidewalks:materials;
+  let material=cache.get(device);
+  if(!material){material={facade:generateFacade(device,finish==="sidewalk"),users:0};cache.set(device,material);}
   const entry=material;
   entry.users++;
   let released=false;
   return {apply:entry.facade.apply,release(){
     if(released)return;
     released=true;
-    if(--entry.users===0){entry.facade.destroy();materials.delete(device);}
+    if(--entry.users===0){entry.facade.destroy();cache.delete(device);}
   }};
 }

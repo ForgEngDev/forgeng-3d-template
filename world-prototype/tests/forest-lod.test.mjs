@@ -5,8 +5,8 @@ import {createCameraFrustum} from "../src/cameraFrustum.ts";
 import {testCamera} from "./testCamera.mjs";
 
 const tree=(x,z)=>({kind:"hornbeam",scale:10,yaw:.7,origin:[x,0,z]});
-function capture(trees){
-  const forest=new ForestLod(trees),draws={};
+function capture(trees,detailed=false){
+  const forest=new ForestLod(trees,false,detailed),draws={};
   for(const [tier,level] of Object.entries(forest.levels)){
     const slots=[];draws[tier]=slots;
     level.sinks.push({
@@ -16,7 +16,7 @@ function capture(trees){
     });
   }
   return {draws,look:(x,z,forward=1,height=720,shadow=2.5)=>{
-    const camera=testCamera([x,5,z],[x,5,z+forward]);
+    const camera=testCamera([x,5,z],[x,5,z+forward],{far:detailed?3000:500});
     const {outsideSphere}=createCameraFrustum(camera.viewProjectionMatrix);
     forest.update(camera.position,0,0,forward,height*camera.projectionMatrix[5]/2,outsideSphere,shadow);
   }};
@@ -34,6 +34,21 @@ test("tree tiers share a full-height transform and complementary pixel masks in 
   }
   look(0,-60,1,1440);
   assert.equal(draws.near.length,1);
+});
+test("a detailed crown has a continuous proxy across the distance and keeps its hero up close",()=>{
+  const {draws,look}=capture([tree(0,0)],true);
+  for(let distance=12;distance<570;distance+=.75){
+    look(0,-distance);
+    const instances=Object.values(draws).flat();
+    assert.ok(instances.length>=1 && instances.length<=2,`distance ${distance}`);
+    if(instances.length===1)assert.equal(instances[0].alpha,1);
+    else assert.equal(instances[0].alpha-instances[1].alpha,2);
+  }
+  look(0,-12);
+  assert.equal(draws.near.length,1);
+  look(0,-33);
+  assert.equal(draws.near.length,0);
+  assert.equal(draws.middle.length,1);
 });
 test("turning in place evicts hidden cells and preserves trees near the shadow receiver",()=>{
   const {draws,look}=capture([tree(0,100),tree(0,-130),tree(0,-12)]);

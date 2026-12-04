@@ -12,7 +12,8 @@ export interface Settings {
   maxPlotSlope: number;
   maxEarthwork: number;
 }
-export const VERSION = "neighborhood-0.13.1";
+export const VERSION = "neighborhood-0.13.24";
+export const ISLAND_MODELS_FORMAT = 4;
 export const DEFAULTS: Settings = {
   seed: "ForgeNG-42",
   relief: 1,
@@ -46,13 +47,14 @@ export interface Earthwork {
   pavementPriority?:number;
   gradient?:XZ;
   cutOnly?:boolean;
+  /** Limit finished ground under a deck or against a building plinth. */
   pavementCeiling?:boolean;
   yaw?: number;
   blend: number;
   operation: "cut-fill";
   retainingWall?: boolean;
 }
-export interface RoadDriveway {mouth:XZ;width:number;footprints:XZ[][]}
+export interface RoadDriveway {mouth:XZ;width:number;footprints:XZ[][];shoulders?:[[V3,V3],[V3,V3]]}
 export interface Road {
   motorway?:boolean;
   motorwayCode?:"A4";
@@ -75,7 +77,8 @@ export interface Road {
   surveyedSidewalk?:boolean;
   driveway?:RoadDriveway;
   driveways?:RoadDriveway[];
-  pullout?:{side:-1|1;start:number;end:number;width:number;taper:number};
+  courtSidewalk?:-1|0|1;
+  pullout?:{side:-1|1;start:number;end:number;width:number;taper:number;parking?:boolean};
   boulevard?:{medianWidth:number;taper?:{start:number;end:number;endWidth:number}};
   points: V3[];
   maxGrade: number;

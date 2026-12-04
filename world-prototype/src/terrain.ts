@@ -4,6 +4,7 @@ import { seedOf, noise, mix, smooth, segment, clamp, inside } from "./math.ts";
 import { hinterland,type LandSurvey } from "./hinterland.ts";
 import { beachPlantCutoff, beachSand } from "./beachSand.ts";
 import {isCityStreet} from "./cityPavement.ts";
+import {capeJunctionGrades,capeJunctionHeight} from "./capeJunctionGrade.ts";
 import {motorwayGround} from "./motorwayFormation.ts";
 import {inIslandLakeSurvey,inLakeBasin,lakeBeach,surveyIslandLakes,type IslandLake} from "./lakeBasin.ts";
 export const CORE_SIZE = 8192, CORE_WEST = -896, CORE_NORTH = -3968;
@@ -129,6 +130,8 @@ export class Terrain {
   }
   private detailCache=new Map<number,number>();
   private cacheRevision = 0;
+  private capeJunctions?:ReturnType<typeof capeJunctionGrades>;
+  private capeJunctionRevision=-1;
   private countryside?: Landscape;
   private editCells = new Map<string, Earthwork[]>();
   /** Opt in for a committed field. Appending edits invalidates cached grid samples. */
@@ -249,6 +252,7 @@ export class Terrain {
       motorway: typeof road,
       deckCut: typeof road;
     let pavementCeiling=Infinity,surveyedGrade:number|undefined;
+    let capeCarriageways:Map<string,{distance:number;height:number;width:number}>|undefined;
     const edits = this.gridCache ? this.editCells.get(Math.floor(x/16) + "," + Math.floor(z/16)) : this.edits;
     for (const e of edits ?? []) {
       let d: number, target: number;
@@ -299,12 +303,27 @@ export class Terrain {
             continue;
           }
           const ownsPavement=e.pavementPriority!==undefined&&best.distance<=e.pavementPriority;
+          if(e.pavementPriority!==undefined&&e.id.startsWith("cape-core-")&&best.distance<e.pavementPriority+6){
+            capeCarriageways??=new Map();
+            const previous=capeCarriageways.get(e.id);
+            if(!previous||best.distance<previous.distance)
+              capeCarriageways.set(e.id,{...best,width:e.pavementPriority});
+          }
           if (!road || (ownsPavement!==road.ownsPavement?ownsPavement:best.distance<road.distance))
             road = {...best,width:e.halfWidth,blend:e.blend,cutOnly:e.cutOnly,pavementHalfWidth:e.pavementHalfWidth,ownsPavement};
           continue;
         }
         d = best.distance - e.halfWidth;
         target = best.height;
+      }
+      if(e.pavementCeiling){
+        // A foundation has a maximum ground level even when a nearby road or
+        // bench adds fill. Ease the limit out beyond the foundation strip.
+        if(d<e.blend){
+          const weight=smooth(Math.max(0,d)/e.blend);
+          pavementCeiling=Math.min(pavementCeiling,target+weight/(1-weight+1e-9)*e.blend);
+        }
+        continue;
       }
       if (d < e.blend) {
         const weight = 1 - smooth(Math.max(0, d) / e.blend);
@@ -347,6 +366,22 @@ export class Terrain {
     }
     if(deckCut && (!motorway || deckCut.distance<=motorway.distance))
       h=Math.min(h,motorwayGround(h,deckCut.height,deckCut.distance,deckCut.width,deckCut.blend));
+    if(capeCarriageways){
+      // Asphalt and vehicles sample the same field. Blend the grades across
+      // the bisector where two carriageways meet.
+      let total=0,grade=0,coverage=0;
+      if(this.capeJunctionRevision!==this.edits.length){
+        this.capeJunctions=capeJunctionGrades(this.edits);
+        this.capeJunctionRevision=this.edits.length;
+      }
+      for(const [id,{distance,height,width}] of capeCarriageways){
+        const influence=1-smooth((distance-width-1)/5);
+        const weight=influence/(1+(distance/(width+1))**2);
+        total+=weight;grade+=capeJunctionHeight(this.capeJunctions?.get(id),x,z,height)*weight;
+        coverage=Math.max(coverage,influence);
+      }
+      if(total>0)h=mix(h,grade/total,coverage);
+    }
     h=Math.min(h,pavementCeiling);
     if (key !== undefined) this.gridCache!.set(key, h);
     return h;

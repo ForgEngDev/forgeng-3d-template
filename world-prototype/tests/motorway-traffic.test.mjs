@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {motorwayTrafficService} from "../src/motorwayTraffic.ts";
+import {roadCurvature,steerAngle,wheelMatrix} from "../src/wheelMotion.ts";
 import {motorwayRoute} from "../src/motorwayNetwork.ts";
 import {cityVehicleModel} from "../src/cityVehicleModel.ts";
 import {WorldCamera} from "../src/camera.ts";
@@ -159,4 +160,38 @@ test("the exit ride decelerates and follows its own ramp to the collector",()=>{
   assert.equal(rider.speed,0);
   assert.equal(rider.active,false);
   assert.ok(traffic.point(rider)[2]>115);
+});
+
+test("tyres roll around their axle while steering keeps the mount fixed",()=>{
+  const body=new Float32Array([0,0,1,0,0,1,0,0,-1,0,0,0,27,4,-12,1]);
+  const out=new Float32Array(16),pivot=[1.4,.35,.8];
+  const curvature=roadCurvature([0,0,0],[1,0,0],[2,0,1]);
+  const inside=steerAngle(curvature*.3,2.7,.8),outside=steerAngle(curvature*.3,2.7,-.8);
+  assert.ok(inside>outside&&outside>0);
+  assert.ok(steerAngle(-curvature,2.7,.8)<0);
+  wheelMatrix(out,body,pivot,inside,0);
+  const position=out.slice(12,15),axle=out.slice(8,11),forward=out.slice(0,3);
+  assert.ok(axle[2]<0);
+  wheelMatrix(out,body,pivot,inside,-Math.PI/2);
+  assert.deepEqual(out.slice(12,15),position);
+  assert.deepEqual(out.slice(8,11),axle);
+  assert.notDeepEqual(out.slice(0,3),forward);
+  assert.ok(Math.abs(out[1]+1)<1e-6);
+});
+
+test("road wheel distance follows motion and the steering reverses during a lane change",()=>{
+  const traffic=motorwayTrafficService(roads,()=>7.75,"moving tyres");
+  traffic.cars.length=0;
+  const rider=traffic.ride("scenic",390,1),truck=traffic.ride("scenic",460,1);
+  truck.kind="truck";truck.speed=truck.cruise=65/3.6;
+  let previous=traffic.wheelMotion(rider).distance,min=0,max=0;
+  for(let i=0;i<200;i++){
+    traffic.tick(.075);
+    const {distance,curvature}=traffic.wheelMotion(rider);
+    assert.ok(distance>=previous&&distance-previous<4);
+    if(rider.change){min=Math.min(min,curvature);max=Math.max(max,curvature);}
+    previous=distance;
+  }
+  assert.ok(previous>500&&min<-.0002&&max>.0002);
+  assert.equal(traffic.wheelMotion(truck,"trailer").curvature,0);
 });

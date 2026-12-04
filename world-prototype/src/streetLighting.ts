@@ -10,6 +10,7 @@ import {corridorDistance} from "./woodland.ts";
 import {inside,transform} from "./math.ts";
 import {civicCrossingClearance,hasCivicInfrastructure} from "./civicInfrastructure.ts";
 import {cityPavement} from "./cityPavement.ts";
+import {pulloutWidth} from "./capeSidewalk.ts";
 declare const GPUTextureUsage:{readonly TEXTURE_BINDING:number;readonly COPY_DST:number};
 
 export type TimeOfDay = "day" | "dusk" | "night";
@@ -24,7 +25,7 @@ export interface StreetLamp {
   sharedPole?:boolean;
 }
 
-export function streetLamps(world: World, terrain: Terrain) {
+export function streetLamps(world: World, terrain: Terrain, sidewalk?:(x:number,z:number)=>number) {
   const lamps: StreetLamp[] = [];
   const civic=hasCivicInfrastructure(world);
   const stationWalks=corridorDistance((world.region?.islandRail?.stations??[]).flatMap(s=>
@@ -69,10 +70,11 @@ export function streetLamps(world: World, terrain: Terrain) {
       const a=road.points[segment],b=road.points[segment+1],len=lengths[segment],u=(station-start)/len;
       const nx=(a[2]-b[2])/len,nz=(b[0]-a[0])/len;
       for(const side of main?[1,-1]:[i%2?1:-1, i%2?-1:1]){
+        if(road.pullout?.parking&&pulloutWidth(road,station,side)>.05)continue;
         const x=a[0]+(b[0]-a[0])*u+side*nx*(road.width/2+.85);
         const z=a[2]+(b[2]-a[2])*u+side*nz*(road.width/2+.85);
         if(stationWalks(x,z)<=0||doorways(x,z)<1 || civic&&civicCrossingClearance(x,z))continue;
-        const y=terrain.surface(x,z)+.02;
+        const y=(road.id.startsWith("cape-core-")?sidewalk?.(x,z):undefined)||terrain.surface(x,z)+.02;
         lamps.push({base:[x,y,z],head:[x-side*arm*nx,y+height,z-side*arm*nz],yaw:Math.atan2(-side*nz,-side*nx),
           town:true,spillRadius:main?16:11,district:peninsula?"peninsula":road.id.split("-")[0]});
         if(!main)break;

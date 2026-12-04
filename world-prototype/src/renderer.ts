@@ -10,13 +10,17 @@ import type {motorwayAsphalt} from "./motorwayAsphalt.ts";
 import {ferryPose} from "./bayFerry.ts";
 import {cityBusLines,harborBusService} from "./harborBus.ts";
 import {capeTrafficService} from "./capeTraffic.ts";
+import {crossingWalkerMesh,drawCrossingWalker} from "./crossingWalkerModel.ts";
+import {walkFromGrid,type CityWalkGrid} from "./cityWalkGrid.ts";
 import {createVehicleMaterials,vehicleFinishUv} from "./vehicleMaterials.ts";
+import type {RoadLightSolids} from "./headlampOcclusion.ts";
 import {
   createObalaVehicleAdapter,
   pickVehicleSeed,
   resolvePassengerKind,
   TRAFFIC_PAINT_PALETTE,
   VEHICLE_SEEDS,
+  vehicleBeamVisibilityDistance,
   type HeadlampCandidate,
   type ObalaVehicleAdapter,
   type VehicleKind,
@@ -30,15 +34,18 @@ import {RailPassenger} from "./railPassenger.ts";
 import {regionalTrainCab} from "./regionalTrainCab.ts";
 import {railLineView} from "./railLineView.ts";
 import {airportAircraftMatrix,airportFlightPose} from "./islandAirService.ts";
-import {cityReflection,facadeRoughness} from "./cityReflection.ts";
+import {cityReflection,facadeRoughness,uploadCityReflection} from "./cityReflection.ts";
+import {tryBakedReflection} from "./reflectionPacket.ts";
 import {TownGlass} from "./townGlass.ts";
 import {windowAtlas} from "./windowAtlas.ts";
 import {buildCityFixtureRenderer} from "./cityFixtureRenderer.ts";
+import {signalColor} from "./cityStreetFixtures.ts";
 import {riverStones} from "./riverStones.ts";
 import waterShader from "./islandWater.wgsl?raw";
 import {createIslandWater,type WaterMesh} from "./islandWater.ts";
 import {curtainAtlas,curtainFinish,landmarkFinish} from "./curtainAtlas.ts";
-import {acquireFacadeMaterial,facadeWeathering,proceduralFacadeFinish} from "./proceduralFacade.ts";
+import {acquireFacadeMaterial,facadeWeathering,proceduralFacadeFinish,sidewalkConcreteColor} from "./proceduralFacade.ts";
+import {sidewalkGuardColor} from "./sidewalkGuards.ts";
 import {palmFacadeParcel,palmFacadePoint} from "./palmFacadeSite.ts";
 import {terrainContact} from "./terrainContact.ts";
 import { groundFlora, floraHeightRange, floraCapacity, farFloraCapacity, farMeadowRadius, type FloraSink, type GroundSpecies } from "./groundFlora.ts";
@@ -48,11 +55,11 @@ import { meadowBlades } from "./meadowModel.ts";
 import {groundPlantCells} from "./groundPlantCells.ts";
 import {exteriorVisibleFrom,pavementDetailWidth,subpixelPavement,type PackedSurfaces} from "./surfacePatches.ts";
 import {rockShapes,rockMatrix,rockfallBounds,type Outcrop} from "./outcrops.ts";
-import { ForestLod } from "./forestLod.ts";
+import { ForestLod, treeLodViewportScale } from "./forestLod.ts";
 import {createCameraFrustum,type OutsideSphere} from "./cameraFrustum.ts";
 import { townRenderer } from "./townRenderer.ts";
 import type { Scene, SceneCamera, InstancedMesh, GeometryData, StandardMesh, SpotLight } from "forgeng";
-import type { World, EntryHinge, WorldBuildingPart, V3 } from "./contracts.ts";
+import type { World, EntryHinge, WorldBuildingPart, V3, XZ } from "./contracts.ts";
 import {drapeGeometry} from "./windowDrapes.ts";
 import {entryPose,entryOpenFraction} from "./entryDoors.ts";
 import { EAST, NORTH, SOUTH, Terrain, WEST } from "./terrain.ts";
@@ -75,6 +82,8 @@ import { neighborhoodMaterials } from "./neighborhoodMaterials.ts";
 import {civicPavers,facadeColor} from "./exteriorMaterials.ts";
 import type { NeighborhoodFinishes } from "./buildingFinishes.ts";
 import { meadowFlowers, plantModels } from "./plantModels.ts";
+import {hasDetailedTreeCrown,loadTreesBinding,prepareTreesSurfaces} from "./treesAdapter.ts";
+import {groundSeasonTint,type Season} from "./vegetationSeason.ts";
 import { isShrub, isTree, type Plant } from "./planting.ts";
 import { streetFixtures,streetLamps,cooperativeStreetSpill,StreetLightPool,type StreetLamp,type TimeOfDay } from "./streetLighting.ts";
 import {cabinParts,civicFacilities,type CivicLiftTravel} from "./civicFacilities.ts";
@@ -104,6 +113,7 @@ interface Batch {
   quarter?: "near" | "far";
   culled?: boolean;
   submerged?: boolean;
+  seasonHidden?: boolean;
 }
 const IDENTITY = new Float32Array([
   1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1,
@@ -130,20 +140,25 @@ export class WorldRenderer {
   private updateFerry?: (seconds:number)=>void;
   updateCivicLifts?: (travel:CivicLiftTravel)=>void;
   private updateBus?: (seconds:number)=>void;
-  private updateCapeTraffic?: (seconds:number)=>void;
+  private updateCapeTraffic?: (seconds:number,eye:ArrayLike<number>,target:ArrayLike<number>,onFoot:boolean,outside:OutsideSphere)=>void;
+  private capeTraffic?:ReturnType<typeof capeTrafficService>;
   motorwayTraffic?:MotorwayTraffic;
-  private updateMotorwayTraffic?: (eye:ArrayLike<number>,rider?:MotorwayVehicle,showRider?:boolean)=>void;
+  private updateMotorwayTraffic?: (eye:ArrayLike<number>,outside:OutsideSphere,rider?:MotorwayVehicle,showRider?:boolean)=>void;
   private updateAircraft?: (seconds:number)=>void;
   private facadeProbe?:GPUTexture;
   private facadeMaterial?:ReturnType<typeof acquireFacadeMaterial>;
+  private sidewalkMaterial?:ReturnType<typeof acquireFacadeMaterial>;
   private vehicleMaterials?:ReturnType<typeof createVehicleMaterials>;
   private vehicles?:ObalaVehicleAdapter;
-  private headlampSources:((eye:ArrayLike<number>,out:HeadlampCandidate[],rider?:MotorwayVehicle)=>void)[]=[];
+  private headlampSources:((eye:ArrayLike<number>,outside:OutsideSphere,out:HeadlampCandidate[],rider?:MotorwayVehicle)=>void)[]=[];
   private palmLamp?:{update(eye:ArrayLike<number>,enabled:boolean):void;destroy():void};
   private curtainAtlases=new Map<string,ReturnType<typeof curtainAtlas>>();
   private signTextures:GPUTexture[]=[];
   private spillMaps:GPUTexture[]=[];
-  constructor(private readonly waterfrontFinish=true){}
+  constructor(private readonly waterfrontFinish=true,private season:Season="summer"){}
+  private staging=true;
+  activate(){this.staging=false;}
+  setRoadLightSolids(query:RoadLightSolids){this.vehicles?.setRoadLightSolids(query);}
   setSunDirection(direction:readonly number[]) {
     this.sunDirection=[direction[0],direction[1],direction[2]];
   }
@@ -163,6 +178,28 @@ export class WorldRenderer {
   private landscape?: ReturnType<typeof import("./groundBake.ts").bakeGround>;
   private groundDetail?: GroundDetail;
   private windMaterials: {setWindSwayMaxRadians(value:number):void; amplitude:number}[] = [];
+  private woodyBatches:Batch[]=[];
+  private woodyWind:typeof this.windMaterials=[];
+  private buildSeason?: (season:Season,active:()=>boolean)=>Promise<boolean>;
+  private seasonRequest=0;
+  private pendingSeason?:Season;
+  private groundSeason:((season:Season)=>void)[]=[];
+  async setSeason(season:Season){
+    if(this.disposed || !this.buildSeason || season===this.pendingSeason || season===this.season && !this.pendingSeason)return;
+    const revision=++this.seasonRequest;
+    if(season===this.season){this.pendingSeason=undefined;return;}
+    this.pendingSeason=season;
+    try {
+      const active=()=>!this.disposed && revision===this.seasonRequest;
+      if(await this.buildSeason(season,active) && active()){
+        this.season=season;
+        for(const update of this.groundSeason)update(season);
+        this.show();
+      }
+    }finally{
+      if(revision===this.seasonRequest)this.pendingSeason=undefined;
+    }
+  }
   private updateUnderstorey?: (eye:ArrayLike<number>,focal:number,outside:OutsideSphere)=>void;
   private vegetationViews: {
     batch: Batch; plants: Plant[]; cells:ReturnType<typeof groundPlantCells>; matrices: Float32Array[]; tints: number[][];
@@ -185,12 +222,14 @@ export class WorldRenderer {
   private trackbed?:ReturnType<typeof regionalTrackbedMaterial>;
   private motorwaySurface?:ReturnType<typeof motorwayAsphalt>;
   private lastHeight=0;
+  private lastTreeViewportHeight=0;
   private lastTime?:TimeOfDay;
   private lastWalking=false;
   private lastViewProjection=new Float32Array(16);
   private lastEye = [Infinity, Infinity, Infinity];
-  updateVegetation(camera:SceneCamera, walking:boolean, viewportHeight:number,shadowExtent=144,rider?:MotorwayVehicle,showRider=false) {
+  updateVegetation(camera:SceneCamera, walking:boolean, viewportHeight:number,shadowExtent=144,rider?:MotorwayVehicle,showRider=false,drivingPosition?:XZ,treeViewportHeight=viewportHeight) {
     const {position:eye,target,viewProjectionMatrix,projectionMatrix}=camera;
+    const {outsideSphere}=createCameraFrustum(viewProjectionMatrix);
     for (const [hinge,leaf] of this.entranceLeaves) {
       const fraction=entryOpenFraction(hinge,eye,walking);
       if(fraction===leaf.fraction)continue;
@@ -205,40 +244,39 @@ export class WorldRenderer {
     const tunnelLights=this.tunnelIllumination?.activeLights??0;
     const covered=tunnelLights>0 && !!this.terrain && this.terrain.surface(eye[0],eye[2])>eye[1]+2;
     this.vehicleMaterials?.setCovered(covered);
-    this.vehicles?.setCovered(covered);
     if(this.layers.roads)this.updateTrain?.(performance.now()/1000);
     if(this.layers.roads)this.updateFerry?.(performance.now()/1000);
     if(this.layers.roads)this.updateBus?.(performance.now()/1000);
-    if(this.layers.roads)this.updateCapeTraffic?.(performance.now()/1000);
-    if(this.layers.roads)this.updateMotorwayTraffic?.(eye,rider,showRider);
+    const trafficTime=performance.now()/1000;
+    if(this.layers.roads)this.updateCapeTraffic?.(trafficTime,eye,target,walking&&!drivingPosition,outsideSphere);
+    if(this.layers.roads)this.updateMotorwayTraffic?.(eye,outsideSphere,rider,showRider);
     if(this.vehicles){
       const beamsActive=this.time!=="day"&&this.layers.roads;
       if(beamsActive){
         const candidates:HeadlampCandidate[]=[];
-        for(const collect of this.headlampSources)collect(eye,candidates,rider);
+        for(const collect of this.headlampSources)collect(eye,outsideSphere,candidates,rider);
         this.vehicles.updateHeadlamps(candidates,true,this.time==="night"?1:.6);
       }else{
         this.vehicles.updateHeadlamps([],false);
       }
     }
     if(this.layers.roads)this.updateAircraft?.(performance.now()/1000);
-    if(this.layers.roads)this.updateCityFixtures?.(eye,performance.now()/1000);
+    if(this.layers.roads)this.updateCityFixtures?.(eye,trafficTime);
     const dx=target[0]-eye[0],dy=target[1]-eye[1],dz=target[2]-eye[2],len=Math.hypot(dx,dy,dz)||1;
     const groundVisible=this.layers.terrain&&!this.layers.slope;
     this.groundDetail?.update(walking?eye:target,groundVisible&&(walking||len<100),
-      groundVisible&&!walking&&len<1250?Math.min(195,Math.max(40,len*.42)):0);
+      groundVisible&&!walking&&len<1250?Math.min(195,Math.max(40,len*.42)):0,drivingPosition);
     const moved=Math.hypot(eye[0]-this.lastEye[0],eye[1]-this.lastEye[1],eye[2]-this.lastEye[2])>=0.5;
-    if(moved || viewportHeight!==this.lastHeight || this.lastTime!==this.time || walking!==this.lastWalking ||
+    if(moved || viewportHeight!==this.lastHeight || treeViewportHeight!==this.lastTreeViewportHeight || this.lastTime!==this.time || walking!==this.lastWalking ||
       viewProjectionMatrix.some((value,i)=>value!==this.lastViewProjection[i])) {
       this.lastViewProjection.set(viewProjectionMatrix);this.lastWalking=walking;
-      this.lastHeight=viewportHeight;this.lastTime=this.time;
-      const {outsideSphere}=createCameraFrustum(viewProjectionMatrix);
+      this.lastHeight=viewportHeight;this.lastTreeViewportHeight=treeViewportHeight;this.lastTime=this.time;
       const fx=viewProjectionMatrix[3],fy=viewProjectionMatrix[7],fz=viewProjectionMatrix[11];
       const v=1/Math.abs(projectionMatrix[5]),u=1/Math.abs(projectionMatrix[0]),focal=viewportHeight/(2*v);
       this.updateUnderstorey?.(eye,focal,outsideSphere);
       const shadowReach=this.time==="dusk"?5:2.5;
       for(const forest of this.forests.values())
-        forest.update(eye,fx,fy,fz,focal,outsideSphere,shadowReach);
+        forest.update(eye,fx,fy,fz,treeLodViewportScale*treeViewportHeight/(2*v),outsideSphere,shadowReach);
       this.updateTown?.(eye,outsideSphere,shadowReach);
       this.water?.updateView(eye,fx,fy,fz,focal,outsideSphere);
       for(const view of this.rockViews){
@@ -344,7 +382,8 @@ export class WorldRenderer {
   setWind(strength:number) {
     this.windStrength=strength;this.updateFieldWind();
     this.water?.setWind(strength);
-    for (const wind of this.windMaterials) wind.setWindSwayMaxRadians(wind.amplitude * strength);
+    for (const group of [this.windMaterials,this.woodyWind])
+      for (const wind of group) wind.setWindSwayMaxRadians(wind.amplitude * strength);
   }
   private panes: StandardMesh[] = [];
   private glassTriangles = 0;
@@ -374,12 +413,14 @@ export class WorldRenderer {
     prepared: NeighborhoodFinishes,
     plants: Plant[],
     cover: Uint8Array<ArrayBuffer>, geology: Uint8Array<ArrayBuffer>,
-    waterMesh:WaterMesh,initialView?:string,
+    waterMesh:WaterMesh,initialView?:string,reflectionUrl?:URL,walkGrid?:CityWalkGrid,
   ): Promise<boolean> {
     let lastYield = performance.now();
+    const scheduler=(globalThis as typeof globalThis & {scheduler?:{yield():Promise<void>}}).scheduler;
     const yieldFrame = async () => {
       if (performance.now() - lastYield > 4) {
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        if(scheduler?.yield)await scheduler.yield();
+        else await new Promise((resolve) => setTimeout(resolve, 0));
         lastYield = performance.now();
       }
     };
@@ -402,6 +443,7 @@ export class WorldRenderer {
       shadow = layer === "buildings" || layer === "fences",
       deferred = false,
       capacity = matrices.length,
+      batches?:Batch[],
     ) => {
       if (!current() || (typeof data !== "string" && !data.positions.length))
         return;
@@ -428,7 +470,7 @@ export class WorldRenderer {
             ? 12
             : (data.indices?.length ?? data.positions.length / 3) / 3,
       };
-      this.batches.push(b);
+      (batches??this.batches).push(b);
       if (!deferred){
         const common=rgb(color);
         for(let i=0;i<matrices.length;i++){
@@ -462,7 +504,12 @@ export class WorldRenderer {
       resizeSlot(group.details,count);
       resizeSlot(group.paint,count);
       resizeSlot(group.glass,count);
+      for(const wheel of group.wheels){
+        resizeSlot(wheel.rotating,count*wheel.mounts.length);
+        resizeSlot(wheel.caliper,count*wheel.steered.length);
+      }
     };
+    const brakeWhite=[1,1,1,1] as const;
     const region=world.region;
     const airports=region?.airports;
     const routeFlight=airports?.routes[0]?.flight;
@@ -507,6 +554,11 @@ export class WorldRenderer {
           islandPlanePaints.push(parkedIslandPlanes.length%2===0?"#347880":"#a54c3e");
         }
       }
+      const helipad=airportDimensions(true,majorAirport.length);
+      const rescueStand=airportPoint(majorAirport,-helipad.apronHalf+9,helipad.back-14);
+      rescueStand[1]+=.19;
+      const rescueHeading=airportPoint(majorAirport,-helipad.apronHalf+9,helipad.apronStart);
+      const rescueYaw=Math.atan2(rescueHeading[2]-rescueStand[2],rescueHeading[0]-rescueStand[0]);
       // Two cruising airliners over the regional airport, bay, and island skyline.
       const bayCenter=world.region?.ferry
         ?[(world.region.ferry.terminals[0].berth[0]+world.region.ferry.terminals[1].berth[0])*.5,
@@ -527,6 +579,21 @@ export class WorldRenderer {
         const bank=o.dir*.14;
         return airportAircraftMatrix(IDENTITY,{position:[x,o.alt+8*Math.sin(a*2),z],yaw,pitch:0,bank});
       };
+      const [rx,rz]=[490,390];
+      const [cx,,cz]=majorAirport.center;
+      let rescueAltitude=majorAirport.center[1]+105;
+      for(let i=0;i<32;i++){
+        const angle=i*Math.PI/16;
+        const surface=t.surface(cx+rx*Math.cos(angle),cz+rz*Math.sin(angle));
+        rescueAltitude=Math.max(rescueAltitude,surface+85);
+      }
+      const rescueOrbit={cx,cz,rx,rz,alt:rescueAltitude,omega:.042,phase:2.4,dir:1,paint:"#bd482f"};
+      const rescueBatch=await vehicles.createModelBatch("helicopter",VEHICLE_SEEDS.helicopter[0],{
+        matrices:[
+          airportAircraftMatrix(IDENTITY,{position:rescueStand,yaw:rescueYaw,pitch:0,bank:0}),
+          orbitPose(rescueOrbit,0),
+        ],
+      });
       const airlinerFlightStart=parkedAirliners.length;
       for(const orbit of cruiseOrbits){
         parkedAirliners.push(orbitPose(orbit,0));
@@ -544,10 +611,11 @@ export class WorldRenderer {
           paints:airlinerPaints,
         })
         :undefined;
-      if((islandBatch&&islandFlightOffsets.length)||(airlinerBatch&&cruiseOrbits.length)){
+      if(rescueBatch||(islandBatch&&islandFlightOffsets.length)||(airlinerBatch&&cruiseOrbits.length)){
         const epoch=performance.now()/1000;
         this.updateAircraft=now=>{
           const elapsed=now-epoch;
+          if(rescueBatch)vehicles.setInstancePose(rescueBatch,1,orbitPose(rescueOrbit,elapsed));
           if(islandBatch){
             for(let i=0;i<islandFlightOffsets.length;i++){
               const pose=airportFlightPose(airports,elapsed+islandFlightOffsets[i]);
@@ -617,7 +685,10 @@ export class WorldRenderer {
       }
     }
     if(region){
-      const motorway=motorwayTrafficService(region.roads,(x,z)=>t.surface(x,z),world.settings.seed,region.streetFixtures?.signals);
+      const motorway=motorwayTrafficService(region.roads,(x,z)=>t.surface(x,z),world.settings.seed,region.streetFixtures?.signals,
+        junction=>this.capeTraffic?.junctionOccupied(junction)??false,
+        (road,forward,lane)=>this.capeTraffic?.vehiclesOnLane(road,forward,lane)??[],
+        (head,seconds,turn)=>(this.capeTraffic?.signals?.vehicleColor??signalColor)(head,seconds,turn));
       if(motorway){
         this.motorwayTraffic=motorway;
         const capacity=48;
@@ -629,10 +700,11 @@ export class WorldRenderer {
           motorwaySpecs.push({kind,seed,part:"body"});
         for(const seed of VEHICLE_SEEDS.tractor)motorwaySpecs.push({kind:"tractor",seed,part:"tractor"});
         for(const seed of VEHICLE_SEEDS.trailer)motorwaySpecs.push({kind:"trailer",seed,part:"trailer"});
-        const streams:Map<string,{batch:VehicleModelBatch;part:"body"|"tractor"|"trailer";slot:number}>=new Map();
+        type MotorwayBatch={batch:VehicleModelBatch;part:"body"|"tractor"|"trailer";slot:number;brakeSlot:number};
+        const streams=new Map<string,MotorwayBatch>();
         for(const spec of motorwaySpecs){
-          const group=await vehicles.createModelBatch(spec.kind,spec.seed,{capacity});
-          if(group)streams.set(`${spec.kind}:${spec.seed}`,{batch:group,part:spec.part,slot:0});
+          const group=await vehicles.createModelBatch(spec.kind,spec.seed,{capacity,brakeLights:true,animateWheels:true});
+          if(group)streams.set(`${spec.kind}:${spec.seed}`,{batch:group,part:spec.part,slot:0,brakeSlot:0});
         }
         const assignments=new WeakMap<MotorwayVehicle,{bodyKey?:string;tractorKey?:string;trailerKey?:string}>();
         let nextVariant=0;
@@ -656,43 +728,47 @@ export class WorldRenderer {
           return assigned;
         };
         for(const car of motorway.cars)assignMotorway(car);
-        this.updateMotorwayTraffic=(eye,rider,showRider)=>{
+        this.updateMotorwayTraffic=(eye,outside,rider,showRider)=>{
           const visible:{car:MotorwayVehicle;distance:number}[]=[];
           for(const car of motorway.cars){
             if(car===rider?!showRider:!car.active)continue;
             const [x,y,z]=motorway.point(car),distance=(x-eye[0])**2+(y-eye[1])**2+(z-eye[2])**2;
-            if(distance<=1800**2)visible.push({car,distance});
+            // Leave room for near vehicle shadows at the edge of frame.
+            if(distance<=1800**2&&(distance<=120**2||!outside(x,y+1,z,24)))visible.push({car,distance});
           }
           visible.sort((a,b)=>Number(b.car===rider)-Number(a.car===rider)||a.distance-b.distance);
-          for(const s of streams.values())s.slot=0;
+          for(const s of streams.values())s.slot=s.brakeSlot=0;
+          const place=(s:MotorwayBatch,car:MotorwayVehicle,paint:readonly number[])=>{
+            if(s.slot>=capacity)return;
+            const pose=motorway.matrix(car,s.part);
+            vehicles.writeDynamicSlot(s.batch,s.slot++,pose,paint,motorway.wheelMotion(car,s.part));
+            if(car.braking&&s.batch.brake)setInstance(s.batch.brake.mesh,s.brakeSlot++,pose,brakeWhite);
+          };
           for(const {car} of visible){
             const assigned=assignMotorway(car);
             const paint=colors[car.tint%colors.length];
             if(assigned.bodyKey){
               const s=streams.get(assigned.bodyKey);
-              if(s&&s.slot<capacity){
-                vehicles.writeDynamicSlot(s.batch,s.slot++,motorway.matrix(car,"body"),paint);
-              }
+              if(s)place(s,car,paint);
             }else{
               const tractor=assigned.tractorKey?streams.get(assigned.tractorKey):undefined;
-              if(tractor&&tractor.slot<capacity){
-                vehicles.writeDynamicSlot(tractor.batch,tractor.slot++,motorway.matrix(car,"tractor"),paint);
-              }
+              if(tractor)place(tractor,car,paint);
               const trailer=assigned.trailerKey?streams.get(assigned.trailerKey):undefined;
-              if(trailer&&trailer.slot<capacity){
-                vehicles.writeDynamicSlot(trailer.batch,trailer.slot++,motorway.matrix(car,"trailer"),trailerColors[car.tint%trailerColors.length]);
-              }
+              if(trailer)place(trailer,car,trailerColors[car.tint%trailerColors.length]);
             }
           }
-          for(const s of streams.values())resizeVehicleBatch(s.batch,s.slot);
+          for(const s of streams.values()){
+            resizeVehicleBatch(s.batch,s.slot);
+            resizeSlot(s.batch.brake,s.brakeSlot);
+          }
         };
-        this.headlampSources.push((eye,out,rider)=>{
-          const maxDistSq=170*170;
+        this.headlampSources.push((eye,outside,out,rider)=>{
+          const maxDistSq=vehicleBeamVisibilityDistance**2;
           for(const car of motorway.cars){
             if(!car.active&&car!==rider)continue;
             const [x,y,z]=motorway.point(car);
             const distSq=(x-eye[0])**2+(y-eye[1])**2+(z-eye[2])**2;
-            if(car!==rider&&distSq>maxDistSq)continue;
+            if(car!==rider&&(distSq>maxDistSq||outside(x,y+1,z,58)))continue;
             const assigned=assignMotorway(car);
             const kind:VehicleKind=assigned.bodyKey
               ?(assigned.bodyKey.split(":")[0] as VehicleKind)
@@ -702,14 +778,16 @@ export class WorldRenderer {
           }
         });
       }
-      const traffic=capeTrafficService(region,(x,z)=>t.surface(x,z));
+      const traffic=capeTrafficService(region,(x,z)=>t.surface(x,z),motorway?.junctionOccupied,motorway?.vehiclesOnLane,
+        motorway?.signalRequests);
       if(traffic){
+        this.capeTraffic=traffic;
         const grouped=new Map<string,{kind:VehicleKind;seed:number;paintable:boolean;cars:typeof traffic.cars}>();
         traffic.cars.forEach((car,index)=>{
           const resolved:VehicleKind=
             car.kind==="sedan"||car.kind==="wagon"?resolvePassengerKind(car.kind,index):car.kind;
           const seed=pickVehicleSeed(resolved,index);
-          const paintable=car.kind==="sedan"||car.kind==="wagon";
+          const paintable=car.kind==="sedan"||car.kind==="wagon"||car.kind==="van"||car.kind==="boxTruck"||car.kind==="scooter";
           const key=`${resolved}:${seed}`;
           let bucket=grouped.get(key);
           if(!bucket){
@@ -725,26 +803,54 @@ export class WorldRenderer {
           const group=await vehicles.createModelBatch(kind,seed,{
             matrices:poses,
             paints:paintable?cars.map(c=>c.paint):undefined,
+            brakeLights:true,
+            animateWheels:true,
           });
           if(group)streams.push({kind,batch:group,cars,poses,changed:cars.map(()=>({edge:-1,d:-Infinity,turning:false}))});
         }
-        this.updateCapeTraffic=now=>{
-          traffic.tick(now);
-          for(const {batch:group,cars,poses,changed} of streams)cars.forEach((car,i)=>{
-            const old=changed[i];
-            if(old.edge===car.edge&&old.turning===car.turning&&Math.abs(old.d-car.d)<.018)return;
-            old.edge=car.edge;old.turning=car.turning;old.d=car.d;
-            const pose=traffic.matrix(car);
-            poses[i]=pose;
-            vehicles.setInstancePose(group,i,pose);
-          });
+        const walkers=traffic.pedestrians;
+        type WalkerPart=Parameters<typeof crossingWalkerMesh>[0];
+        const figures=new Map<WalkerPart,{batch:Batch;count:number}>();
+        const sidewalkFloor=walkers&&walkGrid?.surveyed?walkFromGrid(walkGrid.surveyed,true):undefined;
+        if(walkers)for(const part of ["head","coat","arm","leg"] as const){
+          const capacity=walkers.capacity*(part==="arm"||part==="leg"?2:1);
+          const mesh=await batch(crossingWalkerMesh(part),"roads","#ffffff",[],undefined,true,true,capacity);
+          if(mesh)figures.set(part,{batch:this.batches.at(-1)!,count:0});
+        }
+        this.updateCapeTraffic=(now,eye,target,onFoot,outside)=>{
+          traffic.tick(now,onFoot?eye:undefined,onFoot?target:undefined);
+          for(const figure of figures.values())figure.count=0;
+          for(const person of walkers?.walkers??[]){
+            const [x,y,z]=person.position;
+            if((x-eye[0])**2+(y-eye[1])**2+(z-eye[2])**2>240**2||outside(x,y+.9,z,2))continue;
+            const floor=sidewalkFloor?.(x,z,y)||t.surface(x,z)+.035;
+            drawCrossingWalker(person,floor,(part,m,tint)=>{
+              const figure=figures.get(part);
+              if(figure)setInstance(figure.batch.mesh,figure.count++,m,tint);
+            });
+          }
+          for(const figure of figures.values())resizeSlot(figure.batch,figure.count);
+          for(const {batch:group,cars,poses,changed} of streams){
+            const brake=group.brake;
+            let brakeSlot=0;
+            cars.forEach((car,i)=>{
+              const old=changed[i];
+              if(old.edge!==car.edge||old.turning!==car.turning||Math.abs(old.d-car.d)>=.018){
+                old.edge=car.edge;old.turning=car.turning;old.d=car.d;
+                poses[i]=traffic.matrix(car);
+                vehicles.setInstancePose(group,i,poses[i],undefined,traffic.wheelMotion(car));
+              }
+              if(car.braking&&brake)setInstance(brake.mesh,brakeSlot++,poses[i],brakeWhite);
+            });
+            resizeSlot(brake,brakeSlot);
+          }
         };
-        this.headlampSources.push((eye,out)=>{
-          const maxDistSq=145*145;
+        this.headlampSources.push((eye,outside,out)=>{
+          const maxDistSq=vehicleBeamVisibilityDistance**2;
           for(const {kind,poses} of streams){
             for(const m of poses){
               const distSq=(m[12]-eye[0])**2+(m[13]-eye[1])**2+(m[14]-eye[2])**2;
-              if(distSq<=maxDistSq)out.push({kind,matrix:m,distanceSq:distSq});
+              if(distSq<=maxDistSq&&!outside(m[12],m[13]+1,m[14],52))out.push({kind,matrix:m,distanceSq:distSq});
             }
           }
         });
@@ -755,29 +861,43 @@ export class WorldRenderer {
       if(lines.length){
         const services=lines.flatMap(line=>{
           const bus=harborBusService(line,(x,z)=>t.surface(x,z));
-          return [0,bus.period/2].map(delay=>({bus,delay,last:-Infinity}));
+          return [0,bus.period/2].map(delay=>({bus,delay,last:bus.position(delay),distance:0}));
         });
         const epoch=performance.now()/1000;
         const busPoses=services.map(({bus,delay})=>bus.matrix(bus.position(delay)));
         const fleet=await vehicles.createModelBatch("bus",VEHICLE_SEEDS.bus[0],{
           matrices:busPoses,
+          brakeLights:true,
+          animateWheels:true,
         });
         if(fleet){
           this.updateBus=now=>{
+            const brake=fleet.brake;
+            let brakeSlot=0;
             services.forEach((service,i)=>{
-              const {bus,delay}=service,d=bus.position(now-epoch+delay);
-              if(Math.abs(d-service.last)<.04)return;
-              service.last=d;
-              const pose=bus.matrix(d);
-              busPoses[i]=pose;
-              vehicles.setInstancePose(fleet,i,pose);
+              const {bus,delay}=service,time=now-epoch+delay,d=bus.position(time);
+              if(Math.abs(d-service.last)>=.04){
+                service.distance+=(d-service.last+bus.length)%bus.length;
+                service.last=d;
+                busPoses[i]=bus.matrix(d);
+                vehicles.setInstancePose(fleet,i,busPoses[i],undefined,{distance:service.distance,curvature:bus.curvature(d)});
+              }
+              if(brake){
+                const previous=bus.position(time-.1);
+                const recent=(d-previous+bus.length)%bus.length;
+                const earlier=(previous-bus.position(time-.2)+bus.length)%bus.length;
+                if(recent<.012||earlier-recent>.0065){
+                  setInstance(brake.mesh,brakeSlot++,busPoses[i],brakeWhite);
+                }
+              }
             });
+            resizeSlot(brake,brakeSlot);
           };
-          this.headlampSources.push((eye,out)=>{
-            const maxDistSq=150*150;
+          this.headlampSources.push((eye,outside,out)=>{
+            const maxDistSq=vehicleBeamVisibilityDistance**2;
             for(const m of busPoses){
               const distSq=(m[12]-eye[0])**2+(m[13]-eye[1])**2+(m[14]-eye[2])**2;
-              if(distSq<=maxDistSq)out.push({kind:"bus",matrix:m,distanceSq:distSq});
+              if(distSq<=maxDistSq&&!outside(m[12],m[13]+1,m[14],60))out.push({kind:"bus",matrix:m,distanceSq:distSq});
             }
           });
         }
@@ -849,24 +969,34 @@ export class WorldRenderer {
       const fnx=-fdz,fnz=fdx;
       // Bay boats cruise on smooth closed elliptical loops in deep bay water, clearing all bridges and never snapping 180°.
       type BoatLoop={cx:number;cz:number;rx:number;rz:number;ux:number;uz:number;vx:number;vz:number;omega:number;phase:number;dir:1|-1};
+      const boatLoop=(lateral:number,frac:number,rx:number,rz:number,depth:number,beam:number,draft:number,
+        speed:number,phase:number,dir:1|-1):BoatLoop|undefined=>{
+        const cx=fa[0]+fdx*fairwayLen*frac+fnx*lateral;
+        const cz=fa[2]+fdz*fairwayLen*frac+fnz*lateral;
+        if(!openWaterAt(cx,cz,depth,beam,draft))return;
+        for(let k=0;k<32;k++){
+          const ang=k*Math.PI*2/32,ca=Math.cos(ang),sa=Math.sin(ang);
+          for(const along of [-beam,0,beam]){
+            const px=cx+fdx*(rx+along)*ca+fnx*(rz+along)*sa;
+            const pz=cz+fdz*(rx+along)*ca+fnz*(rz+along)*sa;
+            if(!openWaterAt(px,pz,depth,beam,draft))return;
+          }
+        }
+        return {cx,cz,rx,rz,ux:fdx,uz:fdz,vx:fnx,vz:fnz,omega:speed/Math.max(rx,rz),phase,dir};
+      };
       const bayBoatLoops:BoatLoop[]=[];
       for(const [lateral,frac,rx,rz] of [
         [85,.46,85,32],[-85,.54,85,32],[150,.50,105,38],[-150,.50,105,38],[220,.48,110,42],[-220,.52,110,42],
       ] as const){
-        if(bayBoatLoops.length>=3)break;
-        const cx=fa[0]+fdx*fairwayLen*frac+fnx*lateral;
-        const cz=fa[2]+fdz*fairwayLen*frac+fnz*lateral;
-        let ok=openWaterAt(cx,cz,2.2,10,5.5);
-        for(let k=0;k<24&&ok;k++){
-          const ang=k*Math.PI*2/24,ca=Math.cos(ang),sa=Math.sin(ang);
-          const px=cx+fdx*rx*ca+fnx*rz*sa,pz=cz+fdz*rx*ca+fnz*rz*sa;
-          if(!openWaterAt(px,pz,2.2,11,5.5))ok=false;
-        }
-        if(ok){
-          const dir:1|-1=bayBoatLoops.length%2===0?1:-1;
-          bayBoatLoops.push({cx,cz,rx,rz,ux:fdx,uz:fdz,vx:fnx,vz:fnz,
-            omega:(3.6+bayBoatLoops.length*.45)/Math.max(rx,rz),phase:bayBoatLoops.length*2.1,dir});
-        }
+        const i=bayBoatLoops.length;
+        if(i>=3)break;
+        const loop=boatLoop(lateral,frac,rx,rz,2.2,11,5.5,3.6+i*.45,i*2.1,i%2===0?1:-1);
+        if(loop)bayBoatLoops.push(loop);
+      }
+      let carFerryLoop:BoatLoop|undefined;
+      for(const lateral of [265,-265,345,-345,430,-430,510,-510]){
+        carFerryLoop=boatLoop(lateral,.53,90,35,3.1,14,8,4.8,1.3,1);
+        if(carFerryLoop)break;
       }
       // Cargo ships (14 m air-draft, 38 m length) cruise ONLY along one-way open-ocean shipping lanes
       // outside enclosed bays and well clear of all bridges, never reversing or flipping 180°.
@@ -902,16 +1032,33 @@ export class WorldRenderer {
           cargoShipLanes.push({a:cand.a,b:cand.b,speed:3.8+cargoShipLanes.length*.45,phase:.28+cargoShipLanes.length*.42});
         }
       }
+      let cargoLoop:BoatLoop|undefined;
+      if(!cargoShipLanes.length){
+        // Some coastlines have clear offshore water without a map-wide straight lane.
+        cargoLoopSearch: for(const lateral of [440,-440,620,-620,820,-820,1120,-1120,1460,-1460]){
+          for(const fraction of [1,.5,1.5,2,2.75,0,-.5]){
+            const loop=boatLoop(lateral,fraction,420,140,4,36,16,5.3,1.3,1);
+            if(loop&&reachesOpenSea(loop.cx,loop.cz,4,36,16)){
+              cargoLoop=loop;
+              break cargoLoopSearch;
+            }
+          }
+        }
+      }
       const bayBoatBatch=bayBoatLoops.length
         ?await vehicles.createModelBatch("bayBoat",VEHICLE_SEEDS.bayBoat[0],{
           matrices:bayBoatLoops.map(()=>IDENTITY),
           paints:["#205d78","#a54c3e","#4c6d61"].slice(0,bayBoatLoops.length),
         })
         :undefined;
-      const cargoBatch=cargoShipLanes.length
+      const carFerryBatch=carFerryLoop
+        ?await vehicles.createModelBatch("carFerry",VEHICLE_SEEDS.carFerry[0],{matrices:[IDENTITY]})
+        :undefined;
+      const cargoCount=cargoShipLanes.length+Number(!!cargoLoop);
+      const cargoBatch=cargoCount
         ?await vehicles.createModelBatch("cargoShip",VEHICLE_SEEDS.cargoShip[0],{
-          matrices:cargoShipLanes.map(()=>IDENTITY),
-          paints:["#243d54","#6e3028"].slice(0,cargoShipLanes.length),
+          matrices:Array.from({length:cargoCount},()=>IDENTITY),
+          paints:["#243d54","#6e3028"].slice(0,cargoCount),
         })
         :undefined;
       const writeVessel=(group:VehicleModelBatch,slot:number,x:number,y:number,z:number,heading:number,mat:Float32Array)=>{
@@ -922,8 +1069,17 @@ export class WorldRenderer {
         mat[12]=x;mat[13]=y;mat[14]=z;mat[15]=1;
         vehicles.setInstancePose(group,slot,mat);
       };
-      if(ferryBatch||bayBoatBatch||cargoBatch){
+      if(ferryBatch||bayBoatBatch||carFerryBatch||cargoBatch){
         const vesselTransform=IDENTITY.slice();
+        const writeBoatLoop=(batch:VehicleModelBatch,slot:number,b:BoatLoop,seconds:number)=>{
+          const ang=b.phase+b.dir*b.omega*seconds,ca=Math.cos(ang),sa=Math.sin(ang);
+          const x=b.cx+b.ux*b.rx*ca+b.vx*b.rz*sa;
+          const z=b.cz+b.uz*b.rx*ca+b.vz*b.rz*sa;
+          const vx=(-b.ux*b.rx*sa+b.vx*b.rz*ca)*b.dir;
+          const vz=(-b.uz*b.rx*sa+b.vz*b.rz*ca)*b.dir;
+          const y=ferry.water+.04+.075*Math.sin(seconds*2.1+b.phase);
+          writeVessel(batch,slot,x,y,z,Math.atan2(vz,vx),vesselTransform);
+        };
         this.updateFerry=seconds=>{
           if(ferryBatch){
             const {point,yaw,period,half}=ferryPose(ferry,seconds);
@@ -936,17 +1092,10 @@ export class WorldRenderer {
             writeVessel(ferryBatch,0,point[0],point[1],point[2],heading,vesselTransform);
           }
           if(bayBoatBatch){
-            for(let i=0;i<bayBoatLoops.length;i++){
-              const b=bayBoatLoops[i],ang=b.phase+b.dir*b.omega*seconds;
-              const ca=Math.cos(ang),sa=Math.sin(ang);
-              const x=b.cx+b.ux*b.rx*ca+b.vx*b.rz*sa;
-              const z=b.cz+b.uz*b.rx*ca+b.vz*b.rz*sa;
-              const vx=(-b.ux*b.rx*sa+b.vx*b.rz*ca)*b.dir;
-              const vz=(-b.uz*b.rx*sa+b.vz*b.rz*ca)*b.dir;
-              const y=ferry.water+.04+.075*Math.sin(seconds*2.1+b.phase);
-              writeVessel(bayBoatBatch,i,x,y,z,Math.atan2(vz,vx),vesselTransform);
-            }
+            bayBoatLoops.forEach((loop,i)=>writeBoatLoop(bayBoatBatch,i,loop,seconds));
           }
+          if(carFerryBatch&&carFerryLoop)writeBoatLoop(carFerryBatch,0,carFerryLoop,seconds);
+          if(cargoBatch&&cargoLoop)writeBoatLoop(cargoBatch,0,cargoLoop,seconds);
           if(cargoBatch){
             for(let i=0;i<cargoShipLanes.length;i++){
               const l=cargoShipLanes[i],dx=l.b[0]-l.a[0],dz=l.b[1]-l.a[1],len=Math.hypot(dx,dz)||1;
@@ -984,7 +1133,8 @@ export class WorldRenderer {
     const landscape = this.landscape = materials.bakeLandscape(cover,geology,trails,undefined,undefined,undefined,
       world.region?planBlockGround(world.region):undefined);
     this.groundDetail = new GroundDetail(materials,cover,geology,trails,this.landscape,scene.getEngine().getDevice());
-    const lamps=streetLamps(world,t);
+    const sidewalk=walkGrid?.surveyed?walkFromGrid(walkGrid.surveyed,true):undefined;
+    const lamps=streetLamps(world,t,sidewalk);
     const transport=region?transitLighting(region):{runway:[],platforms:[]};
     for(const parts of [transport.runway,transport.platforms]){
       if(!parts.length)continue;
@@ -999,7 +1149,9 @@ export class WorldRenderer {
     if(fixtures)this.updateCityFixtures=await buildCityFixtureRenderer(scene,fixtures,async(data,capacity,casts)=>{
       const mesh=await batch(data,"roads","#ffffff",[],undefined,casts,true,capacity);
       if(mesh)return this.batches.at(-1);
-    },b=>b.mesh.setInstanceCount(this.visibleCount(b)));
+    },b=>b.mesh.setInstanceCount(this.visibleCount(b)),
+    junction=>Boolean(this.capeTraffic?.junctionOccupied(junction)||this.motorwayTraffic?.junctionOccupied(junction)),
+    this.capeTraffic?.signals);
     const {bodies,lenses}=streetFixtures(lamps);
     if(lamps.length) {
       await batch("cube","roads","#58605e",bodies.map(p=>partMatrix(p,0)),bodies.map(p=>p.tint!),true);
@@ -1157,7 +1309,10 @@ export class WorldRenderer {
       await surfaceBatches("motorwayAsphalt","#ffffff",mesh=>this.motorwaySurface!.apply(mesh));
       await surfaceBatches("waterfrontAsphalt","#ffffff",mesh=>this.motorwaySurface!.apply(mesh,false,this.waterfrontFinish));
     }
-    await surfaceBatches("sidewalks","#d8d5cd",paving);
+    await surfaceBatches("sidewalks",sidewalkConcreteColor,mesh=>{
+      this.sidewalkMaterial??=acquireFacadeMaterial(scene.getEngine().getDevice(),"sidewalk");
+      this.sidewalkMaterial.apply(mesh);
+    });
     await surfaceBatches("waterfrontWalk",this.waterfrontFinish?"#ddd3c2":"#d8d5cd",mesh=>{
       paving(mesh);
       if(this.waterfrontFinish){
@@ -1165,8 +1320,8 @@ export class WorldRenderer {
         surface.setNormalStrength(.68);surface.setRoughness(.89);
       }
     });
-    await surfaceBatches("sidewalkJoints","#736e64");
-    await surfaceBatches("curbs","#b4b2a9");
+    await surfaceBatches("sidewalkJoints","#67727a");
+    await surfaceBatches("curbs","#b6bfc3");
     await surfaceBatches("access","#c6bda7");
     await surfaceBatches("marks","#e9d9a0");
     await surfaceBatches("cityCrossings","#e5e4db");
@@ -1183,6 +1338,7 @@ export class WorldRenderer {
       await surfaceBatches("tunnelAsphalt","#ffffff",mesh=>{this.motorwaySurface!.apply(mesh,true);finish.apply(mesh,false);});
     }
     await surfaceBatches("safetyRail","#ffffff",mesh=>applySurface(mesh,{color:"#9ca5aa",metallic:.58,roughness:.38}),"roads",true);
+    await surfaceBatches("sidewalkGuards","#ffffff",mesh=>applySurface(mesh,{color:sidewalkGuardColor,metallic:.38,roughness:.55}),"roads",true);
     if(surfaces.boundaryFence.length){
       this.motorwayFence=motorwayFenceMaterial(scene.getEngine().getDevice());
       await surfaceBatches("boundaryFence","#ffffff",mesh=>this.motorwayFence!.apply(mesh));
@@ -1297,11 +1453,14 @@ export class WorldRenderer {
     }
 
     if(world.region) {
-      this.facadeProbe=await cityReflection(scene.getEngine().getDevice(),world.region,t);
+      const device=scene.getEngine().getDevice();
+      this.facadeProbe=reflectionUrl?await tryBakedReflection(reflectionUrl,
+        packet=>uploadCityReflection(device,packet.field,packet.volumes)):undefined;
+      if(!current()){this.destroy();return false;}
+      this.facadeProbe??=await cityReflection(device,world.region,t);
       if(!current()){this.destroy();return false;}
       const probe=this.facadeProbe.createView();
       this.vehicleMaterials?.setReflection(probe);
-      this.vehicles?.setReflection(probe);
       const windows=windowAtlas(scene.getEngine().getDevice());
       this.curtainAtlases.set("street-glazing",windows);
       const townGlass=this.townGlass=new TownGlass(scene,world.region,mesh=>{
@@ -1363,20 +1522,91 @@ export class WorldRenderer {
       const group=species.get(plant.kind);
       if(group)group.push(plant);else species.set(plant.kind,[plant]);
     }
-    const bindWind=(mesh:InstancedMesh,amplitude:number,profile:number)=>{
+    const bindWind=(mesh:InstancedMesh,amplitude:number,profile:number,wind=this.windMaterials)=>{
       const material=mesh.getMaterial() as {setGpuInstanceAnimation(mode:number,speed:number):void;setWindSwayMaxRadians(value:number):void};
       // All plants use one clock. The spare animation parameter identifies their response.
       material.setGpuInstanceAnimation(2,profile);
       material.setWindSwayMaxRadians(amplitude*this.windStrength);
-      this.windMaterials.push({amplitude,setWindSwayMaxRadians:value=>material.setWindSwayMaxRadians(value)});
+      wind.push({amplitude,setWindSwayMaxRadians:value=>material.setWindSwayMaxRadians(value)});
     };
-    const models=await plantModels();
+    const treesBinding=await loadTreesBinding(scene).catch(error=>{
+      console.warn("Trees API materials unavailable, using local plant models",error);
+      return undefined;
+    });
+    const getModels=async(season:Season)=>{
+      const models=await plantModels(treesBinding?.api,season);
+      if(!treesBinding)return models;
+      try {await prepareTreesSurfaces(treesBinding.materials,models);return models;}
+      catch(error){
+        console.warn("Trees API textures unavailable, using native plants",error);
+        return plantModels(undefined,season);
+      }
+    };
+    const models=await getModels(this.season);
+    const isWoody=(kind:Plant["kind"])=>isTree(kind)||isShrub(kind);
+    const buildWoody=async(models:Awaited<ReturnType<typeof getModels>>,active:()=>boolean)=>{
+      const batches:Batch[]=[],wind:typeof this.windMaterials=[];
+      const forests=new Map<Plant["kind"],ForestLod>();
+      let committed=false;
+      try{
+        for(const model of models){
+          if(!active() || !current() || this.disposed)return false;
+          if(!isWoody(model.kind))continue;
+          const selected=species.get(model.kind);
+          if(!selected?.length)continue;
+          const far=model.far || model.texture==="crown";
+          const mesh=await batch(model.mesh,"vegetation","#ffffff",[],undefined,!far && model.texture!=="trees-blossom",true,selected.length,batches);
+          if(!mesh || !active() || !current() || this.disposed)return false;
+          if(model.texture)materials.applyPlant(mesh,model.texture,treesBinding?.materials,model.treesFinish);
+          let forest=forests.get(model.kind);
+          if(!forest){forest=new ForestLod(selected,isShrub(model.kind),hasDetailedTreeCrown(model.kind));forests.set(model.kind,forest);}
+          const group=batches.at(-1)!;
+          const instance=mesh as unknown as {setInstanceColor(i:number,r:number,g:number,b:number,a:number):void};
+          const [red,green,blue]=rgb(model.color);
+          const tones=forest.tones;
+          forest.levels[far?"far":model.middle?"middle":"near"].sinks.push({
+            write:(slot,matrix,alpha,id)=>setInstance(mesh,slot,matrix,[red*tones[3*id],green*tones[3*id+1],blue*tones[3*id+2],alpha]),
+            tint:(slot,alpha,id)=>instance.setInstanceColor(slot,red*tones[3*id],green*tones[3*id+1],blue*tones[3*id+2],alpha),
+            resize:count=>{group.count=count;mesh.setInstanceCount(this.visibleCount(group));}
+          });
+          if(far)continue;
+          const {kind}=model;
+          if(kind==="willow")bindWind(mesh,.19,1.5,wind);
+          else if(kind==="palm")bindWind(mesh,.18,1.625,wind);
+          else if(kind==="fir" || kind==="pine")bindWind(mesh,.084,.75,wind);
+          else if(kind==="poplar")bindWind(mesh,.14,1.75,wind);
+          else bindWind(mesh,isShrub(kind)?.19:.135,1,wind);
+        }
+        if(!active() || !current() || this.disposed)return false;
+        const old=new Set(this.woodyBatches);
+        this.batches=this.batches.filter(group=>!old.has(group));
+        this.batches.push(...batches);
+        for(const group of old)group.mesh.destroy();
+        this.woodyBatches=batches;this.woodyWind=wind;this.forests=forests;
+        for(const item of wind)item.setWindSwayMaxRadians(item.amplitude*this.windStrength);
+        this.lastTreeViewportHeight=-1;
+        committed=true;
+        return true;
+      }finally{
+        if(!committed)for(const group of batches)group.mesh.destroy();
+      }
+    };
+    if(!await buildWoody(models,current)){this.destroy();return false;}
+    this.buildSeason=async(season,active)=>buildWoody(await getModels(season),active);
+    const seasonGround=(group:Batch,flowers:boolean)=>{
+      const material=group.mesh.getMaterial() as {setAlbedo(r:number,g:number,b:number,a:number):void};
+      const update=(season:Season)=>{
+        group.seasonHidden=flowers && season==="winter";
+        material.setAlbedo(...groundSeasonTint(season,flowers),1);
+      };
+      this.groundSeason.push(update);update(this.season);
+    };
     for (const model of models) {
+      if(isWoody(model.kind))continue;
       if (!current()) { this.destroy(); return false; }
       const selected = species.get(model.kind);
       if (!selected?.length) continue;
-      const woody=isTree(model.kind) || isShrub(model.kind);
-      const matrices = woody?[]:selected.map(({origin:[x,y,z],yaw,scale}) => {
+      const matrices = selected.map(({origin:[x,y,z],yaw,scale}) => {
         const c=Math.cos(yaw)*scale, s=Math.sin(yaw)*scale;
         return new Float32Array([c,0,-s,0, 0,scale,0,0, s,0,c,0, x,y,z,1]);
       });
@@ -1387,38 +1617,21 @@ export class WorldRenderer {
           if (model.texture === "trees-foliage") return dry>.55?"#d8c48a":dry>.28?"#e8e4be":"#ffffff";
           return dry>.55?"#b59a59":dry>.28?"#9a985f":"#738050";
         }) : undefined;
-      const far=model.far || model.texture==="crown";
-      const variable = woody || model.kind === "fern" || model.kind === "grass" || model.kind === "daisies" || model.kind === "gardenBed" || model.kind === "reeds";
+      const variable = model.kind === "fern" || model.kind === "grass" || model.kind === "daisies" || model.kind === "gardenBed" || model.kind === "reeds";
       let cells=plantCells.get(model.kind);
-      if(variable && !woody && !cells){cells=groundPlantCells(selected);plantCells.set(model.kind,cells);}
+      if(variable && !cells){cells=groundPlantCells(selected);plantCells.set(model.kind,cells);}
       const capacity=cells?.capacity??selected.length;
-      const mesh = await batch(model.mesh,"vegetation",model.color,matrices,colors,woody,variable,capacity);
+      const mesh = await batch(model.mesh,"vegetation",model.color,matrices,colors,false,variable,capacity);
       if (mesh) {
-        if (model.texture) materials.applyPlant(mesh,model.texture);
-        if (woody) {
-          let forest=this.forests.get(model.kind);
-          if(!forest){forest=new ForestLod(selected,isShrub(model.kind));this.forests.set(model.kind,forest);}
-          const batch=this.batches.at(-1)!;
-          const instance=mesh as unknown as {setInstanceColor(i:number,r:number,g:number,b:number,a:number):void};
-          const [red,green,blue]=rgb(model.color);
-          const tones=forest.tones;
-          forest.levels[far?"far":model.middle?"middle":"near"].sinks.push({
-            write:(slot,matrix,alpha,id)=>setInstance(mesh,slot,matrix,[red*tones[3*id],green*tones[3*id+1],blue*tones[3*id+2],alpha]),
-            tint:(slot,alpha,id)=>instance.setInstanceColor(slot,red*tones[3*id],green*tones[3*id+1],blue*tones[3*id+2],alpha),
-            resize:count=>{batch.count=count;mesh.setInstanceCount(this.visibleCount(batch));}
-          });
-        } else if (cells) this.vegetationViews.push({
+        if (model.texture) materials.applyPlant(mesh,model.texture,treesBinding?.materials,model.treesFinish);
+        const group=this.batches.at(-1)!;
+        seasonGround(group,model.texture==="flower");
+        if (cells) this.vegetationViews.push({
           batch:this.batches[this.batches.length-1], plants:selected, cells, matrices,
           tints:selected.map((_,i)=>rgb(colors?.[i] ?? model.color)),
           slots:new Int32Array(capacity).fill(-1), heights:new Float32Array(capacity),
         });
-        const kind=model.kind;
-        if(kind==="grass")bindWind(mesh,.35,1.25);
-        else if(kind==="willow")bindWind(mesh,.19,1.5);
-        else if(kind==="palm")bindWind(mesh,.18,1.625);
-        else if(kind==="fir" || kind==="pine")bindWind(mesh,.084,.75);
-        else if(kind==="poplar")bindWind(mesh,.14,1.75);
-        else if(woody)bindWind(mesh,isShrub(kind)?.19:.135,1);
+        if(model.kind==="grass")bindWind(mesh,.35,1.25);
         else bindWind(mesh,.32,2);
       }
     }
@@ -1431,6 +1644,7 @@ export class WorldRenderer {
         if(!mesh)continue;
         const group=this.batches.at(-1)!;
         if(kind==="flowers")materials.applyPlant(mesh,"flower");
+        seasonGround(group,kind==="flowers");
         sinks[kind]={
           write:(index,matrix,color)=>setInstance(mesh,index,matrix,color),
           resize:count=>{group.count=count;mesh.setInstanceCount(this.visibleCount(group));}
@@ -1614,6 +1828,7 @@ export class WorldRenderer {
     for (const b of this.batches) b.mesh.setInstanceCount(this.visibleCount(b));
   }
   private visibleCount(b: Batch) {
+    if(this.staging || b.seasonHidden)return 0;
     if(b.streetBed && this.layers.roads)return 0;
     if(b.culled || (b.quarter && (b.quarter==="near")!==(this.quarterNear || this.layers.section))) return 0;
     if(b.afterDark && this.time==="day") return 0;
@@ -1645,6 +1860,7 @@ export class WorldRenderer {
     this.groundDetail?.destroy();
     this.facadeProbe?.destroy();this.facadeProbe=undefined;
     this.facadeMaterial?.release();this.facadeMaterial=undefined;
+    this.sidewalkMaterial?.release();this.sidewalkMaterial=undefined;
     this.vehicleMaterials?.destroy();this.vehicleMaterials=undefined;
     this.vehicles?.destroy();this.vehicles=undefined;
     this.headlampSources=[];
@@ -1652,6 +1868,7 @@ export class WorldRenderer {
     for(const atlas of this.curtainAtlases.values())atlas.texture.destroy();this.curtainAtlases.clear();
     this.updateCityFixtures=undefined;
     this.updateCapeTraffic=undefined;
+    this.capeTraffic=undefined;
     this.updateMotorwayTraffic=undefined;
     this.motorwayTraffic=undefined;
     for(const texture of this.signTextures)texture.destroy();
@@ -1668,7 +1885,7 @@ export class WorldRenderer {
     this.entranceLeaves.clear();
     this.landscape?.destroy();
     this.landscape=undefined;
-    this.windMaterials=[];this.updateUnderstorey=undefined;
+    this.windMaterials=[];this.woodyBatches=[];this.woodyWind=[];this.buildSeason=undefined;this.groundSeason=[];this.updateUnderstorey=undefined;
     this.vegetationViews=[];this.rockViews=[];this.pavementBounds=[];this.groundBounds=[];this.forests.clear();
   }
 }

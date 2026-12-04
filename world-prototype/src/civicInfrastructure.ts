@@ -7,11 +7,13 @@ import {excavation} from "./excavationMesh.ts";
 import type {MeshData} from "./geometry.ts";
 import type {Terrain} from "./terrain.ts";
 import {packCityWalk,walkFromGrid} from "./cityWalkGrid.ts";
-import {CAPE_WALK_LIFT,subtract,type Surface} from "./cityPavement.ts";
+import {CAPE_CURB_GUARD_DROP,CAPE_WALK_LIFT,type cityPavement,subtract,type Surface} from "./cityPavement.ts";
 import {invalidateBlockGround} from "./blockGround.ts";
 import {capeParking} from "./capeStationParking.ts";
 import type {BuildingPart} from "../../src/scene/buildingData.ts";
-import {capeCivicParcels,capeCivicStreets,capeCoreIds,capeCoreOpenSpaces,capeStreetTrees,layOutCapeCore} from "./capeCoreStreets.ts";
+import {capeCivicParcels,capeCivicStreets,capeCoreIds,capeCoreLocal,capeCoreOpenSpaces,capeStreetTrees,layOutCapeCore} from "./capeCoreStreets.ts";
+import {sidewalkGuards} from "./sidewalkGuards.ts";
+import {pavingContacts} from "./pavingContacts.ts";
 export {capeCoreOverview} from "./capeCoreStreets.ts";
 
 const xz = ([x,,z]:V3):XZ => [x,z];
@@ -46,8 +48,8 @@ function rectangle(x:number,z:number,half:number):XZ[] {
   return [[x-half,z-half],[x+half,z-half],[x+half,z+half],[x-half,z+half]];
 }
 
-type Finish="sidewalks"|"plazas"|"roads"|"cityCrossings"|"curbs"|"gardens";
-type Patch={polygon:XZ[];x:number;z:number;h:number;gx:number;gz:number;finish:Finish};
+type Finish="sidewalks"|"sidewalkJoints"|"plazas"|"roads"|"cityCrossings"|"curbs"|"gardens";
+type Patch={polygon:XZ[];x:number;z:number;h:number;gx:number;gz:number;finish:Finish;closedEdges?:boolean};
 const structural:Patch[]=[];
 const previewSurfaces=new Set<Patch>();
 const frontageGrades:Earthwork[]=[];
@@ -335,7 +337,8 @@ export function civicPlantingFootprints(world:World) {
   if(!hasCivicInfrastructure(world))return [];
   const region=world.region!;
   return [...(region.capeCorePreview?previewPatches:patches).map(p=>p.polygon),
-    ...(region.capeCoreAprons??[]).map(points=>points.map(xz))];
+    ...(region.capeCoreAprons??[]).map(points=>points.map(xz)),
+    ...(region.capeCourtDrives??[]).map(points=>points.map(xz))];
 }
 
 const legacyStationGrades=new Set(["cape-station-walk-bed","cape-station-parking-pad",
@@ -422,20 +425,104 @@ export function capeCoreWalkPatches(aprons:V3[][]=[]){
   }));
 }
 
-export function civicMeshes(terrain:Terrain,surfaces:Surface[]=[],preview=false,aprons:V3[][]=[]){
-  const layers:Record<Finish,MeshData>={sidewalks:blank(),plazas:blank(),roads:blank(),cityCrossings:blank(),curbs:blank(),gardens:blank()};
+type Footprints=Pick<import("./streetFootprints.ts").StreetFootprints,"areas"|"outside">;
+
+export function civicMeshes(terrain:Terrain,surfaces:Surface[]=[],preview=false,aprons:V3[][]=[],curbFaces:V3[][]=[],
+  publicWalks?:Footprints,roads?:Footprints,approaches:V3[][]=[],approachBounds?:Footprints,
+  curbDrops:ReturnType<typeof cityPavement>["curbDrops"]=[],
+  curbWallSides?:ReturnType<typeof cityPavement>["curbWallSides"],drives:V3[][]=[],
+  driveEdges:import("./capeGardenCourts.ts").CapeCourtDriveEdge[]=[],driveMarkings:XZ[][]=[]){
+  const layers:Record<Finish,MeshData>={sidewalks:blank(),sidewalkJoints:blank(),plazas:blank(),roads:blank(),
+    cityCrossings:blank(),curbs:blank(),gardens:blank()};
   const terrainCuts:ReturnType<typeof excavation>[]=[];
+  const outsidePublic=(p:Patch)=>publicWalks?.outside(p.polygon).map(polygon=>({...p,polygon}))??[p];
   const surveyed:Patch[]=surfaces.filter(s=>s.surveyed).map(s=>({...s,
-    finish:s.kind==="curb"?"curbs":s.kind==="medianSoil"?"gardens":"sidewalks",
+    finish:s.kind==="curb"||s.kind==="curbCap"?"curbs":s.kind==="medianSoil"?"gardens":
+      s.kind==="warning"?"sidewalkJoints":"sidewalks",
+    closedEdges:s.kind==="curbCap",
   }));
-  const cityAprons=capeCoreWalkPatches(aprons);
-  const combined=[...(preview?previewPatches:patches),...surveyed,...cityAprons];
-  const solidAprons=new Set<Patch>(cityAprons);
-  const paving=surveyed.length?walkFromGrid(packCityWalk(combined)):floor;
+  const plannedWalks=surveyed.flatMap(p=>"continuous" in p&&p.continuous?
+    (roads?.outside(p.polygon).map(polygon=>({...p,polygon}))??[p]):outsidePublic(p));
+  const frontages=capeCoreWalkPatches(aprons).flatMap(p=>
+    approachBounds?.outside(p.polygon).map(polygon=>({...p,polygon}))??[p]);
+  const cityAprons=[...capeCoreWalkPatches(approaches),...frontages].flatMap(outsidePublic).flatMap(p=>
+    roads?.outside(p.polygon).map(polygon=>({...p,polygon}))??[p]);
+  const courtDrives:Patch[]=capeCoreWalkPatches(drives).flatMap(p=>
+    (roads?.outside(p.polygon)??[p.polygon]).map(polygon=>({...p,polygon,finish:"roads"})));
+  const courtPavement=[...cityAprons,...courtDrives];
+  const combined=[...plannedWalks,...(preview?previewPatches:patches).flatMap(outsidePublic),...courtPavement];
+  const solidAprons=new Set<Patch>(courtPavement);
+  const streetWalks=new Set<Patch>(plannedWalks);
+  const guards=sidewalkGuards();
+  const paving=walkFromGrid(packCityWalk(combined));
+  const contacts=pavingContacts(combined);
+  function protectEdge(a:V3,b:V3,[nx,nz]:XZ){
+    guards.edge(a,b,[nx,nz],(x,y,z)=>{
+      const outX=x-nx*.045,outZ=z-nz*.045;
+      const adjoining=paving(outX,outZ,y)||terrain.surface(outX,outZ);
+      if(y-adjoining<.55)return 0;
+      // Mount the guard only where the high side can support its setback.
+      const high=paving(x+nx*.105,z+nz*.105,y);
+      return high&&Math.abs(high-y)<.20?y-adjoining:0;
+    });
+  }
+  for(const [a,b,inward] of driveEdges)protectEdge(a,b,inward);
+  for(const {upper:[a,b],lower:[lo,hi],inward} of curbDrops){
+    const dx=b[0]-a[0],dz=b[2]-a[2],span=dx*dx+dz*dz;
+    guards.edge(a,b,inward,(x,y,z)=>y-lo[1]-(hi[1]-lo[1])*((x-a[0])*dx+(z-a[2])*dz)/span,CAPE_CURB_GUARD_DROP);
+  }
   function face(mesh:MeshData,points:V3[],normal:V3) {
     const start=mesh.positions.length/3;
-    for(const p of points){mesh.positions.push(...p);mesh.normals.push(...normal);mesh.uvs.push(p[0],p[2]);}
+    for(const p of points){
+      mesh.positions.push(...p);mesh.normals.push(...normal);
+      mesh.uvs.push(...(mesh===layers.sidewalks?capeCoreLocal(xz(p)):xz(p)));
+    }
     for(let j=1;j<points.length-1;j++)mesh.indices.push(start,start+j,start+j+1);
+  }
+  if(driveMarkings.length){
+    const box=(polygon:XZ[])=>{
+      const xs=polygon.map(p=>p[0]),zs=polygon.map(p=>p[1]);
+      return {minX:Math.min(...xs),maxX:Math.max(...xs),minZ:Math.min(...zs),maxZ:Math.max(...zs)};
+    };
+    const marks=driveMarkings.map(polygon=>({polygon,...box(polygon)}));
+    for(const drive of courtDrives){
+      const {minX,maxX,minZ,maxZ}=box(drive.polygon),scale=Math.hypot(drive.gx,1,drive.gz);
+      for(const mark of marks){
+        if(mark.maxX<=minX||mark.minX>=maxX||mark.maxZ<=minZ||mark.minZ>=maxZ)continue;
+        // Paint follows each underlying asphalt plane, including the break at the garage threshold.
+        const pieces:XZ[][]=[];
+        subtract(drive.polygon,mark.polygon,pieces);
+        for(const polygon of pieces){
+          const area=polygon.reduce((sum,[x,z],i)=>{const [u,v]=polygon[(i+1)%polygon.length];return sum+z*u-x*v;},0);
+          if(Math.abs(area)<1e-8)continue;
+          const points=polygon.map(([x,z]):V3=>[x,elevation(drive,x,z)+.014,z]);
+          if(area<0)points.reverse();
+          face(layers.cityCrossings,points,[-drive.gx/scale,1/scale,-drive.gz/scale]);
+        }
+      }
+    }
+  }
+  for(const vertices of curbFaces){
+    const [a,b,highB,highA]=vertices,dx=b[0]-a[0],dz=b[2]-a[2],run=Math.hypot(dx,dz);
+    if(run<.001)continue;
+    const side=curbWallSides?.get(vertices);
+    if(!side){
+      face(layers.curbs,vertices,[-dz/run,0,dx/run]);
+      face(layers.curbs,[...vertices].reverse(),[dz/run,0,-dx/run]);
+      continue;
+    }
+    const normal:V3=[dz/run*side.higherSide,0,-dx/run*side.higherSide];
+    const parts=side.roadContact?Math.ceil(run/.75):1;
+    for(let i=0;i<parts;i++){
+      const top=(t:number)=>point(highA,highB,t);
+      const bottom=(t:number):V3=>{
+        const [x,y,z]=point(a,b,t);
+        return [x,side.roadContact?Math.min(top(t)[1]-.01,terrain.surface(x,z)-.095):y,z];
+      };
+      const u=i/parts,v=(i+1)/parts;
+      const quad=[bottom(u),bottom(v),top(v),top(u)];
+      face(layers.curbs,side.higherSide>0?quad.reverse():quad,normal);
+    }
   }
   for(const p of combined){
     const y=(x:number,z:number)=>p.h+(x-p.x)*p.gx+(z-p.z)*p.gz;
@@ -444,27 +531,34 @@ export function civicMeshes(terrain:Terrain,surfaces:Surface[]=[],preview=false,
     if(area<0)surface.reverse();
     const scale=Math.hypot(p.gx,1,p.gz);
     face(layers[p.finish],surface,[-p.gx/scale,1/scale,-p.gz/scale]);
-    // Remove only terrain intruding into the ground-supported pavement.
-    terrainCuts.push(solidAprons.has(p)?excavation(p.polygon):
+    // Continuous sidewalks carry a sealed footprint from before their tree pits were cut.
+    // Separate elevated decks keep the terrain clearances underneath them.
+    if(!("continuous" in p&&p.continuous))terrainCuts.push(solidAprons.has(p)?excavation(p.polygon):
       excavation(p.polygon,{outline:p.polygon,x:p.x,z:p.z,gx:p.gx,gz:p.gz,floor:p.h-.10,roof:p.h+80}));
+    if(p.closedEdges)continue;
+    const protect=p.finish==="sidewalks"&&(solidAprons.has(p)||streetWalks.has(p));
     for(let k=0;k<surface.length;k++){
       const a=surface[k],b=surface[(k+1)%surface.length],dx=b[0]-a[0],dz=b[2]-a[2],run=Math.hypot(dx,dz);
       if(run<.01)continue;
-      for(let j=0,parts=Math.ceil(run/3);j<parts;j++){
-        const u=point(a,b,j/parts),v=point(a,b,(j+1)/parts),mid=point(u,v,.5);
-        // Suppress interior seams shared with the adjacent pavement.
-        const ny=paving(mid[0]-dz/run*.015,mid[2]+dx/run*.015,mid[1]);
-        const py=paving(mid[0]+dz/run*.015,mid[2]-dx/run*.015,mid[1]);
-        const adjoining=ny&&py?Math.min(ny,py):undefined;
-        if(adjoining!==undefined&&mid[1]-adjoining<.04)continue;
-        const foot=(q:V3):V3=>[q[0],adjoining!==undefined?q[1]+adjoining-mid[1]:
-          Math.min(q[1]-.025,terrain.surface(q[0],q[2])-.04),q[2]];
-        const uf=foot(u),vf=foot(v);
-        face(layers.curbs,[v,u,uf,vf],[-dz/run,0,dx/run]);
-        face(layers.curbs,[u,v,vf,uf],[dz/run,0,-dx/run]);
+      if(protect)protectEdge(a,b,[dz/run,-dx/run]);
+      const outward:XZ=[-dz/run,dx/run];
+      for(const {lo,hi,adjoining} of contacts(a,b,outward,p)){
+        const parts=adjoining?1:Math.ceil((hi-lo)*run/.85);
+        for(let j=0;j<parts;j++){
+          const u=point(a,b,lo+(hi-lo)*j/parts),v=point(a,b,lo+(hi-lo)*(j+1)/parts);
+          const level=(q:V3)=>adjoining?adjoining.h+(q[0]-adjoining.x)*adjoining.gx+(q[2]-adjoining.z)*adjoining.gz:
+            terrain.surface(q[0],q[2]);
+          const du=u[1]-level(u),dv=v[1]-level(v);
+          if(Math.max(du,dv)>.002){
+            const foot=(q:V3,drop:number):V3=>[q[0],q[1]-Math.max(0,drop)-(adjoining?.025:.095),q[2]];
+            face(layers.curbs,[v,u,foot(u,du),foot(v,dv)],[outward[0],0,outward[1]]);
+          }
+        }
       }
     }
   }
-  const owned=[...(preview?previewBoxes:boxes),...aprons.map(outline=>excavation(outline.map(xz)))];
-  return {layers,terrainCuts,ownershipCuts:owned};
+  const owned=[...(preview?previewBoxes:boxes),...courtPavement.map(p=>excavation(p.polygon))];
+  const publicCuts=publicWalks?.areas.map(({polygon})=>excavation(polygon))??[];
+  return {layers,terrainCuts,ownershipCuts:owned,publicCuts,walks:[...plannedWalks,...courtPavement],
+    guardMesh:guards.mesh,guardColliders:guards.colliders};
 }

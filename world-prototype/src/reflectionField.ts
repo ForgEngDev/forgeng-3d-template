@@ -1,11 +1,13 @@
 import type {Region} from "./region.ts";
 import type {Terrain} from "./terrain.ts";
 
+export const REFLECTION_SIZE=512;
+
 /** Fit both built-up shores and a fringe in which their windows can see water
  * and hills. The texture stays 512²; oriented building volumes are independent
  * of the resolution of the underlying land-cover raster. */
 export function reflectionExtent(region:Region){
-  const size=512,cities=region.settlements?.filter(c=>c.id==="cape" || c.id==="terraces")??[];
+  const size=REFLECTION_SIZE,cities=region.settlements?.filter(c=>c.id==="cape" || c.id==="terraces")??[];
   const bounds=cities.flatMap(c=>c.boundary?.length?c.boundary.map(([x,z])=>[x,z]):[[c.center[0],c.center[2]]]);
   if(!bounds.length)bounds.push([region.center[0],region.center[2]]);
   const xs=bounds.map(p=>p[0]),zs=bounds.map(p=>p[1]);

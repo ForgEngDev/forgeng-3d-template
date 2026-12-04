@@ -1,0 +1,96 @@
+import {createHash} from "node:crypto";
+import {mkdirSync, writeFileSync} from "node:fs";
+import {join} from "node:path";
+import {gzipSync} from "node:zlib";
+import {Packr} from "msgpackr";
+import {prepareSurfaces, terrainTileStream} from "../src/geometry.ts";
+import {groundCover, geologyMap} from "../src/groundCover.ts";
+import {SECTOR_SPAN, SECTORS_PER_SIDE, validateIslandLayers} from "../src/islandSectors.ts";
+import {worldProtection} from "../src/motorwayProtection.ts";
+import {streetLayout} from "../src/streetFootprints.ts";
+import {packSurface} from "../src/surfacePatches.ts";
+import {Terrain, CHUNK_SIZE, CHUNKS_PER_SIDE, WEST, NORTH, terrainStep} from "../src/terrain.ts";
+import {buildWorkerGroundExtras} from "../src/workerGround.ts";
+import {encodeIslandSector} from "./encode-island-sector.mjs";
+
+const digest = bytes => createHash("sha256").update(bytes).digest("hex").slice(0,20);
+function savePacket(dir, stem, packet) {
+  const raw = new Packr({structuredClone:true, moreTypes:true}).pack(packet);
+  const bytes = gzipSync(raw,{level:5});
+  const url = stem + "-" + digest(bytes) + ".bin";
+  writeFileSync(join(dir,url),bytes);
+  return {url, bytes:bytes.length};
+}
+
+function sectorKey(x,z) {
+  const grid = value => Math.max(0,Math.min(SECTORS_PER_SIDE-1,Math.floor(value / SECTOR_SPAN)));
+  return grid(x-WEST) + SECTORS_PER_SIDE * grid(z-NORTH);
+}
+
+export function bakeIslandSectors(world,dir) {
+  mkdirSync(join(dir,"sectors"),{recursive:true});
+  const sectors = Array.from({length:SECTORS_PER_SIDE**2},(_,key)=>{
+    const col = key % SECTORS_PER_SIDE, row = Math.floor(key / SECTORS_PER_SIDE);
+    const minX = WEST + col * SECTOR_SPAN, minZ = NORTH + row * SECTOR_SPAN;
+    const id = col + "_" + row;
+    return {
+      entry:{col,row,id,minX,minZ,maxX:minX+SECTOR_SPAN,maxZ:minZ+SECTOR_SPAN},
+      packet:{format:1,id,tiles:[],surfaces:{}}
+    };
+  });
+  const terrain = new Terrain(world.settings,world.earthworks).enableCache();
+  const layout = streetLayout(world,terrain);
+  const atlasTiles = [];
+  let index = 0, cutId = 0;
+  for (const {data,cuts} of terrainTileStream(world,terrain,layout)) {
+    const x = WEST + index % CHUNKS_PER_SIDE * CHUNK_SIZE;
+    const z = NORTH + Math.floor(index / CHUNKS_PER_SIDE) * CHUNK_SIZE;
+    // Soil sampling reads only the original regular grid. Keep its original
+    // precision without retaining every excavated triangle as a JS array.
+    const regular = (1 + CHUNK_SIZE/terrainStep(x)) * (1 + CHUNK_SIZE/terrainStep(z)) * 3;
+    atlasTiles.push({data:{
+      positions:Float64Array.from(data.positions.slice(0,regular)),
+      normals:Float64Array.from(data.normals.slice(0,regular))
+    }});
+    for (const cut of cuts ?? []) cut.sectorCutId ??= cutId++;
+    const tile = {
+      positions:Float32Array.from(data.positions),normals:Float32Array.from(data.normals),
+      uvs:Float32Array.from(data.uvs),indices:Uint32Array.from(data.indices),cuts
+    };
+    sectors[sectorKey(x,z)].packet.tiles.push({index,tile});
+    index++;
+  }
+  const localWalks = [];
+  // The sector renderer never displays the soil fallback beneath asphalt.
+  const surfaces = prepareSurfaces(world,terrain,layout,worldProtection(world,terrain),localWalks,false);
+  const surfaceLayers = Object.keys(surfaces);
+  validateIslandLayers(surfaceLayers);
+  // Release each layer's number arrays after all its triangles have a packed owner.
+  for (const layer of surfaceLayers) {
+    packSurface(surfaces[layer],[],{key:sectorKey,add(key,patch){
+      const {entry,packet} = sectors[key];
+      (packet.surfaces[layer] ??= []).push(patch);
+      entry.minX = Math.min(entry.minX,patch.minX);
+      entry.maxX = Math.max(entry.maxX,patch.maxX);
+      entry.minZ = Math.min(entry.minZ,patch.minZ);
+      entry.maxZ = Math.max(entry.maxZ,patch.maxZ);
+    }});
+    delete surfaces[layer];
+  }
+  const entries = [];
+  for (const sector of sectors) {
+    const file = savePacket(dir,"sectors/"+sector.entry.id,encodeIslandSector(sector.packet));
+    entries.push({...sector.entry,...file});
+    sector.packet = undefined;
+  }
+  const extras = buildWorkerGroundExtras(world,terrain,layout,localWalks);
+  const extrasUrl = savePacket(dir,"island-ground-extras",extras).url;
+  const cover = groundCover(world,atlasTiles,extras.plants,terrain);
+  const geology = geologyMap(terrain);
+  const manifest = JSON.stringify({format:1,version:world.version,originX:WEST,originZ:NORTH,
+    span:SECTOR_SPAN,surfaceLayers,sectors:entries,extrasUrl});
+  const sectorManifest = "island-sectors-" + digest(manifest) + ".json";
+  writeFileSync(join(dir,sectorManifest),manifest);
+  writeFileSync(join(dir,"island-sectors.json"),manifest);
+  return {cover,geology,sectorManifest,plants:extras.plants};
+}

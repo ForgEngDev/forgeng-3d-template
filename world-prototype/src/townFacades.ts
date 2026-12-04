@@ -4,6 +4,7 @@ import {seedOf} from "./math.ts";
 import {masonryElevation} from "./masonryElevation.ts";
 import {curtainFinish,landmarkFinish,townCurtainWall} from "./curtainAtlas.ts";
 import {wallCells} from "../../src/scene/buildingData.ts";
+import {isYTower} from "../../src/scene/families.ts";
 import {joinerySurface,rgb,surface} from "../../src/scene/materials.ts";
 import type {JoineryData} from "../../src/scene/joineryData.ts";
 import type {SiteModel} from "../../src/scene/siteData.ts";
@@ -56,7 +57,7 @@ export function townFacades(model:SiteModel,facade:string,catalogFacade=false,fa
   const rooms=new Map(model.rooms.map(r=>[r.id,r]));
   const pitch=model.profile?.pitch??3000,tower=model.family==="tower";
   const wallTint=facadeTint||(facade==="plain"?surface("wall").color:"#ffffff");
-  const walls=model.walls.filter(w=>w.exterior).map(w=>{
+  const walls=model.walls.filter(w=>w.exterior&&!w.curtain).map(w=>{
     const level=Number(/^L(-?\d+):/.exec(w.id)?.[1]??w.openings[0]?.level??0);
     const along=w.axis==="x",room=rooms.get(w.rooms[0]);
     const midpoint=room?(along?(room.z0+room.z1)/2:(room.x0+room.x1)/2):(along?model.depth:model.width)/2;
@@ -140,10 +141,11 @@ export function townFacades(model:SiteModel,facade:string,catalogFacade=false,fa
  * plane as the glass so they cannot compete in the depth buffer. */
 export function landmarkFacades(model:SiteModel,joinery:JoineryData):TownPart[]{
   const panels:TownPart[]=[],pitch=(model.profile?.pitch??4000)/1000,ground=model.groundElevation/1000;
+  const yTower=isYTower(model);
   for(const opening of joinery.openings.filter(o=>o.glazing==="curtain"))for(const leaf of opening.leaves){
     const [dx,,dz]=leaf.along,[x,bottom,z]=leaf.pivot;
-    const yaw=Math.atan2(dz,dx),sign=Math.sign(-dz*x+dx*z)||1;
-    const outward=.14*sign;
+    const yaw=Math.atan2(dz,dx),sign=Math.sign(yTower?-dz*x+dx*z:-dz*leaf.outward[0]+dx*leaf.outward[2])||1;
+    const outward=(yTower?.14:0)*sign;
     const panel=(a:number,b:number,lo:number,hi:number,finish:string,tint:string,tag:string)=>{
       if(hi-lo<.001 || b-a<.001)return;
       const u=(a+b)/2;

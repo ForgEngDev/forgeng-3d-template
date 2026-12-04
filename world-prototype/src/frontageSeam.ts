@@ -5,6 +5,22 @@ import type {TownSite} from "./townPlan.ts";
 
 export interface FrontagePlane {polygon:XZ[];x:number;z:number;h:number;gx:number;gz:number;exposed?:boolean[]}
 
+export function tieFrontageToSidewalk(site:TownSite,road:Road,walk:(x:number,z:number)=>number){
+  const frontage=site.frontage;
+  if(!frontage||frontage.points.length<2)return site;
+  const [a,b]=frontage.points.slice(-2);
+  const length=Math.hypot(b[0]-a[0],b[2]-a[2]);
+  if(length<.01)return site;
+  const level=(x:number,z:number)=>walk(x,z)||walk(x+.06*(b[0]-a[0])/length,z+.06*(b[2]-a[2])/length);
+  const y=level(b[0],b[2]);
+  if(!y)return site;
+  const atStreet:TownSite={...site,frontage:{...frontage,sidewalkEdge:undefined,points:[
+    ...frontage.points.slice(0,-1),[b[0],y,b[2]]
+  ]}};
+  setFrontageSeam(atStreet,road,{surface:(x,z)=>level(x,z)||y},0);
+  return atStreet;
+}
+
 /** The back of the sidewalk follows the street in plan and elevation. A
  * diagonal approach needs a skewed end cap, even when its centre fits. */
 export function setFrontageSeam(site:TownSite,road:Road,ground:Pick<Terrain,"surface">,lift:number){

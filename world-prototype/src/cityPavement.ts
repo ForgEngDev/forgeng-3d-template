@@ -1,14 +1,18 @@
 import type {Earthwork,Road,V3,XZ} from "./contracts.ts";
 import {clip} from "./excavationMesh.ts";
-import {inside,segment} from "./math.ts";
+import {clamp,inside,mix,segment,smooth} from "./math.ts";
 import type {Region} from "./region.ts";
 import {sitePoint,type TownSite} from "./townPlan.ts";
 import type {TownModel} from "./townArchitecture.ts";
 import {usesStreetWall} from "./urbanFrontage.ts";
 import {planCurbTrees} from "./curbTrees.ts";
 import type {BlockAlley} from "./blockGround.ts";
+import {pulloutWidth} from "./capeSidewalk.ts";
+import {packCityWalk,walkFromGrid} from "./cityWalkGrid.ts";
+import {capeArrow,capeLaneAllows,capeLaneLayout,capeSolidApproach,capeStopBeforeCrossing} from "./capeRoadRules.ts";
 
 export const CAPE_WALK_LIFT=.15;
+export const CAPE_CURB_GUARD_DROP=.30;
 export function isCityStreet(id:string){
   return id.startsWith("cape-")||id.startsWith("terraces-")||id.startsWith("east-")||id.startsWith("bay-")||id.startsWith("gardens-");
 }
@@ -41,12 +45,20 @@ export function publicSpaceId(v:NonNullable<CivicBlock["publicView"]>){
   const city=v.kind!=="square"&&v.district.startsWith("terraces")?"terraces":v.district;
   return city+"-"+v.kind;
 }
-export interface Surface {kind:"curb"|"walk"|"forecourt"|"medianSoil"|"medianEdge"; polygon:XZ[]; x:number; z:number; h:number; gx:number; gz:number; surveyed?:boolean}
+export interface Surface {kind:"curb"|"curbCap"|"walk"|"warning"|"forecourt"|"medianSoil"|"medianEdge"; polygon:XZ[]; x:number; z:number; h:number; gx:number; gz:number; surveyed?:boolean; continuous?:boolean; treeBed?:boolean}
 export interface MedianLamp {point:XZ; normal:XZ}
 interface Arm {road:Road; start:boolean; p:V3; dx:number; dz:number; length:number}
 function lateral(a:XZ,b:XZ):XZ{return [a[0]+b[0],a[1]+b[1]];}
 function area(p:XZ[]){let sum=0;for(let k=1;k<p.length-1;k++)
   sum+=(p[k][0]-p[0][0])*(p[k+1][1]-p[0][1])-(p[k][1]-p[0][1])*(p[k+1][0]-p[0][0]);return sum*.5;}
+const convexQuad=(a:XZ,b:XZ,c:XZ,d:XZ)=>area([a,b,c])*area([a,c,d])>0&&area([b,c,d])*area([b,d,a])>0;
+const straightSection=([a,...rest]:XZ[])=>{
+  const b=rest.at(-1)!,dx=b[0]-a[0],dz=b[1]-a[1],length=dx*dx+dz*dz;
+  return rest.every(([x,z])=>{
+    const along=(x-a[0])*dx+(z-a[1])*dz;
+    return Math.abs(dx*(z-a[1])-dz*(x-a[0]))<1e-6&&along>=-1e-6&&along<=length+1e-6;
+  });
+};
 
 // Subtract a convex planting bed or building footprint. Each fragment remains
 // convex so the same terrain-triangle drape can be used at every distance.
@@ -171,13 +183,19 @@ export function sidewalkCornerBeds(roads:Road[]):Earthwork[]{
 }
 
 export function cityPavement(region:Pick<Region,"roads"|"sites"|"models"|"civicBlocks"|"streetFixtures"|"regionalRoutes">
-  & Partial<Pick<Region,"trees"|"walks"|"furniture">>,alleys:BlockAlley[]=[]){
+  & Partial<Pick<Region,"trees"|"walks"|"furniture">>,alleys:BlockAlley[]=[],
+  ground?:(x:number,z:number)=>number,gradeUnsurveyed=true){
   const surfaces:Surface[]=[],markings:XZ[][]=[],laneDashes:XZ[][]=[],carriageways:XZ[][]=[],medians:XZ[][]=[];
+  const curbFaces:V3[][]=[];
+  const curbWallSides=new Map<V3[],{higherSide:number;roadContact:boolean}>();
+  const curbDrops:{lower:[V3,V3];upper:[V3,V3];inward:XZ}[]=[];
+  const terrainCovers:XZ[][]=[];
   const medianPlanting:XZ[]=[],medianTrees:XZ[]=[],medianLamps:MedianLamp[]=[];
   const curbTrees=planCurbTrees(region,alleys);
+  const stairTrees=new Set<XZ>();
   let treeOpenings:XZ[][]=[];
   let drivewayOpenings:XZ[][]=[];
-  let surveyed=false;
+  let surveyed=false,continuous=false,recordCover=false;
   const roads=region.roads.filter(r=>isCityStreet(r.id) && r.points.length===2);
   const byRoad=new Map<string,[Arm,Arm]>(),{junctions,corner}=streetArms(region.roads);
   const drives=new Map<string,{p:XZ;half:number}[]>();
@@ -194,11 +212,18 @@ export function cityPavement(region:Pick<Region,"roads"|"sites"|"models"|"civicB
   }
   function add(kind:Surface["kind"],p:XZ[],h:number,gx=0,gz=0,x=p[0][0],z=p[0][1]){
     if(Math.abs(area(p))<=.00001)return;
+    if(recordCover)terrainCovers.push(p);
     let pieces=[p];
-    if(kind==="walk")for(const bed of treeOpenings)pieces=pieces.flatMap(part=>subtract(part,bed));
-    if(kind==="walk"||kind==="curb")for(const outline of drivewayOpenings)
+    if(kind==="walk"||kind==="warning")for(const bed of treeOpenings){
+      const soil:XZ[][]=[];
+      pieces=pieces.flatMap(part=>subtract(part,bed,continuous?soil:undefined));
+      // The tree pit is a depression in this exact sidewalk plane. Each piece
+      // of the opening owns a soil cap at the same grade as the adjacent slab.
+      for(const polygon of soil)surfaces.push({kind:"medianSoil",treeBed:true,polygon,h:h-.055,gx,gz,x,z,surveyed,continuous});
+    }
+    if(kind==="walk"||kind==="curb"||kind==="curbCap")for(const outline of drivewayOpenings)
       pieces=pieces.flatMap(part=>subtract(part,outline));
-    for(const polygon of pieces)surfaces.push({kind,polygon,h,gx,gz,x,z,surveyed});
+    for(const polygon of pieces)surfaces.push({kind,polygon,h,gx,gz,x,z,surveyed,continuous});
   }
   function tri(kind:Surface["kind"],a:XZ,b:XZ,c:XZ,ha:number,hb:number,hc:number){
     const u=b[0]-a[0],v=b[1]-a[1],w=c[0]-a[0],y=c[1]-a[1],det=u*y-v*w;
@@ -206,7 +231,8 @@ export function cityPavement(region:Pick<Region,"roads"|"sites"|"models"|"civicB
     add(kind,[a,b,c],ha,((hb-ha)*y-(hc-ha)*v)/det,(u*(hc-ha)-w*(hb-ha))/det);
   }
   function band(kind:Surface["kind"],a:XZ,b:XZ,c:XZ,d:XZ,ha:number,hb:number,hc:number,hd:number){
-    if(ha===hb && hb===hc && hc===hd)add(kind,[a,b,c,d],ha);
+    if(ha===hb && hb===hc && hc===hd&&convexQuad(a,b,c,d))
+      add(kind,[a,b,c,d],ha);
     else {tri(kind,a,b,c,ha,hb,hc);tri(kind,a,c,d,ha,hc,hd);}
   }
   const civic=new Set<typeof region.sites[number]>();
@@ -244,6 +270,7 @@ export function cityPavement(region:Pick<Region,"roads"|"sites"|"models"|"civicB
     if(corners.length>2 && Math.abs(area(corners))>.01)carriageways.push(corners);
   }
   const controlled=new Set((region.streetFixtures?.signals??[]).map(s=>s.roadId+"/"+s.junction));
+  const cape=new Map(region.streetFixtures?.capeApproaches?.map(a=>[a.roadId+"/"+a.junction,a]));
   const bayCollector=new Set(region.regionalRoutes?.find(route=>route.id==="bay-approach")?.roadIds);
   for(const road of roads){
     const [a,b]=byRoad.get(road.id)!;
@@ -268,8 +295,7 @@ export function cityPavement(region:Pick<Region,"roads"|"sites"|"models"|"civicB
     });
     const bay=road.pullout;
     const bayStations=bay?[bay.start,bay.start+bay.taper,bay.end-bay.taper,bay.end]:[];
-    const bayWidth=(at:number)=>bay?bay.width*Math.max(0,Math.min(1,
-      (at-bay.start)/bay.taper,(bay.end-at)/bay.taper)):0;
+    const bayWidth=(at:number)=>bay?pulloutWidth(road,at,bay.side):0;
     if(bay){
       const edge=bay.side*road.width/2;
       for(let i=1;i<bayStations.length;i++){
@@ -277,10 +303,27 @@ export function cityPavement(region:Pick<Region,"roads"|"sites"|"models"|"civicB
         const polygon=[pos(u,edge),pos(v,edge),pos(v,edge+bay.side*bayWidth(v)),pos(u,edge+bay.side*bayWidth(u))];
         carriageways.push(polygon.filter((p,j)=>!polygon.slice(0,j).some(q=>q[0]===p[0]&&q[1]===p[1])));
       }
-      for(let u=bay.start+4;u+2.3<bay.end-4;u+=5.1)
+      if(bay.parking){
+        const [start,end]=bayStations.slice(1,3);
+        const inside=edge-bay.side*.55,outside=edge+bay.side*(bay.width-.1);
+        for(let u=start;u<=end+.01;u+=6){
+          const v=Math.min(u,end-.08);
+          laneDashes.push([pos(v,inside),pos(v+.08,inside),pos(v+.08,outside),pos(v,outside)]);
+          if(u+6<=end+.01)laneDashes.push([pos(u+.20,inside),pos(u+5.8,inside),
+            pos(u+5.8,inside+bay.side*.08),pos(u+.20,inside+bay.side*.08)]);
+        }
+      }else for(let u=bay.start+4;u+2.3<bay.end-4;u+=5.1)
         markings.push([pos(u,edge-.075),pos(u+2.3,edge-.075),pos(u+2.3,edge+.075),pos(u,edge+.075)]);
     }
     const divided=!!road.boulevard||road.width>=17&&a.length>49;
+    const capeApproach=(arm:Arm)=>cape.get(road.id+"/"+(arm.start?road.from:road.to));
+    const solidRange=(arm:Arm)=>{
+      const approach=capeApproach(arm);
+      if(!approach||capeLaneLayout(road,arm.start).divider===undefined)return;
+      const near=approach.crossing+capeStopBeforeCrossing,far=near+capeSolidApproach;
+      return arm.start?[near,far]:[a.length-far,a.length-near];
+    };
+    const solids=[solidRange(a),solidRange(b)];
     let medianEnd=0;
     if(divided){
       const half=road.boulevard?road.boulevard.medianWidth/2:Math.min(1.55,(road.width-13)/2);
@@ -317,6 +360,8 @@ export function cityPavement(region:Pick<Region,"roads"|"sites"|"models"|"civicB
       if(divided&&(!taper||u+3<taper.start+(taper.end-taper.start)*.6)){
         const offset=(at:number)=>road.boulevard?(widthAt(at)+road.boulevard.medianWidth)/4:road.width*.25+.72;
         for(const side of [-1,1]){
+          const solid=solids[side<0?0:1];
+          if(solid&&u<solid[1]&&u+3>solid[0])continue;
           const v=side*offset(u),w=side*offset(u+3);
           laneDashes.push([pos(u,v-.08),pos(u+3,w-.08),pos(u+3,w+.08),pos(u,v+.08)]);
         }
@@ -325,54 +370,244 @@ export function cityPavement(region:Pick<Region,"roads"|"sites"|"models"|"civicB
     for(const station of crossings)for(let v=-road.width*.5+.34;v<road.width*.5-.58;v+=1.05)
       markings.push([pos(station-1.45,v),pos(station+1.45,v),pos(station+1.45,v+.51),pos(station-1.45,v+.51)]);
     for(const arm of [a,b]){
+      const approach=capeApproach(arm);
+      if(approach){
+        const {inner,outer,divider}=capeLaneLayout(road,arm.start);
+        const bar=approach.crossing+capeStopBeforeCrossing;
+        const local=(u:number,v:number)=>pos(arm.start?u:a.length-u,(arm.start?-1:1)*v);
+        const stripe=(u:number,w:number,v:number,q:number)=>[local(u,v),local(w,v),local(w,q),local(u,q)];
+        if(approach.control==="signal"||approach.control==="stop")
+          markings.push(stripe(bar-.20,bar+.20,inner+.16,outer-.22));
+        if(approach.control==="yield"){
+          const step=(outer-inner-.40)/Math.max(3,Math.floor((outer-inner)/.7));
+          for(let v=inner+.20;v+step<=outer-.19;v+=step)
+            markings.push([local(bar-.23,v),local(bar-.23,v+step*.77),local(bar+.48,v+step*.385)]);
+        }
+        if(divider!==undefined){
+          const end=Math.min(bar+capeSolidApproach,a.length*.48);
+          if(end>bar){
+            laneDashes.push(stripe(bar,end,divider-.085,divider+.085));
+            laneDashes.push(stripe(bar,end,inner+.06,inner+.17),stripe(bar,end,outer-.26,outer-.15));
+          }
+          for(const [side,v] of [["left",(inner+divider)/2],["right",(divider+outer)/2]] as const){
+            const allowed=approach.turns.filter(turn=>capeLaneAllows(side,turn));
+            if(bar+7<a.length*.5)
+              for(const arrow of capeArrow(allowed))markings.push(arrow.map(([u,z])=>local(bar+5.4-u,v+z)));
+          }
+        }
+        continue;
+      }
       if(!controlled.has(road.id+"/"+(arm.start?road.from:road.to)))continue;
       const crossing=crossings.find(u=>arm.start?u<a.length/2:u>a.length/2);
       if(crossing===undefined)continue;
       const u=crossing+(arm.start?3:-3),side=arm.start?-1:1;
       markings.push([pos(u,side*.22),pos(u+.40,side*.22),pos(u+.40,side*(road.width/2-.24)),pos(u,side*(road.width/2-.24))]);
     }
-    surveyed=!!road.surveyedSidewalk;
     const driveways=road.driveways??(road.driveway?[road.driveway]:[]);
     drivewayOpenings=driveways.flatMap(d=>d.footprints);
     const dy=b.p[1]-a.p[1],grade=dy/a.length;
     for(const side of [-1,1]){
+      const court=road.courtSidewalk===0||side===road.courtSidewalk;
       const lane=cityWalkWidth(road);
+      const existingSurvey=court||road.surveyedSidewalk&&road.id.startsWith("cape-core-")&&!road.id.startsWith("cape-core-station-");
+      const curbGround=(gradeUnsurveyed||existingSurvey)&&!road.bridges?.length&&!road.tunnels?.length?ground:undefined;
+      surveyed=!!road.surveyedSidewalk||court||!!curbGround;
       treeOpenings=(curbTrees.bedsByRoad.get(road.id)??[]).filter(b=>b.side===side).map(b=>b.polygon);
-      for(const polygon of treeOpenings){
+      if(!curbGround)for(const polygon of treeOpenings){
+        const from=surfaces.length;
         if(surveyed)add("medianSoil",polygon,a.p[1]+CAPE_WALK_LIFT-.018,a.dx*grade,a.dz*grade,a.p[0],a.p[2]);
         else add("medianSoil",polygon,CAPE_WALK_LIFT-.018);
+        for(let i=from;i<surfaces.length;i++)surfaces[i].treeBed=true;
       }
       // A continuous curb is depressed at the crossing. Use an additional
       // transverse section beyond the ramp so the through pedestrian route stays level.
-      const widths=[0,lip,1.65,lane];
+      const widths=curbGround?[0,lip,.45,Math.min(2.28,lane-.16),lane]:[0,lip,1.65,lane];
       const edge=(arm:Arm,side:number)=>widths.map(w=>corner(arm,side,w===lane?"back":w));
-      let previous=edge(a,side),previousH=[asphalt,CAPE_WALK_LIFT,CAPE_WALK_LIFT,CAPE_WALK_LIFT];
+      let previous=edge(a,side);
       const finish=edge(b,-side);
       const station=(p:XZ)=>(p[0]-a.p[0])*a.dx+(p[1]-a.p[2])*a.dz;
       const begin=Math.max(...previous.map(station)),end=Math.min(...finish.map(station));
       // Transverse sections start beyond the mitre on an oblique corner.
       const depressions=crossings.map(station=>({station,half:1.45}));
+      const courtMouths:{lo:number;hi:number;edges?:[V3,V3][]}[]=[];
       for(const driveway of driveways){
-        if(side*((driveway.mouth[1]-a.p[2])*a.dx-(driveway.mouth[0]-a.p[0])*a.dz)>0)
-          depressions.push({station:station(driveway.mouth),half:driveway.width/2});
+        if(side*((driveway.mouth[1]-a.p[2])*a.dx-(driveway.mouth[0]-a.p[0])*a.dz)<=0)continue;
+        if(road.courtSidewalk===0){
+          const u=station(driveway.mouth),half=driveway.width/2;
+          const edgeAt=([[x,,z]]:[V3,V3])=>station([x,z]);
+          const edges=driveway.shoulders&&[...driveway.shoulders].sort((a,b)=>edgeAt(a)-edgeAt(b));
+          courtMouths.push({lo:u-half,hi:u+half,edges});
+        }else depressions.push({station:station(driveway.mouth),half:driveway.width/2});
       }
       for(const drive of drives.get(road.id)??[]){
         if(side*((drive.p[1]-a.p[2])*a.dx-(drive.p[0]-a.p[0])*a.dz)>0)
           depressions.push({station:station(drive.p),half:drive.half});
       }
       const heightAt=(distance:number)=>a.p[1]+distance*grade;
-      if(surveyed)previousH=previousH.map(h=>a.p[1]+h);
-      const transition=surveyed?[Math.max(begin+1,10),Math.min(end-1,a.length-10)]:[];
       const edgeBreaks=[...(bay?.side===side?bayStations:[]),...(taper?[taper.start,taper.end]:[])];
-      const breaks=[...new Set([...transition,...edgeBreaks,...depressions.flatMap(({station:s,half})=>[s-half-1.4,s-half,s+half,s+half+1.4])])]
-        .filter(s=>s>begin && s<end).sort((x,y)=>x-y);
+      if(curbGround){
+        // The curb stations anchor the zebras. Ease the longer inner mitre into
+        // that stationing, so both faces share one corner even on a steep block.
+        const first=previous,from=station(first[0]),to=station(finish[0]);
+        const settle=Math.min((to-from)*.49,Math.max(3,2.4*Math.max(begin-from,to-end)));
+        const mitre=(at:number,i:number)=>{
+          const s=at+(station(first[i])-from)*clamp(1-(at-from)/settle,0,1)+
+            (station(finish[i])-to)*clamp(1-(to-at)/settle,0,1);
+          const w=widths[i],widen=bay?.side===side?bayWidth(s):0;
+          const offset=bay?.parking&&w>.45?w-widen*(w-.45)/(lane-.45):w;
+          return pos(s,side*(widthAt(s)/2+offset+widen));
+        };
+        const drops=depressions.map(({station,half},i)=>{
+          const lo=Math.max(from+2.0,station-half),hi=Math.min(to-2.0,station+half);
+          return {lo,hi,first:Math.max(from,lo-2.25),last:Math.min(to,hi+2.25),zebra:i<crossings.length};
+        }).filter(({lo,hi})=>lo<hi);
+        const roadHeight=(at:number)=>curbGround(...mitre(at,0));
+        const cornerA=curbGround(...previous[0]),cornerB=curbGround(...finish[0]);
+        const average=(at:number)=>{
+          const sample=(delta:number)=>roadHeight(clamp(at+delta,from,to));
+          return (sample(-5)+2*sample(-2.5)+3*sample(0)+2*sample(2.5)+sample(5))/9;
+        };
+        const followFormation=road.surveyedSidewalk&&road.id.startsWith("cape-core-")&&!road.id.startsWith("cape-core-station-")&&!court;
+        const pathHeight=followFormation?average:heightAt;
+        const tie=Math.min(court?9:15,(to-from)/2),correctionA=cornerA-pathHeight(from),correctionB=cornerB-pathHeight(to);
+        const level=(at:number)=>pathHeight(at)+correctionA*(1-smooth((at-from)/tie))+correctionB*(1-smooth((to-at)/tie))+CAPE_WALK_LIFT;
+        const crossingTies=court?[]:drops.map(d=>{
+          const middle=(d.lo+d.hi)/2;
+          const edge=Array.from({length:5},(_,i)=>roadHeight(mix(d.lo,d.hi,i/4))).sort((a,b)=>a-b)[2];
+          const limit=Math.max(.12,Math.abs(grade)+.035);
+          const slope=clamp((roadHeight(d.hi)-roadHeight(d.lo))/(d.hi-d.lo),-limit,limit);
+          const difference=Math.abs(level(middle)-edge-CAPE_WALK_LIFT);
+          // A recessed or raised asphalt edge must not twist the corner slab.
+          // Ease the whole walk toward the curb before forming the short ramp.
+          const lead=clamp(2+7*difference,3,14);
+          return {...d,begin:Math.max(from,d.first-lead),end:Math.min(to,d.last+lead),middle,edge,slope};
+        });
+        const gradeAt=(at:number)=>{
+          const base=level(at);
+          let weight=0,top=base;
+          for(const {first,last,begin,end,middle,edge,slope} of crossingTies){
+            const factor=at<=from||at>=to?0:at<first?smooth(clamp((at-begin)/Math.max(.001,first-begin),0,1)):
+              at>last?smooth(clamp((end-at)/Math.max(.001,end-last),0,1)):1;
+            if(factor<=weight)continue;
+            weight=factor;
+            top=mix(base,edge+(at-middle)*slope+CAPE_WALK_LIFT,weight);
+          }
+          return top;
+        };
+        const apronTie=2.25;
+        let stairs:{start:number;end:number;from:number;rise:number;step:number;count:number}|undefined;
+        if(!court&&!bay&&!taper&&lane>=3.3&&Math.abs(grade)>.12&&to-from>28){
+          const clear=[from+8,...crossingTies.flatMap(({begin,end})=>[begin,end])
+            .filter(s=>s>from+8&&s<to-8),to-8].sort((a,b)=>a-b);
+          const spans=clear.slice(1).map((hi,i)=>[clear[i],hi]).filter(([lo,hi])=>
+            hi-lo>=8&&!crossingTies.some(d=>d.begin<hi&&d.end>lo))
+            .sort(([lo,hi],[a,b])=>(b-a)-(hi-lo));
+          for(const [lo,hi] of spans){
+            const middle=(lo+hi)/2,half=Math.min(6,(hi-lo)/2),start=middle-half,end=middle+half;
+            const from=level(start),rise=level(end)-from,count=Math.ceil(Math.abs(rise)/.155);
+            if(Math.abs(rise)<(end-start)*.115||[.25,.5,.75].some(f=>Math.abs(level(mix(start,end,f))-mix(from,from+rise,f))>.12))continue;
+            stairs={start,end,from,rise,step:(end-start)/count,count};
+            break;
+          }
+        }
+        if(stairs){
+          const beds=curbTrees.bedsByRoad.get(road.id)??[];
+          const clear=beds.filter(bed=>{
+            if(bed.side!==side||station(bed.center)<stairs!.start-1.6||station(bed.center)>stairs!.end+1.6)return true;
+            stairTrees.add(bed.center);
+            return false;
+          });
+          curbTrees.bedsByRoad.set(road.id,clear);
+          treeOpenings=clear.filter(bed=>bed.side===side).map(bed=>bed.polygon);
+        }
+        const section=(points:XZ[],at:number)=>{
+          const roadY=curbGround(...points[0]);
+          const lowered=at===from||at===to?0:Math.max(0,...drops.map(({lo,hi,first,last})=>
+            at<lo?clamp((at-first)/Math.max(.001,lo-first),0,1):
+            at>hi?clamp((last-at)/Math.max(.001,last-hi),0,1):1));
+          const top=gradeAt(at),toe=top+(roadY-top)*lowered;
+          const cap=Math.max(roadY,toe),heights=[cap,toe,lowered?toe:top,top,top];
+          const mouth=courtMouths.find(({lo,hi,edges})=>edges&&at>=lo-apronTie&&at<=hi+apronTie);
+          if(mouth){
+            const low=at<(mouth.lo+mouth.hi)/2,[p,q]=mouth.edges![low?0:1];
+            const weight=1-clamp(Math.abs(at-(low?mouth.lo:mouth.hi))/apronTie,0,1);
+            const rampHeights=points.map(([x,z],i)=>mix(heights[i],segment(x,z,p,q).height,weight));
+            return {roadY,heights:rampHeights,shaped:true};
+          }
+          return {roadY,heights,shaped:!!lowered};
+        };
+        const wall=(p:XZ,q:XZ,y0:number,y1:number,h0:number,h1:number,highSide:number,embed:number)=>{
+          if(Math.max(h0-y0,h1-y1)<.002)return;
+          const vertices:V3[]=[[p[0],y0,p[1]],[q[0],y1,q[1]],[q[0],h1,q[1]],[p[0],h0,p[1]]];
+          curbFaces.push(vertices);
+          curbWallSides.set(vertices,{higherSide:highSide,roadContact:embed>0});
+          if(Math.max(h0-y0,h1-y1)<CAPE_CURB_GUARD_DROP+embed)return;
+          const dx=q[0]-p[0],dz=q[1]-p[1],len=Math.hypot(dx,dz);
+          if(len<.001)return;
+          curbDrops.push({lower:[[p[0],y0+embed,p[1]],[q[0],y1+embed,q[1]]],
+            upper:[[p[0],h0,p[1]],[q[0],h1,q[1]]],inward:[-dz/len*highSide,dx/len*highSide]});
+        };
+        const count=Math.ceil((to-from)/(followFormation||court?3.2:9.5));
+        const risers=stairs?Array.from({length:stairs.count},(_,i)=>stairs!.start+(i+.5)*stairs!.step):[];
+        const stations=[...Array.from({length:Math.max(0,count-1)},(_,i)=>from+(i+1)*(to-from)/count),
+          from+settle,to-settle,from+tie,to-tie,...edgeBreaks,...drops.flatMap(({lo,hi,first,last})=>[first,lo,hi,last]),
+          ...crossingTies.flatMap(({begin,first,last,end})=>[begin,(begin+first)/2,(last+end)/2,end]),
+          ...(stairs?[stairs.start,...risers,stairs.end]:[]),
+          ...courtMouths.flatMap(({lo,hi})=>[lo-apronTie,lo,hi,hi+apronTie])]
+          .filter(s=>s>from+.0001&&s<to-.0001).sort((x,y)=>x-y).filter((s,i,all)=>!i||s-all[i-1]>.0001);
+        continuous=true;
+        // Driveway aprons may lower the curb. The public walk behind them stays continuous.
+        const openings=drivewayOpenings;
+        if(road.courtSidewalk!==0)drivewayOpenings=[];
+        let prior=from,start=section(previous,from);
+        for(const at of [...stations,to]){
+          const next=at===to?finish:widths.map((_,i)=>mitre(at,i));
+          const end=section(next,at),middle=(prior+at)/2;
+          if(courtMouths.some(({lo,hi})=>middle>lo&&middle<hi)){
+            previous=next;prior=at;start=end;
+            continue;
+          }
+          const warning=drops.some(({lo,hi,zebra})=>zebra&&middle>lo&&middle<hi);
+          const perimeter=[previous[0],next[0],next[4],previous[4]] as const;
+          // A straight strip needs one mask. A mitre that folds or fans out
+          // must use the actual slab faces to seal its corners.
+          recordCover=!(convexQuad(...perimeter)&&straightSection(previous)&&straightSection(next));
+          if(!recordCover)terrainCovers.push([...perimeter]);
+          const [h0,h1,,,h4]=start.heights,[j0,j1,,,j4]=end.heights;
+          const tread=stairs&&middle>stairs.start&&middle<stairs.end?
+            stairs.from+stairs.rise*Math.round((middle-stairs.start)/stairs.step)/stairs.count:undefined;
+          band("curbCap",previous[0],next[0],next[1],previous[1],h0,j0,j0,h0);
+          wall(previous[0],next[0],start.roadY-.08,end.roadY-.08,h0,j0,side,.08);
+          wall(previous[1],next[1],tread??h1,tread??j1,h0,j0,-side,0);
+          if(tread!==undefined){
+            const frac=(1.70-lip)/(lane-lip);
+            const split=(points:XZ[]):XZ=>[mix(points[1][0],points[4][0],frac),mix(points[1][1],points[4][1],frac)];
+            const left=split(previous),right=split(next);
+            add("walk",[previous[1],next[1],right,left],tread);
+            band("walk",left,right,next[4],previous[4],h4,j4,j4,h4);
+          }else if(start.shaped||end.shaped){
+            for(let i=1;i<4;i++)band(warning&&i===1?"warning":"walk",previous[i],next[i],next[i+1],previous[i+1],
+              start.heights[i],end.heights[i],end.heights[i+1],start.heights[i+1]);
+          }else band("walk",previous[1],next[1],next[4],previous[4],h4,j4,j4,h4);
+          previous=next;prior=at;start=end;
+        }
+        drivewayOpenings=openings;continuous=false;recordCover=false;
+        continue;
+      }
+      const heights=(level:number,rise:number)=>[asphalt+level,rise+level,CAPE_WALK_LIFT+level,CAPE_WALK_LIFT+level];
+      let previousH=heights(surveyed?a.p[1]:0,CAPE_WALK_LIFT);
+      const transition=surveyed?[Math.max(begin+1,10),Math.min(end-1,a.length-10)]:[];
+      const rampRun=1.4;
+      const breaks=[...transition,...edgeBreaks,
+        ...depressions.flatMap(({station:s,half})=>[s-half-rampRun,s-half,s+half,s+half+rampRun])]
+        .filter(s=>s>begin && s<end).sort((x,y)=>x-y).filter((s,i,all)=>!i||s-all[i-1]>.0001);
       for(const at of [...breaks,Infinity]){
         const widen=bay?.side===side?bayWidth(at):0;
-        const next=at===Infinity?finish:widths.map(w=>pos(at,side*(widthAt(at)/2+w+widen)));
+        const next=at===Infinity?finish:widths.map(w=>pos(at,side*(widthAt(at)/2+w+(bay?.parking&&w===lane?0:widen))));
         const delta=Math.min(...depressions.map(({station,half})=>Math.abs(station-at)-half));
         const height=at===Infinity?CAPE_WALK_LIFT:ramp+(CAPE_WALK_LIFT-ramp)*Math.min(1,Math.max(0,delta/1.4));
         const level=surveyed?at===Infinity?b.p[1]:heightAt(at):0;
-        const hs=[asphalt,height,CAPE_WALK_LIFT,CAPE_WALK_LIFT].map(h=>h+level);
+        const hs=heights(level,height);
         for(let j=0;j<widths.length-1;j++)band(j?"walk":"curb",previous[j],next[j],next[j+1],previous[j+1],
           previousH[j],hs[j],hs[j+1],previousH[j+1]);
         previous=next;previousH=hs;
@@ -421,7 +656,19 @@ export function cityPavement(region:Pick<Region,"roads"|"sites"|"models"|"civicB
         [entry[0]+dx-nx*reach,entry[1]+dz-nz*reach],[entry[0]-dx-nx*reach,entry[1]-dz-nz*reach]],.074);
     }
   }
-  return {surfaces,markings,laneDashes,carriageways,medians,medianPlanting,medianTrees,medianLamps,curbTrees};
+  const soil=surfaces.filter(p=>p.treeBed);
+  for(const [tree,center] of curbTrees.placements)
+    if(center&&stairTrees.has(center))curbTrees.placements.set(tree,null);
+  if(ground&&soil.length){
+    const absolute=walkFromGrid(packCityWalk(soil.filter(p=>p.surveyed)),true);
+    const draped=walkFromGrid(packCityWalk(soil.filter(p=>!p.surveyed)),true);
+    curbTrees.soilHeights=new Map();
+    for(const beds of curbTrees.bedsByRoad.values())for(const {center} of beds){
+      const height=absolute(...center),lift=draped(...center);
+      if(height||lift)curbTrees.soilHeights.set(center,height||ground(...center)+lift);
+    }
+  }
+  return {surfaces,markings,laneDashes,carriageways,medians,medianPlanting,medianTrees,medianLamps,curbTrees,curbFaces,curbWallSides,curbDrops,terrainCovers};
 }
 
 export function cityPatchLift(s:Surface,x:number,z:number){return s.h+(x-s.x)*s.gx+(z-s.z)*s.gz;}

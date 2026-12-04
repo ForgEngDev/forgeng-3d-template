@@ -1,9 +1,9 @@
 import {inside} from "./math.ts";
-import type {XZ} from "./contracts.ts";
+import type {WorldBuildingPart,XZ} from "./contracts.ts";
 
 export interface WalkPatch {polygon:XZ[]; x:number; z:number; h:number; gx:number; gz:number}
 const cellSize=24;
-export interface CityWalkGrid {patches:Float64Array; cells:Map<string,number[]>; surveyed?:CityWalkGrid}
+export interface CityWalkGrid {patches:Float64Array; cells:Map<string,number[]>; surveyed?:CityWalkGrid; guards?:WorldBuildingPart[]}
 
 /** Keep the worker's exact curb/ramp planes without rebuilding the street mesh on entry. */
 export function packCityWalk(patches:WalkPatch[]):CityWalkGrid {

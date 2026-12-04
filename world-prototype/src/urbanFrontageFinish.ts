@@ -1,7 +1,7 @@
-import {CAPE_WALK_LIFT,cityWalkWidth,isCityStreet} from "./cityPavement.ts";
+import {CAPE_WALK_LIFT,cityPavement,cityWalkWidth,isCityStreet} from "./cityPavement.ts";
 import {packCityWalk,walkFromGrid} from "./cityWalkGrid.ts";
 import type {Earthwork,Road,V3,World,XZ} from "./contracts.ts";
-import {invalidateBlockGround,surveyBlockGround} from "./blockGround.ts";
+import {invalidateBlockGround,planBlockGround,surveyBlockGround} from "./blockGround.ts";
 import {inDistrict} from "./districtFootprint.ts";
 import {entrancePlanes,setFrontageSeam,type FrontagePlane} from "./frontageSeam.ts";
 import {clamp,polygonsOverlap,segment} from "./math.ts";
@@ -10,6 +10,7 @@ import {prepareSetbackCourts} from "./setbackCourt.ts";
 import {prepareUrbanBlockGrades} from "./urbanBlockGrade.ts";
 import {urbanFoundationWalls} from "./urbanFoundations.ts";
 import {fitUrbanBuildLines} from "./urbanBuildLines.ts";
+import {hasCivicInfrastructure} from "./civicInfrastructure.ts";
 import {Terrain} from "./terrain.ts";
 import type {TownModel} from "./townArchitecture.ts";
 import {localPoint,sitePoint,type TownSite} from "./townPlan.ts";
@@ -281,8 +282,11 @@ export function applyUrbanFrontages(world:World,terrain?:Terrain){
   // may also have contributions from another address in the same block.
   // Resample the assembled sidewalk before fastening each private threshold.
   const realized=new Terrain(world.settings,world.earthworks).enableCache();
-  const surveyed=joins.map(({curb,lift})=>realized.surface(curb[0],curb[2])+lift);
-  for(const [i,{site,threshold,curb,original,reach,walk,pad}] of joins.entries()){
+  const city=hasCivicInfrastructure(world)?cityPavement(region,planBlockGround(region).alleys,(x,z)=>realized.surface(x,z)):undefined;
+  const paved=city?walkFromGrid(packCityWalk(city.surfaces.filter(p=>p.continuous)),true):()=>0;
+  const curbLevel=(curb:V3,lift:number,terrain:Terrain)=>paved(curb[0],curb[2])||terrain.surface(curb[0],curb[2])+lift;
+  const surveyed=joins.map(({curb,lift})=>curbLevel(curb,lift,realized));
+  for(const [i,{site,threshold,curb,original,reach,lift,walk,pad}] of joins.entries()){
     const y=surveyed[i];
     const level=clamp(original,y-reach*approachGrade,y+reach*approachGrade);
     const movement=level-threshold[1];
@@ -291,6 +295,7 @@ export function applyUrbanFrontages(world:World,terrain?:Terrain){
     threshold[1]=level;
     site.origin[1]+=movement;
     walk.points[0][1]=pad.points[0][1]=level-.075;
+    walk.points.at(-1)![1]=y-lift;
   }
   // Renumber neither the world addresses nor their companion walks during the
   // survey. The declined lots become planted recesses once grading is final.
@@ -376,7 +381,7 @@ export function applyUrbanFrontages(world:World,terrain?:Terrain){
     // A severely distorted sidewalk can lie almost a metre off the surveyed
     // street plane. Bring the adjacent building pad and doorstep down with it.
     const revised=joins.flatMap(j=>{
-      const height=finished.surface(j.curb[0],j.curb[2])+j.lift;
+      const height=curbLevel(j.curb,j.lift,finished);
       return Math.abs(height-j.curb[1])>.09?[{j,height}]:[];
     });
     for(const {j,height} of revised){
@@ -412,7 +417,7 @@ export function applyUrbanFrontages(world:World,terrain?:Terrain){
   for(let pass=0;pass<3;pass++){
     const corrections=joins.flatMap(j=>{
       if(!committed.has(j.pad))return [];
-      const curb=finished.surface(j.curb[0],j.curb[2])+j.lift;
+      const curb=curbLevel(j.curb,j.lift,finished);
       const support=clamp(j.original,curb-j.reach*approachGrade,curb+j.reach*approachGrade)-.075;
       return Math.abs(support-j.pad.points[0][1])>.012?[{j,support}]:[];
     });
@@ -421,13 +426,16 @@ export function applyUrbanFrontages(world:World,terrain?:Terrain){
     finished=new Terrain(world.settings,world.earthworks).enableCache();
   }
   for(const {site,threshold,curb,original,reach,lift,pad} of joins){
-    const y=finished.surface(curb[0],curb[2])+lift;
+    const y=curbLevel(curb,lift,finished);
     const level=clamp(original,y-reach*approachGrade,y+reach*approachGrade);
     curb[1]=y;
     site.origin[1]+=level-threshold[1];
     threshold[1]=level;
     const road=site.frontStreet&&roadById.get(site.frontStreet);
-    if(road)setFrontageSeam(site,road,finished,lift);
+    if(road)setFrontageSeam(site,road,{surface:(x,z)=>{
+      const height=paved(x,z);
+      return height?height-lift:finished.surface(x,z);
+    }},lift);
     const stems=urbanFoundationWalls(site,region.models[site.model],finished,pad.id);
     if(stems.length)(world.retainingWalls??=[]).push(...stems);
   }

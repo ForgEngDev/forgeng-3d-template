@@ -1,19 +1,13 @@
 import {surfaceGeometry} from "./renderGeometry.ts";
-import {Unpackr} from "msgpackr/unpack";
+import {readPacket} from "./islandPacket.ts";
+export {readPacket} from "./islandPacket.ts";
 import type {GeometryData,InstancedMesh,Scene} from "forgeng";
 import {setInstance} from "../../src/scene/instances.ts";
 import type {V3} from "./contracts.ts";
 
-export type ArrivalPose={target:V3;yaw:number;pitch:number;distance:number;portraitDistance?:number};
+export type ArrivalPose={target:V3;yaw:number;pitch:number;distance:number;portraitDistance?:number;frame?:V3[]};
 export type OpeningCity={keys:string[];props:string[];span:number;palette:number[][];spawn:ArrivalPose};
 export type DistrictPacket={cx:number;cz:number;base:number;ground:Uint8Array;heights:Int16Array;xyz:Uint16Array;kinds:Uint8Array;indices:Uint16Array|Uint32Array};
-export async function readPacket<T>(url:URL,signal:AbortSignal):Promise<T>{
-  const response=await fetch(url,{signal});
-  if(!response.ok || !response.body)throw Error("Island packet HTTP "+response.status);
-  const buffer=await new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
-  signal.throwIfAborted();
-  return new Unpackr().unpack(new Uint8Array(buffer)) as T;
-}
 export function arrivalEye(p:ArrivalPose):V3{
   const r=p.distance*Math.cos(p.pitch);
   return [p.target[0]+r*Math.sin(p.yaw),p.target[1]+p.distance*Math.sin(p.pitch),p.target[2]+r*Math.cos(p.yaw)];
@@ -21,13 +15,22 @@ export function arrivalEye(p:ArrivalPose):V3{
 const identity=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
 const linear=(v:number)=>v<11?v/3294.6:((v/255+.055)/1.055)**2.4;
 
-export function openingDistricts(scene:Scene,url:URL,signal:AbortSignal,city:OpeningCity,prepare:(mesh:InstancedMesh,finish:string)=>Promise<void>){
+export function openingDistricts(scene:Scene,url:URL,signal:AbortSignal,city:OpeningCity,prepare:(mesh:InstancedMesh,finish:string)=>Promise<void>,propsOnly=false){
   const palette=city.palette.map(c=>c.map(linear)),known=new Set(city.keys),props=new Set(city.props);
   const live=new Map<string,InstancedMesh[]>(),pending=new Set<string>(),retry=new Map<string,number>();
   const buffered=new Map<string,DistrictPacket>(),localProps=new Map<string,GeometryData>();
   let dirty=true,closed=false;
   let previousX=NaN,previousZ=0,previousTime=0;
+  async function installProps(key:string){
+    if(!props.has(key))return;
+    const geometry=localProps.get(key)??await readPacket<GeometryData>(new URL("districts/props-"+key+".bin",url),signal);
+    signal.throwIfAborted();if(closed)return;
+    const mesh=await scene.add.instancedMesh(surfaceGeometry(geometry,false),1,1).name("district-props").castShadows(true).skipCooperativeYield().build();
+    if(signal.aborted||closed){mesh.destroy();return;}
+    setInstance(mesh,0,identity,[1,1,1,1]);mesh.setInstanceCount(1);live.set(key,[mesh]);dirty=true;
+  }
   async function install(packet:DistrictPacket){
+    if(propsOnly){await installProps(packet.cx+"_"+packet.cz);return;}
     const {xyz,indices,kinds,cx,cz,base}=packet;
     const p=new Float32Array(xyz.length),normal=new Float32Array(p.length),colors=new Float32Array(kinds.length*4);
     for(let i=0;i<kinds.length;i++){
@@ -101,7 +104,7 @@ export function openingDistricts(scene:Scene,url:URL,signal:AbortSignal,city:Ope
       for(let col=Math.floor((px-radius)/span);col<=Math.floor((px+radius)/span);col++){
         for(let row=Math.floor((pz-radius)/span);row<=Math.floor((pz+radius)/span);row++){
           const key=col+"_"+row;
-          if(!known.has(key)||live.has(key)||pending.has(key)||(retry.get(key)??0)>performance.now())continue;
+          if(!(propsOnly?props:known).has(key)||live.has(key)||pending.has(key)||(retry.get(key)??0)>performance.now())continue;
           const distance=Math.hypot((col+.5)*span-px,(row+.5)*span-pz);
           if(distance<radius)nearby.push({key,distance});
         }
@@ -109,10 +112,11 @@ export function openingDistricts(scene:Scene,url:URL,signal:AbortSignal,city:Ope
       for(const {key} of nearby.sort((a,b)=>a.distance-b.distance).slice(0,Math.max(0,2-pending.size))){
         pending.add(key);
         const saved=buffered.get(key);
-        const packet=saved?Promise.resolve(saved):readPacket<DistrictPacket>(new URL("districts/"+key+".bin",url),signal);
-        void packet.then(p=>{
+        const packet=propsOnly?undefined:saved?Promise.resolve(saved):readPacket<DistrictPacket>(new URL("districts/"+key+".bin",url),signal);
+        const loading=packet?packet.then(p=>{
           if(!closed)return install(p);
-        }).catch(()=>retry.set(key,performance.now()+5000)).finally(()=>{pending.delete(key);dirty=true;});
+        }):installProps(key);
+        void loading.catch(()=>retry.set(key,performance.now()+5000)).finally(()=>{pending.delete(key);dirty=true;});
       }
       for(const [key,mesh] of live){
         const [col,row]=key.split("_").map(Number);

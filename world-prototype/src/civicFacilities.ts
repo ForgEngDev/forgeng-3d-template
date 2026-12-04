@@ -7,7 +7,7 @@ import {civicStreetView,hasCivicInfrastructure} from "./civicInfrastructure.ts";
 import {inside} from "./math.ts";
 import type {SignPanel} from "./motorwaySign.ts";
 import {ribbonPolygons} from "./roadRibbon.ts";
-import {addCapeStationHall} from "./capeStationHall.ts";
+import {addCapeStationHall,addStreetStationHall} from "../../src/scene/railStationArchitecture.ts";
 import {capeHallAt,capeHallAxis,capeHallLevel,capeParking} from "./capeStationParking.ts";
 import type {Bore} from "./highwayStructures.ts";
 
@@ -107,25 +107,8 @@ function facilities(station:RailStation){
   if(station.id!=="cape"){
     if(station.streetHall){
       const yaw=Math.atan2(dir[1],dir[0]),floor=street;
-      for(const u of [-12.12,-3.88]){
-        beam("hall-plinth",stationPoint(u,9.78),stationPoint(u,14.25),.27,floor-.16,floor+.85,stone);
-        beam("hall-windows",stationPoint(u,9.78),stationPoint(u,14.25),.13,floor+.85,floor+2.56,glass);
-        beam("hall-lintel",stationPoint(u,9.78),stationPoint(u,14.25),.26,floor+2.56,floor+3.32,stone);
-        for(const v of [9.79,11.28,12.77,14.25]){
-          const [x,z]=stationPoint(u,v);
-          part("hall-post",x,floor+1.58,z,[.21,3.35,.19],steel,yaw);
-        }
-      }
-      for(const v of [9.78,14.25]){
-        for(const [a,b] of [[-12.12,-9.78],[-6.22,-3.88]]){
-          beam("hall-front-base",stationPoint(a,v),stationPoint(b,v),.23,floor-.16,floor+.76,stone);
-          beam("hall-front-window",stationPoint(a,v),stationPoint(b,v),.14,floor+.76,floor+2.58,glass);
-        }
-        beam("hall-front-beam",stationPoint(-12.24,v),stationPoint(-3.76,v),.28,floor+2.58,floor+3.31,stone);
-        sign(station.name,station.routeCode??"RB3",stationPoint(-8,v+(v<12?-.19:.19)),floor+2.94,yaw,[3.58,.58,.06]);
-      }
-      beam("ticket-counter",stationPoint(-11.68,11.40),stationPoint(-10.42,11.40),.54,floor+.42,floor+1.02,trim);
-      beam("station-bench",stationPoint(-5.45,12.12),stationPoint(-4.08,12.12),.47,floor+.32,floor+.49,steel);
+      addStreetStationHall({at:stationPoint,floor:()=>floor,yaw,part,beam,sign:(label,detail,q,y,yaw,width)=>
+        sign(label,detail,q,y,yaw,[width,.58,.06])},station.name,station.routeCode);
       return result;
     }
     if(station.parentStation){

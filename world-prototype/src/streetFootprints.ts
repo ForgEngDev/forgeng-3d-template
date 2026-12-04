@@ -6,10 +6,12 @@ import {Terrain} from "./terrain.ts";
 import {planBlockGround} from "./blockGround.ts";
 import {civicMeshes,hasCivicInfrastructure} from "./civicInfrastructure.ts";
 import {urbanFrontagePatches} from "./urbanFrontageFinish.ts";
-import {entranceBeds} from "./frontageSeam.ts";
+import {entranceBeds,tieFrontageToSidewalk} from "./frontageSeam.ts";
 import {capeStationAccessSurface,capeStationParkingAccess} from "./capeStationAccess.ts";
 import {capeParking} from "./capeStationParking.ts";
 import {capeWaterfrontParkRoad} from "./capeParkMotorwayLink.ts";
+import {capeCoreDoorApproaches} from "./capeCoreTerraces.ts";
+import {packCityWalk,walkFromGrid} from "./cityWalkGrid.ts";
 
 // The same planar boundaries cut the terrain, the asphalt and adjoining paving.
 // Bridges and tunnels retain the independent surface above or below their deck.
@@ -33,9 +35,11 @@ function bounds(p: XZ[]) {
 export class StreetFootprints {
   readonly areas: {polygon:XZ[]; box:ReturnType<typeof bounds>}[] = [];
   private cells=new Map<string,number[]>();
+  private readonly span:number;
+  constructor(span=80){this.span=span;}
   private *keys(b:ReturnType<typeof bounds>){
-    for(let j=Math.floor(b.zmin/80);j<=Math.floor(b.zmax/80);j++)
-      for(let i=Math.floor(b.xmin/80);i<=Math.floor(b.xmax/80);i++)yield i+","+j;
+    for(let j=Math.floor(b.zmin/this.span);j<=Math.floor(b.zmax/this.span);j++)
+      for(let i=Math.floor(b.xmin/this.span);i<=Math.floor(b.xmax/this.span);i++)yield i+","+j;
   }
   add(polygon:XZ[]) {
     const box=bounds(polygon),id=this.areas.length;
@@ -81,11 +85,17 @@ function roadbedPolygons(points:V3[],width:number,roundEnds:boolean,add:(p:XZ[])
 }
 
 export function streetLayout(world:World,terrain?:Terrain) {
-  const region=world.region, city=region?.civicBlocks && cityPavement(region,planBlockGround(region).alleys);
+  const region=world.region;
+  const ground=()=>terrain??=new Terrain(world.settings,world.earthworks).enableCache();
+  const civicIsland=hasCivicInfrastructure(world);
+  const city=region?.civicBlocks && cityPavement(region,planBlockGround(region).alleys,
+    (x,z)=>ground().surface(x,z),civicIsland);
   const streets=new StreetFootprints(), roadIds=new Set<string>(), asphalt:XZ[][]=[];
+  const publicWalks=new StreetFootprints(24);
+  for(const polygon of city?.terrainCovers??[])publicWalks.add(polygon);
   for (const polygon of city?.carriageways??[]) {
+    asphalt.push(...streets.outside(polygon));
     streets.add(polygon);
-    asphalt.push(polygon);
   }
   for (const road of region?.roads??[]) {
     if (road.points.length!==2 || road.bridges?.length || road.tunnels?.length ||
@@ -101,7 +111,7 @@ export function streetLayout(world:World,terrain?:Terrain) {
     (/^(island-link-|ring-ramp-|approach|regional-link$)/.test(r.id)||r.id===region?.vipCoast?.roadId||
       capeStationAccessSurface(r)||capeWaterfrontParkRoad(r)));
   if(links.length){
-    const ground=terrain??new Terrain(world.settings,world.earthworks).enableCache();
+    const land=ground();
     const verges=new Map<Road,XZ[][]>();
     for(const r of links){
       if(roadIds.has(r.id))continue;
@@ -111,14 +121,20 @@ export function streetLayout(world:World,terrain?:Terrain) {
       const bed=(polygon:XZ[])=>{
         const parts=streets.outside(polygon);
         for(const p of parts)surface.push(p);
-        if(polygon.some(([x,z])=>ground.surface(x,z)<=ground.waterLevel(x,z)))return;
+        if(polygon.some(([x,z])=>land.surface(x,z)<=land.waterLevel(x,z)))return;
         if(!capeWaterfrontParkRoad(r))regionalBed.push(...parts);
         streets.add(polygon);
       };
       function segment(points:V3[],round:boolean){
         roadbedPolygons(points,r.width,round,bed);
         const vergeWidth=r.id.startsWith("ring-")?.82:.90;
-        ribbonPolygons(points,r.width+2*vergeWidth,round,r.width,p=>edges.push(p));
+        const [a]=r.points,b=r.points.at(-1)!;
+        const dx=b[0]-a[0],dz=b[2]-a[2];
+        ribbonPolygons(points,r.width+2*vergeWidth,round,r.width,p=>{
+          // The surveyed city sidewalk shares this edge of Park Road's asphalt.
+          if(capeWaterfrontParkRoad(r)&&r.courtSidewalk===-1&&p.reduce((sum,[x,z])=>sum+dx*(z-a[2])-dz*(x-a[0]),0)<0)return;
+          edges.push(p);
+        });
       }
       const spans=[...r.bridges??[],...r.tunnels??[]].sort(([a],[b])=>a-b);
       let first=0;
@@ -135,16 +151,35 @@ export function streetLayout(world:World,terrain?:Terrain) {
       const free=capeStationParkingAccess(r)?edges.flatMap(p=>subtract(p,capeParking.pavedOutline)):edges;
       for(const p of free)for(const part of streets.outside(p)){
         owned.push(part);
-        if(part.some(([x,z])=>ground.surface(x,z)<=ground.waterLevel(x,z)))continue;
+        if(part.some(([x,z])=>land.surface(x,z)<=land.waterLevel(x,z)))continue;
         regionalBed.push(part);streets.add(part);
       }
     }
   }
-  const civic=hasCivicInfrastructure(world)
-    ?civicMeshes(terrain??new Terrain(world.settings,world.earthworks).enableCache(),city?.surfaces,
-      region?.capeCorePreview,region?.capeCoreAprons):undefined;
-  const frontages=urbanFrontagePatches(region?.sites??[]);
-  const entranceGround=entranceBeds(region?.sites??[]);
+  const sidewalk=new StreetFootprints(24);
+  const streetSurfaces=city?.surfaces.flatMap(p=>{
+    if(!p.continuous)return [p];
+    const pieces=sidewalk.outside(p.polygon);
+    if(pieces.length)sidewalk.add(p.polygon);
+    return pieces.map(polygon=>({...p,polygon}));
+  });
+  const walk=walkFromGrid(packCityWalk(streetSurfaces?.filter(p=>p.continuous)??[]),true);
+  let civic:ReturnType<typeof civicMeshes>|undefined;
+  if(civicIsland){
+    const approaches=capeCoreDoorApproaches(world,walk),approachBounds=new StreetFootprints();
+    for(const outline of approaches)approachBounds.add(outline.map(([x,,z])=>[x,z]));
+    civic=civicMeshes(ground(),streetSurfaces,region?.capeCorePreview,region?.capeCoreAprons,city?.curbFaces,
+      publicWalks,streets,approaches,approachBounds,city?.curbDrops,city?.curbWallSides,
+      region?.capeCourtDrives,region?.capeCourtDriveEdges,region?.capeCourtMarkings);
+  }
+  const roads=new Map(region?.roads.map(road=>[road.id,road]));
+  const sites=(region?.sites??[]).map(site=>{
+    const road=roads.get(site.frontStreet??"");
+    return road?tieFrontageToSidewalk(site,road,walk):site;
+  });
+  const frontages=urbanFrontagePatches(sites);
+  const entranceGround=entranceBeds(sites);
   return {city,streets,roadIds,asphalt,regionalBed,ruralAsphalt,shoulder,civic,frontages,entranceGround,
-    cuts:[...streets.areas.map(a=>excavation(a.polygon)),...civic?.terrainCuts??[],...entranceGround.map(b=>excavation(b.outline,b))]};
+    cuts:[...streets.areas.map(a=>excavation(a.polygon)),...civic?.terrainCuts??[],
+      ...(city?.terrainCovers??[]).map(outline=>excavation(outline)),...entranceGround.map(b=>excavation(b.outline))]};
 }

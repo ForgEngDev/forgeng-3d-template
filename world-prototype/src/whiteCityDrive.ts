@@ -1,9 +1,10 @@
 import type {Road,V3} from "./contracts.ts";
 import {roadSections,structureSpans} from "./highwayStructures.ts";
-import {clamp,mix,smooth} from "./math.ts";
+import {clamp,mix} from "./math.ts";
 import type {MotorwayRoute} from "./motorwayNetwork.ts";
 import {horizontal,locate,stations} from "./roadSampling.ts";
 import type {Signal} from "./cityStreetFixtures.ts";
+import {capeLaneOffset,capeTurn,type CapeLane,type CapeTurn} from "./capeRoadRules.ts";
 
 export const whiteCityExit="ring-ramp-cape-sports-off";
 
@@ -25,22 +26,18 @@ export function whiteCityBridge(ring:MotorwayRoute,exitStation:number){
 }
 
 type Lane={length:number;width:number;point(d:number):V3;signal?:Signal};
+export type WhiteCityLaneSegment={roadId:string;forward:boolean;side:CapeLane;start:number;end:number};
 const heading=(a:V3,b:V3)=>{
   const distance=horizontal(a,b);
   return [(b[0]-a[0])/distance,(b[2]-a[2])/distance] as const;
 };
-function streetLane(road:Road,forward:boolean,surface:(x:number,z:number)=>number,surveyed:boolean,signal?:Signal):Lane{
+function streetLane(road:Road,forward:boolean,surface:(x:number,z:number)=>number,surveyed:boolean,side:CapeLane,signal?:Signal):Lane{
   const sections=roadSections(road.points),knots=stations(road.points),length=knots.at(-1)!;
   const structures=structureSpans(road);
   return {length,width:road.width,signal,point(d){
     const at=clamp(forward?d:length-d,0,length),{index,f}=locate(knots,at);
-    const a=sections[index],b=sections[index+1],taper=road.boulevard?.taper;
-    // Through traffic uses the inner lane on the avenue. Local buses and
-    // turning traffic use the outside lane.
-    const wideLane=(road.boulevard?.medianWidth??0)/4+road.width/8;
-    const offset=(road.boulevard?
-      taper?mix(wideLane,taper.endWidth*.205,smooth((at-taper.start)/(taper.end-taper.start))):wideLane
-      :road.width*.205)*(forward?1:-1);
+    const a=sections[index],b=sections[index+1];
+    const offset=capeLaneOffset(road,side,at,forward)*(forward?1:-1);
     const x=mix(a.p[0]+a.nx*offset,b.p[0]+b.nx*offset,f),z=mix(a.p[2]+a.nz*offset,b.p[2]+b.nz*offset,f);
     const span=structures.find(({a,b})=>index>=a&&index<b);
     const height=(p:V3,i:number)=>i===span?.a||i===span?.b?surface(p[0],p[2]):p[1];
@@ -64,7 +61,7 @@ function connect(points:V3[],a:V3,b:V3,from:ReturnType<typeof heading>,to:Return
 
 export function whiteCityStreetPath(roads:Road[],exit:Road,nose:V3,before:V3,
   surface:(x:number,z:number)=>number,signals:Signal[]){
-  const byId=new Map(roads.map(road=>[road.id,road])),lanes:Lane[]=[];
+  const byId=new Map(roads.map(road=>[road.id,road])),route:{road:Road;forward:boolean;signal?:Signal}[]=[];
   let node=exit.to;
   for(const id of streets){
     const road=byId.get(id);
@@ -73,8 +70,17 @@ export function whiteCityStreetPath(roads:Road[],exit:Road,nose:V3,before:V3,
     if(!forward&&(road.to!==node||road.oneWay))return;
     node=forward?road.to:road.from;
     const signal=signals.find(head=>head.roadId===id&&head.junction===node);
-    lanes.push(streetLane(road,forward,surface,id==="sports-a1-land-approach",signal));
+    route.push({road,forward,signal});
   }
+  const turns=route.map(({road,forward},i):CapeTurn=>{
+    const next=route[i+1];
+    if(!next)return "through";
+    const points=forward?road.points:[...road.points].reverse();
+    const out=next.forward?next.road.points:[...next.road.points].reverse();
+    return capeTurn(...heading(points.at(-2)!,points.at(-1)!),...heading(out[0],out[1]));
+  });
+  const sides=route.map(({road},i):CapeLane=>!road.boulevard||turns[i]==="right"?"right":"left");
+  const lanes=route.map(({road,forward,signal},i)=>streetLane(road,forward,surface,road.id==="sports-a1-land-approach",sides[i],signal));
   const starts=lanes.map(()=>0),ends=lanes.map(lane=>lane.length);
   starts[0]=6;
   ends[ends.length-1]-=13;
@@ -88,25 +94,29 @@ export function whiteCityStreetPath(roads:Road[],exit:Road,nose:V3,before:V3,
     starts[i]=Math.min(b.length*.44,trim);
   }
   const points=[nose];
-  const stops:{index:number;signal:Signal}[]=[];
+  const stops:{index:number;signal:Signal;turn:CapeTurn}[]=[];
+  const segments:(WhiteCityLaneSegment&{first:number;last:number})[]=[];
   let from=heading(before,nose);
   for(const [i,lane] of lanes.entries()){
     const start=starts[i],end=ends[i],first=lane.point(start);
     connect(points,points.at(-1)!,first,from,heading(first,lane.point(start+.5)));
+    const firstIndex=points.length-1;
     const count=Math.ceil((end-start)/1.5);
     const signal=lane.signal,tip=lane.point(lane.length);
-    const stop=signal?lane.length-
+    const stop=signal?.stopStation!==undefined?lane.length-signal.stopStation-.35:signal?lane.length-
       (signal.origin[0]-tip[0])*Math.cos(signal.yaw)-
       (signal.origin[2]-tip[2])*Math.sin(signal.yaw)-.7:Infinity;
     for(let j=1;j<=count;j++){
       const d=mix(start,end,j/count),previous=mix(start,end,(j-1)/count);
       if(signal&&stop<end&&stop>=previous&&stop<d){
         const index=stop-previous<.005?points.length-1:points.push(lane.point(stop))-1;
-        stops.push({index,signal});
+        stops.push({index,signal,turn:turns[i]});
       }
       points.push(lane.point(d));
     }
+    const {road,forward}=route[i];
+    segments.push({roadId:road.id,forward,side:sides[i],start,end,first:firstIndex,last:points.length-1});
     from=heading(lane.point(end-.5),points.at(-1)!);
   }
-  return {points,stops};
+  return {points,stops,segments};
 }

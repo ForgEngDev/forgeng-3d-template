@@ -1,4 +1,5 @@
 import type {Region} from "./region.ts";
+import {REFLECTION_SIZE} from "./reflectionField.ts";
 import type {TownModel} from "./townArchitecture.ts";
 import {townFinish,wallMaterials} from "./townFinishes.ts";
 
@@ -44,7 +45,7 @@ function modelVolumes(model:TownModel):Volume[]{
 /** Each grid cell indexes exact oriented boxes. Records grow from the end of
  * the image so a fragment can find a box without another dependent read. */
 export function reflectionVolumes(region:Region,left:number,top:number,scale=5){
-  const size=512,grid=scale>5?128:64,step=size*scale/grid,data=new Uint8Array(size*size*4);
+  const size=REFLECTION_SIZE,grid=scale>5?128:64,step=size*scale/grid,data=new Uint8Array(size*size*4);
   const cells=Array.from({length:grid*grid},()=>[] as number[]);
   const catalog=region.models.map(modelVolumes);
   const pair=(pixel:number,a:number,b:number)=>{

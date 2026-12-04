@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="sr-Latn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Saobraćaj u Obali</title>
+  <style>
+    * {box-sizing:border-box} html {background:#faf9f4;color:#233533;font:17px/1.55 system-ui,sans-serif}
+    main {max-width:47rem;margin:auto;padding:2rem clamp(1.15rem,5vw,3.5rem) 4rem}
+    h1,h2,h3 {line-height:1.16;text-wrap:balance} h1 {font:normal clamp(2.3rem,7vw,4rem)/1.05 Georgia,serif;margin:.8rem 0 1.2rem}
+    h2 {font-size:1.45rem;border-top:1px solid #c9cec6;padding-top:1.4rem;margin-top:2.2rem}
+    h3 {font-size:1.07rem;margin-bottom:0} p {margin:.45rem 0 .95rem} a {color:#215f55} li {margin:.6rem 0}
+    ol,ul {padding-left:1.3rem} code {overflow-wrap:anywhere;font-size:.85em}
+  </style>
+</head>
+<body><main>
+  <a href="./?view=cape">Otvori centar grada</a>
+  <h1>Saobraćaj u Obali</h1>
+  <p>Pregled ponašanja u verziji 0.13.24 obuhvata vožnju po centru, gradske autobuse, dolazak sa autoputa i pešake na semaforima.</p>
+  <h2>Šta možeš da vidiš u igri</h2>
+  <ul>
+    <li><b>Skretanje u koloni.</b> Dva vozila mogu da prate istu krivinu uz razmak. Kada su oba leva skretanja zaštićena zelenom strelicom, mogu da skrenu istovremeno ako im se vozila mimoilaze.</li>
+    <li><b>Glavni i sporedni put.</b> Vozilo na STOP-u stane i polazi kada mu se otvori putanja. Na glavnoj ulici automobil može da skrene desno dok drugi automobil iz suprotnog smera prolazi pravo. Pri skretanju ulevo vozač ulazi u raskrsnicu čim ima mesta da propusti vozilo iz suprotnog smera. Nastavlja čim se njihove putanje razdvoje. Ako je izlazna traka puna, čeka pre raskrsnice.</li>
+    <li><b>Dve trake na aveniji.</b> Vozila koriste desnu traku, pretiču levom i pripremaju se za skretanje. Vozači koji moraju da zamene trake jedan drugom ostavljaju prostor pre pune linije.</li>
+    <li><b>Pešaci na semaforu.</b> Pešak stiže trotoarom, čeka uz ivičnjak, pa prelazi na zeleno. Vozila dobijaju zeleno kada i poslednji pešak koji je krenuo stigne na suprotni trotoar. U režimu hodanja možeš i sam da priđeš zebri i pogledaš preko ulice da bi zatražio prelaz.</li>
+    <li><b>Saobraćaj između kvartova.</b> Tri para kružnih ruta povezuju centar sa zapadnim, severnim i južnim blokovima. Na gradskom koridoru vozila koja su došla sa A1 dele trake i raskrsnice sa lokalnim saobraćajem.</li>
+  </ul>
+  <h2>Šta još nedostaje</h2>
+  <h3>Putovanja od vrata do vrata</h3>
+  <p>Automobili ponavljaju kružne rute. Postoje garaže, prilazi i parking uz ivičnjak. Sledeća celina je vožnja sa odredištem, recimo da stanar izađe iz garaže, propusti pešaka, odveze se na posao i pronađe slobodno mesto. Kada je ulica zakrčena, treba da ume da izabere obilazak.</p>
+  <h3>Kolone kroz više raskrsnica</h3>
+  <p>Kolona s jednog izlaza može da se prelije na susedni blok. Na pojedinim prilazima duga čekanja traže posebnu proveru. Za dijagnozu su važni položaj prvog vozila, njegova namera, raspoloživa traka i slobodan prostor iza raskrsnice.</p>
+  <h3>Pešaci i biciklisti kroz ceo kvart</h3>
+  <p>Put sadašnjeg pešaka obuhvata jednu signalizovanu zebru i kratak deo trotoara. Nedostaju šetnja do sledećeg bloka, propuštanje na običnoj zebri i biciklista koji nastavlja pravo dok vozilo skreće preko njegove putanje.</p>
+  <h3>Putnici, taksi i dostava</h3>
+  <p>Gradski autobus staje 7,5 sekundi po dolasku. Taksi i dostavni kombi saobraćaju gradom. Za življi grad broj putnika treba da određuje zadržavanje autobusa, taksi da pokupi osobu koja ga čeka, a kombi da dođe do konkretnog lokala i potom oslobodi prilaz.</p>
+  <h3>Namera vozača</h3>
+  <p>Stop svetla se pale pri kočenju. Nedostaju vidljivi migavci pre skretanja i promene trake. Sa zebre bi trebalo da možeš da prepoznaš vozilo koje će skrenuti pre nego što počne da okreće točkove.</p>
+  <h3>Ritam dana i vanredne situacije</h3>
+  <p>Promena doba dana menja osvetljenje. Nedostaju jutarnji tok ka poslu i školi, povratak kući i posledice događaja u gradu. Policija, hitna i vatrogasci imaju svoja vozila. Još im nedostaju poziv na određenu lokaciju, prolaz koji im ostavljaju drugi vozači i povratak saobraćaja u normalu posle intervencije.</p>
+  <h2>Kako merimo promenu</h2>
+  <p>Na istom planu pokrećemo gradski saobraćaj i autoput, sa i bez igrača u vozilu koje dolazi sa A1. Posle minuta zagrevanja merimo 10 minuta i 30 sekundi. Beležimo prolaske, čekanja, najveću kolonu po traci, zaustavljanja autobusa na stanicama i vreme koje pešaci provedu na ivičnjaku. Proveravamo stanje svih voznih semafora dok je pešak na zebri.</p>
+  <p>Najduža pojedinačna čekanja i smer iz kog nastaju prate se posebno. Tako se vidi kada saobraćaj u većem delu grada ide dobro, a samo jedan prilaz ostaje blokiran. <a href="https://ops.fhwa.dot.gov/publications/fhwahop18036/chapter2.htm">FHWA smernice za merenje uskih grla i čekanja</a>.</p>
+  <p>Komanda za ponovljivu proveru je <code>node tools/audit-city-traffic.mjs &lt;island-plan.bin&gt;</code> iz direktorijuma <code>world-prototype</code>. Opcija <code>--ride-city</code> uključuje probnu vožnju sa A1.</p>
+</main></body></html>

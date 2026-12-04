@@ -1,4 +1,4 @@
-import {generateCatalog} from "../../src/scene/catalogData.ts";
+import {getBuildingsApi} from "./buildingsApiAdapter.ts";
 import type {V3,World,XZ} from "./contracts.ts";
 import {capeCoreLocal,capeCorePoint,capeCoreStreets,capeCoreYaw} from "./capeCoreStreets.ts";
 import {terraceGrade} from "./capeCoreTerraces.ts";
@@ -41,7 +41,7 @@ const roadside=(u:number)=>{
 let models:TownModel[]|undefined;
 export function capeStationDistrictModels(){
   return models??=institutions.map(({family,floors,style,facade,seed})=>compileTownModel(
-    generateCatalog("compact",seed,{family,floors,form:"rectangle",institutionStyle:style,
+    getBuildingsApi().generateCatalog("compact",seed,{family,floors,form:"rectangle",institutionStyle:style,
       basement:false,slope:0,clearance:350,attic:false,yard:false}),facade,{includeFoundation:true}));
 }
 

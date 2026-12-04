@@ -1,15 +1,13 @@
 import {gzipSync} from "node:zlib";
-import {copyFileSync,mkdirSync,writeFileSync} from "node:fs";
+import {copyFileSync,mkdirSync,readFileSync,writeFileSync} from "node:fs";
+import {createHash} from "node:crypto";
 import {join} from "node:path";
 import assert from "node:assert/strict";
 import {isDeepStrictEqual} from "node:util";
 import {Packr,Unpackr} from "msgpackr";
+import {ISLAND_MODELS_FORMAT} from "../src/contracts.ts";
 import {generateRegionalWorld} from "../src/world.ts";
-import {geologyMap,groundCover} from "../src/groundCover.ts";
-import {Terrain,CHUNKS_PER_SIDE} from "../src/terrain.ts";
-import {planPlanting} from "../src/planting.ts";
-import {cityPavement} from "../src/cityPavement.ts";
-import {planBlockGround} from "../src/blockGround.ts";
+import {bakeIslandSectors} from "./bake-island-sectors.mjs";
 import {bakeOpening} from "./bake-opening.mjs";
 import {applyCivicInfrastructure} from "../src/civicInfrastructure.ts";
 import {applyCivicFacilities} from "../src/civicFacilities.ts";
@@ -28,7 +26,21 @@ import {applyCapeGardenHeights} from "../src/capeGardenHeights.ts";
 import {applyCapeGardenPublicRealm} from "../src/capeGardenPublicRealm.ts";
 import {applyCapeTraffic} from "../src/capeTraffic.ts";
 import {makeTransportChart} from "../src/transportMap.ts";
+import {BUILDINGS_API_VERSION,setBuildingsApi} from "../src/buildingsApiAdapter.ts";
 
+const buildingsReleaseId=process.env.VITE_BUILDINGS_RELEASE_ID;
+if(buildingsReleaseId){
+  assert.match(buildingsReleaseId,/^\d{8}T\d{6}Z-[a-f0-9]{12}$/);
+  const release=new URL(`../../.releases/${buildingsReleaseId}/`,import.meta.url);
+  const manifest=JSON.parse(readFileSync(new URL("release.json",release),"utf8"));
+  const part="api/v1/buildings.esm.js",moduleUrl=new URL(part,release);
+  assert.equal(manifest.releaseId,buildingsReleaseId);
+  assert.equal(createHash("sha256").update(readFileSync(moduleUrl)).digest("hex"),manifest.files.find(f=>f.path===part)?.sha256);
+  const api=await import(moduleUrl.href);
+  assert.equal(api.API_VERSION,BUILDINGS_API_VERSION);
+  setBuildingsApi(api);
+  console.log(`Baking Obala with Buildings ${buildingsReleaseId}`);
+}
 const world=generateRegionalWorld();
 applyCivicInfrastructure(world);
 applyCivicFacilities(world);
@@ -47,17 +59,9 @@ applyCapeWaterfrontHomes(world);
 applyCapeGardenHeights(world);
 applyCapeGardenPublicRealm(world);
 applyCapeTraffic(world);
-bakeOpening(world,join(process.argv[2],"island-overview.bin"));
-// The soil atlas samples the regular-grid vertices, which precede the cuts appended to each tile.
+const {cover,geology,sectorManifest,plants}=bakeIslandSectors(world,process.argv[2]);
+bakeOpening(world,join(process.argv[2],"island-overview.bin"),sectorManifest,plants);
 {
-  const terrain=new Terrain(world.settings,world.earthworks).enableCache();
-  const city=cityPavement(world.region,planBlockGround(world.region).alleys);
-  const plants=planPlanting(world,terrain,city.medianPlanting,city.curbTrees,city.medianTrees),tiles=[];
-  for(let z=0;z<CHUNKS_PER_SIDE;z++)for(let x=0;x<CHUNKS_PER_SIDE;x++){
-    const {positions,normals}=terrain.chunk(x,z,false);
-    tiles.push({data:{positions,normals}});
-  }
-  const cover=groundCover(world,tiles,plants,terrain),geology=geologyMap(terrain);
   writeFileSync(join(process.argv[2],"island-soil.bin"),gzipSync(Buffer.concat([cover,geology])));
   const chart=makeTransportChart(world,geology);
   assert.ok(chart.addresses.length>0,"Transport chart lost the White City addresses");
@@ -67,7 +71,7 @@ bakeOpening(world,join(process.argv[2],"island-overview.bin"));
 // Pre-bake the deterministic building model catalog so the browser loads it
 // in milliseconds instead of regenerating all ~76+ buildings on the main/worker CPU.
 const modelCount=world.region.models.length;
-const modelsBytes=new Packr({structuredClone:true}).pack({format:1,modelCount,models:world.region.models});
+const modelsBytes=new Packr({structuredClone:true}).pack({format:ISLAND_MODELS_FORMAT,modelCount,models:world.region.models});
 writeFileSync(join(process.argv[2],"island-models.bin"),gzipSync(modelsBytes,{level:6}));
 world.region.models=[];
 world.timings={};
@@ -83,7 +87,7 @@ function collect(value){
   }
 }
 collect(world);
-const bytes=new Packr({structuredClone:true}).pack({format:1,modelCount,world,signedZeros});
+const bytes=new Packr({structuredClone:true}).pack({format:1,modelCount,world,signedZeros,sectorManifest});
 const restored=new Unpackr().unpack(bytes);
 for(const [owner,key] of restored.signedZeros)owner[key]=-0;
 assert.ok(isDeepStrictEqual(restored.world,world),"Island plan changed during packing");

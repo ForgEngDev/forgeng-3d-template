@@ -3,7 +3,8 @@ import {treeRoughness} from "../src/treeMaterials.ts";
 const is=(role:keyof typeof treeRoughness)=>`abs(material.params.y-${treeRoughness[role]})<.00001`;
 
 const finish=`
-  let woodlandLeaf=${is("canopy")} || ${is("crown")};
+  let firNeedles=${is("fir-needles")};
+  let woodlandLeaf=${is("canopy")} || ${is("crown")} || firNeedles;
   let botanicalTree=${is("botanical")};
   let woodlandBark=${is("bark")} || ${is("hornbeam-bark")};
   var woodySurface=0.;
@@ -27,6 +28,7 @@ const finish=`
       let exposure=clamp(.17+.55*top+.30*outer+.20*variation,0.,1.);
       let canopyColor=mix(vec3f(.68,.77,.82),vec3f(1.22,1.13,1.02),exposure);
       baseColor*=mix(canopyColor,vec3f(1.),select(0.,.34,portrait));
+      if(firNeedles){baseColor*=mix(vec3f(1.12,1.18,1.33),vec3f(1.),smoothstep(-.34,.10,V.y));}
       // Crown cards include the trunk in their silhouette. Suppress scattering in brown and dark pixels.
       let greenLeaf=smoothstep(-.012,.045,albedoTexColor.g-.91*albedoTexColor.r)*
         smoothstep(.034,.12,albedoTexColor.g);
@@ -64,6 +66,13 @@ const transport=`
 
 /** Scatter sunlight through cutout foliage while sharing the main sun shadow sample. */
 export function treeLighting(source:string){
+  // Trees v1 assigns these cutoff/roughness pairs to foliage and blossoms.
+  const treeCutout="((abs(inst.alphaCutoff-.42)<.0001 && abs(material.params.y-.56)<.0001) || (abs(inst.alphaCutoff-.38)<.0001 && abs(material.params.y-.48)<.0001))";
+  const jitter="if(inst.alphaCutoff>0.001){let wpn=";
+  if(!source.includes(jitter))throw Error("ForgeNG foliage depth offset changed");
+  // The leaf mesh already separates its front and back faces. Offsetting their
+  // depth by the packed instance slot can reverse their order when slots move.
+  source=source.replace(jitter,"if(inst.alphaCutoff>0.001 && !"+treeCutout+"){let wpn=");
   let stages=0;
   const shader=source.replace(/var baseColor=albedoTexColor\.rgb\*material\.albedo\.rgb\*inst\.color\.rgb[^;]*;[^]*?(?=var finalColor=directLighting\+ambient\+emissiveColor;)/g,(body)=>{
     const color=body.indexOf(";");
@@ -72,10 +81,17 @@ export function treeLighting(source:string){
     const affects="if(!lightAffectsSurface(light,in.worldPos,N_geom,L,lightDistance)){continue;}";
     const radiance="getLightRadianceWithDerivatives(i,light,in.worldPos,N_geom,recvShadows";
     const coat="directLighting+=clearcoatSpecular(N_lit,V,L,clearcoatRoughness)*radiance*(clearcoat*0.25);";
-    for(const anchor of [normal,roughness,affects,radiance,coat])
+    const sample="var alpha=albedoTexColor.a*material.albedo.a$$VERTEX_COLOR_ALPHA$$;";
+    const cutout="if(effectiveAlphaCutoff>0.0){if(alpha<effectiveAlphaCutoff){discard;}alpha=1.0;}";
+    const shadowFacing="let backfaceShadowMul=1.0;";
+    for(const anchor of [normal,roughness,affects,radiance,coat,sample,cutout,shadowFacing])
       if(!body.includes(anchor))throw Error("ForgeNG tree material anchor missing: "+anchor);
     stages++;
     return (body.slice(0,color+1)+finish.replace(/\/\/[^\n]*/g,"")+body.slice(color+1))
+      // Retain the single-sample silhouette; the opaque MSAA pipeline uses
+      // the surviving edge's alpha for sample coverage instead of a hard step.
+      .replace(sample,()=>sample+"let leafEdgeWidth=max(fwidth(albedoTexColor.a),1./255.);")
+      .replace(cutout,"if(effectiveAlphaCutoff>0.0){if(alpha<effectiveAlphaCutoff){discard;}alpha=select(1.,clamp(.5+(alpha-effectiveAlphaCutoff)/leafEdgeWidth,.5,1.),"+treeCutout+");}")
       .replace(roughness,"finalRoughness=mix(clamp(material.params.y*mrSample.g,0.03,1.0),.88,woodySurface);")
       .replace(normal,"let N_lit=normalize(mix(N,vec3<f32>(0.0,1.0,0.0),litFlatten)+barkRelief);")
       .replace(affects,`
@@ -87,6 +103,7 @@ export function treeLighting(source:string){
         }
       `)
       .replace(radiance,radiance.replace("N_geom","receivingNormal"))
+      .replace(shadowFacing,"let backfaceShadowMul=select(1.0,.72,firNeedles);")
       .replace(coat,coat+transport)
       .replace(/[\r\n]+/g," ");
   });

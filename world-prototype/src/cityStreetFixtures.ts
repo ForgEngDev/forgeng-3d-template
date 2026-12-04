@@ -5,29 +5,56 @@ import {localPoint} from "./townPlan.ts";
 import {seedOf} from "./math.ts";
 import {corridorDistance} from "./woodland.ts";
 import {CAPE_WALK_LIFT,cityApproachCrossing,isCityStreet} from "./cityPavement.ts";
+import {capeLaneLayout,capeStopBeforeCrossing,capeTurn,type CapeControl,type CapeTurn} from "./capeRoadRules.ts";
 
 export interface Stop {origin:V3;yaw:number;roadId:string}
-export interface Signal extends Stop {junction:string;group:number;groups:number;offset:number}
-export interface CityStreetFixtures {signals:Signal[];stops:Stop[]}
-type Arm={road:Road;p:V3;dx:number;dz:number;length:number};
+type Cycle={junction:string;groups:number;offset:number};
+export interface Signal extends Stop,Cycle {group:number;turns?:CapeTurn[];stopStation?:number;coordinated?:boolean}
+export interface PedestrianCrossing extends Cycle {roadId:string;ends:[Stop,Stop];landings:[V3,V3]}
+export type CapeSign=Stop&{kind:Exclude<CapeControl,"signal">|"crossing"};
+export interface CapeApproach {roadId:string;junction:string;crossing:number;control:CapeControl;turns:CapeTurn[]}
+export interface CityStreetFixtures {
+  signals:Signal[];stops:Stop[];
+  capeApproaches?:CapeApproach[];
+  pedestrianCrossings?:PedestrianCrossing[];
+  signs?:CapeSign[];
+}
+type Arm={road:Road;p:V3;dx:number;dz:number;length:number;reverse:boolean};
 
 // Right-hand traffic. Each head faces the approaching driver; the pole
 // stands on the near-side curb, ahead of the pedestrian crossing.
 function arm(road:Road,reverse:boolean):Arm{
   const p=reverse?road.points.at(-1)!:road.points[0],next=reverse?road.points.at(-2)!:road.points[1];
   const x=next[0]-p[0],z=next[2]-p[2],length=Math.hypot(x,z);
-  return {road,p,dx:x/length,dz:z/length,length};
+  return {road,p,dx:x/length,dz:z/length,length,reverse};
 }
 function offset(a:Arm,along:number,side:number):XZ{
   return [a.p[0]+a.dx*along-a.dz*side,a.p[2]+a.dz*along+a.dx*side];
 }
 export type SignalColor="red"|"amber"|"green";
-export function signalColor(head:Signal,seconds:number):SignalColor{
-  const cycle=22*head.groups;
+const capeGroupSeconds=44,capePedestrianSeconds=32;
+export const signalCycle=(head:Signal)=>head.turns?capeGroupSeconds*head.groups+capePedestrianSeconds:22*head.groups;
+export function signalGreenWindow(head:Signal,turn:CapeTurn){
+  if(head.turns&&!head.turns.includes(turn))return;
+  const start=head.group*(head.turns?capeGroupSeconds:22);
+  if(!head.turns)return [start,start+17] as const;
+  return turn==="left"?[start,start+(head.coordinated?6:8)] as const:
+    [start+(head.coordinated?14:16),start+(head.coordinated?36:31)] as const;
+}
+function capeClock(cycle:Cycle,seconds:number){
+  const duration=capeGroupSeconds*cycle.groups+capePedestrianSeconds;
+  return ((seconds+cycle.offset)%duration+duration)%duration;
+}
+export function pedestrianSignal(crossing:PedestrianCrossing,seconds:number,occupied=false):"stop"|"walk"|"clearance"{
+  const elapsed=capeClock(crossing,seconds)-capeGroupSeconds*crossing.groups;
+  return elapsed<0||elapsed>=28?"stop":elapsed>=10?"clearance":occupied?"stop":"walk";
+}
+export function signalColor(head:Signal,seconds:number,turn:CapeTurn="through"):SignalColor{
+  const window=signalGreenWindow(head,turn);
+  if(!window)return "red";
+  const [start,end]=window,cycle=signalCycle(head);
   const clock=((seconds+head.offset)%cycle+cycle)%cycle;
-  if(Math.floor(clock/22)!==head.group)return "red";
-  const elapsed=clock%22;
-  return elapsed<17?"green":elapsed<20?"amber":"red"; // 2 s all-red interlock
+  return clock<start?"red":clock<end?"green":clock<end+3?"amber":"red";
 }
 function phases(arms:Arm[]){
   const ordered=[...arms].sort((a,b)=>b.road.width-a.road.width || a.road.id.localeCompare(b.road.id));
@@ -47,30 +74,77 @@ function phases(arms:Arm[]){
   return {groups,count};
 }
 
-export function capeTrafficSignals(region:Region,t:Terrain,junctions:Set<string>){
-  const signals:Signal[]=[];
+function mainStreet(arms:Arm[],groups:Map<Arm,number>){
+  const axes=new Map<number,Arm[]>();
+  for(const a of arms){
+    const group=groups.get(a)!;
+    const axis=axes.get(group)??[];
+    axis.push(a);axes.set(group,axis);
+  }
+  const ranked=Array.from(axes,([group,axis])=>({
+    group,
+    width:axis.reduce((sum,a)=>sum+a.road.width,0)/axis.length,
+    continuity:axis.length,
+    eastWest:Math.max(...axis.map(a=>Math.abs(a.dx))),
+  }));
+  ranked.sort((a,b)=>b.width-a.width||b.continuity-a.continuity||b.eastWest-a.eastWest||a.group-b.group);
+  return ranked[0].group;
+}
+
+export function planCapeJunctions(roads:Road[],ground:(x:number,z:number)=>number){
+  const signals:Signal[]=[],capeApproaches:CapeApproach[]=[],pedestrianCrossings:PedestrianCrossing[]=[],signs:CapeSign[]=[];
   const approaches=new Map<string,Arm[]>();
-  for(const road of region.roads)for(const reverse of [false,true]){
+  const junctions=new Set(roads.filter(r=>r.id.startsWith("cape-core-")).flatMap(r=>[r.from,r.to]));
+  for(const road of roads)for(const reverse of [false,true]){
     const node=reverse?road.to:road.from;
-    if(!junctions.has(node))continue;
+    if(!junctions.has(node)||road.points.length<2)continue;
+    const a=arm(road,reverse);
+    if(a.length<.1)continue;
     const list=approaches.get(node)??[];
-    list.push(arm(road,reverse));
+    list.push(a);
     approaches.set(node,list);
   }
   for(const [junction,arms] of approaches){
-    if(arms.length<3||!arms.some(a=>a.road.boulevard))continue;
+    if(arms.length<3||!arms.every(a=>isCityStreet(a.road.id)&&a.road.points.length===2))continue;
+    const crossings=arms.map(a=>cityApproachCrossing(a,arms));
+    if(crossings.some(crossing=>crossing===undefined))continue;
+    const divided=(a:Arm)=>capeLaneLayout(a.road,!a.reverse).divider!==undefined;
+    const signalized=arms.some(divided);
     const {groups,count}=phases(arms);
-    const heads=arms.flatMap(a=>{
-      const crossing=cityApproachCrossing(a,arms);
-      if(crossing===undefined)return [];
-      const p=offset(a,crossing+4.35,-(a.road.width/2+1.22));
-      return [{origin:[p[0],t.surface(...p)+CAPE_WALK_LIFT,p[1]] as V3,
-        yaw:Math.atan2(a.dz,a.dx),junction,roadId:a.road.id,group:groups.get(a)!,groups:count,
-        offset:seedOf(junction,"cape traffic")%22}];
-    });
-    if(heads.length===arms.length)signals.push(...heads);
+    const main=mainStreet(arms,groups);
+    const mainAxis=arms.find(a=>groups.get(a)===main)!;
+    const cycle={junction,groups:count,offset:seedOf(junction,"cape traffic")%67};
+    for(const [i,a] of arms.entries()){
+      const crossing=crossings[i]!,roadId=a.road.id,yaw=Math.atan2(a.dz,a.dx);
+      const edge=capeLaneLayout(a.road,!a.reverse).outer;
+      const site=(station:number,side:number,direction=yaw,lift=CAPE_WALK_LIFT):Stop=>{
+        const [x,z]=offset(a,station,side);
+        return {origin:[x,ground(x,z)+lift,z],yaw:direction,roadId};
+      };
+      if(signalized){
+        const ends:[Stop,Stop]=[
+          site(crossing-1.08,-edge-.75,yaw+Math.PI/2,.055),
+          site(crossing+1.08,edge+.75,yaw-Math.PI/2,.055),
+        ];
+        const landings:[V3,V3]=[site(crossing,-edge-.40,yaw,.055).origin,site(crossing,edge+.40,yaw,.055).origin];
+        pedestrianCrossings.push({...cycle,roadId,ends,landings});
+      }
+      if(a.road.oneWay&&!a.reverse)continue;
+      const turns=[...new Set(arms.filter(b=>b!==a&&!(b.road.oneWay&&b.reverse))
+        .map(b=>capeTurn(-a.dx,-a.dz,b.dx,b.dz)))];
+      if(!turns.length)continue;
+      const merging=arms.length===3&&Math.abs(a.dx*mainAxis.dx+a.dz*mainAxis.dz)>.45;
+      const control=signalized?"signal":groups.get(a)===main?"priority":merging?"yield":"stop";
+      capeApproaches.push({roadId,junction,crossing,control,turns});
+      if(control==="signal")signals.push({...site(crossing+4.35,-edge-1.22),...cycle,group:groups.get(a)!,turns,
+        stopStation:crossing+capeStopBeforeCrossing});
+      else{
+        signs.push({...site(crossing+4.35,-edge-1.05),kind:control});
+        signs.push({...site(crossing+.85,-edge-.8,yaw,.055),kind:"crossing"});
+      }
+    }
   }
-  return signals;
+  return {signals,capeApproaches,pedestrianCrossings,signs};
 }
 
 export function planCityStreetFixtures(region:Region,t:Terrain):CityStreetFixtures{

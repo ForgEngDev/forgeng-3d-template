@@ -1,19 +1,19 @@
 import {worldProtection} from "./motorwayProtection.ts";
-import {packSurfaces} from "./surfacePatches.ts";
-import {packCityWalk,type WalkPatch} from "./cityWalkGrid.ts";
-import {streetLayout} from "./streetFootprints.ts";
+import {generateWorkerGround} from "./workerGround.ts";
+import {readSectorGround} from "./readSectorGround.ts";
+import type {groundTransferSnapshot} from "./groundTransfers.ts";
+import {readIslandSoil} from "./islandSoil.ts";
 import { Terrain } from "./terrain.ts";
-import { groundCover, geologyMap,COVER_SIZE,GEO_SIZE } from "./groundCover.ts";
-import { planPlanting } from "./planting.ts";
+import { groundCover, geologyMap } from "./groundCover.ts";
 import { neighborhoodFinishes } from "./buildingFinishes.ts";
 import { generateRegionalWorld } from "./world.ts";
-import { terrainTileStream, prepareSurfaces,waterSurface } from "./geometry.ts";
+import {waterSurface} from "./geometry.ts";
 import {riverStones} from "./riverStones.ts";
 import {beachView} from "./shoreline.ts";
 import { fenceParts } from "./fences.ts";
 import {isPublishedIsland} from "./contracts.ts";
 import {readIslandPreset} from "./islandPreset.ts";
-import {applyCivicInfrastructure,capeCoreWalkPatches} from "./civicInfrastructure.ts";
+import {applyCivicInfrastructure} from "./civicInfrastructure.ts";
 import {applyCivicFacilities} from "./civicFacilities.ts";
 import {applyCivicBuildings} from "./civicBuildings.ts";
 import {applyUrbanFrontages} from "./urbanFrontageFinish.ts";
@@ -29,26 +29,52 @@ import {applyCapeWaterfrontHomes} from "./capeWaterfrontHomes.ts";
 import {applyCapeGardenHeights} from "./capeGardenHeights.ts";
 import {applyCapeGardenPublicRealm} from "./capeGardenPublicRealm.ts";
 import {applyCapeTraffic} from "./capeTraffic.ts";
-async function readSoil(url:string){
-  const response=await fetch(new URL("island-soil.bin",url),{signal:AbortSignal.timeout(30000)});
-  if(!response.ok || !response.body)throw Error("Soil atlas unavailable");
-  const bytes=new Uint8Array(await new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
-  const size=COVER_SIZE*COVER_SIZE*4;
-  if(bytes.length!==size+GEO_SIZE*GEO_SIZE*8)throw Error("Invalid soil atlas size");
-  return {cover:bytes.subarray(0,size),geology:bytes.subarray(size)};
+import {loadBuildingsApi} from "./buildingsApiAdapter.ts";
+function requestPageTransfers(revision: number): Promise<ReturnType<typeof groundTransferSnapshot>> {
+  return new Promise(resolve => {
+    const {port1, port2} = new MessageChannel();
+    const finish = (samples: ReturnType<typeof groundTransferSnapshot>) => {
+      clearTimeout(timer);
+      port1.close();
+      resolve(samples);
+    };
+    const timer = setTimeout(() => finish([]), 2000);
+    port1.onmessage = event => finish(event.data);
+    self.postMessage({revision, requestTransfers: true}, {transfer: [port2]});
+  });
 }
 self.onmessage = async (e: MessageEvent) => {
   try {
     const progress=(message:string)=>self.postMessage({revision:e.data.revision,progress:message});
+    const buildingsReady=loadBuildingsApi().catch(() => undefined);
+    const presetRequest=new AbortController();
+    const presetUrl=e.data.presetUrl;
+    let soil:Promise<Awaited<ReturnType<typeof readIslandSoil>>|undefined>|undefined;
+    let sectorGround:Promise<{data:Awaited<ReturnType<typeof readSectorGround>>;ms:number}|undefined>|undefined;
     let world;
-    if(e.data.presetUrl && isPublishedIsland(e.data.settings) && typeof DecompressionStream!=="undefined"){
+    if(presetUrl && isPublishedIsland(e.data.settings) && typeof DecompressionStream!=="undefined"){
       progress("Učitavanje plana ostrva…");
-      try{world=await readIslandPreset(e.data.presetUrl,e.data.settings);}catch{
+      try{
+        world=await readIslandPreset(presetUrl,e.data.settings,buildingsReady,(plan,manifest)=>{
+          if(plan.region?.capeWaterfront)soil=readIslandSoil(presetUrl,presetRequest.signal).catch(()=>undefined);
+          // Older sectors contain the old stop bars and lane markings.
+          if(!manifest||plan.region?.capeCorePreview&&!plan.region.streetFixtures?.capeApproaches)return;
+          const started=performance.now();
+          sectorGround=readSectorGround(new URL(manifest,presetUrl),
+            e.data.pageTransfers?()=>requestPageTransfers(e.data.revision):undefined,presetRequest.signal)
+            .then(data=>({data,ms:performance.now()-started})).catch(error=>{
+              if(!presetRequest.signal.aborted)console.warn("Baked island geometry unavailable",error);
+              return undefined;
+            });
+        });
+      }catch{
         // A missing or interrupted release asset can always be regenerated.
+        presetRequest.abort();
+        soil=sectorGround=undefined;
       }
     }
+    await buildingsReady;
     const fromPreset=Boolean(world);
-    const soil=world?.region?.capeWaterfront?readSoil(e.data.presetUrl).catch(()=>undefined):undefined;
     if(!world){
       progress("Planiranje naselja i saobraćaja oko zaliva…");
       world=generateRegionalWorld(e.data.settings);
@@ -72,8 +98,8 @@ self.onmessage = async (e: MessageEvent) => {
       applyCapeWaterfrontHomes(world);
       applyCapeGardenHeights(world);
       applyCapeGardenPublicRealm(world);
-      applyCapeTraffic(world);
     }
+    applyCapeTraffic(world);
     // Full facade buffers are not read by terrain, paving or vegetation generation.
     // Deserialize the architectural catalog in independent browser tasks while the worker is still active.
     for(const [index,model] of (world.region?.models??[]).entries()){
@@ -85,30 +111,31 @@ self.onmessage = async (e: MessageEvent) => {
     }
     self.postMessage({revision:e.data.revision,plan:{...world,region:world.region?{...world.region,models:[]}:undefined}});
     const t = performance.now();
-    progress("Oblikovanje terena, obale i ulica…");
-    const localWalks:WalkPatch[]=[];
-    const terrain = new Terrain(world.settings,world.earthworks).enableCache(),
-      layout = streetLayout(world,terrain),
-      // Pack each cut tile while it is the only tile held as number arrays.
-      renderTiles = Array.from(terrainTileStream(world,terrain,layout),({data,cuts})=>({
-        positions:new Float32Array(data.positions),normals:new Float32Array(data.normals),
-        uvs:new Float32Array(data.uvs),indices:new Uint32Array(data.indices),cuts,
-      })),
-      protection=worldProtection(world,terrain),
-      surfaces = prepareSurfaces(world,terrain,layout,protection,localWalks),
-      fences = fenceParts(world,terrain),
-      finishes = neighborhoodFinishes(world);
+    progress(sectorGround?"Učitavanje pripremljenih zona ostrva…":"Oblikovanje terena, obale i ulica…");
+    const terrain = new Terrain(world.settings,world.earthworks).enableCache();
+    const protection=worldProtection(world,terrain);
     self.postMessage({revision:e.data.revision,protection});
+    const loadedGround=await sectorGround;
+    const bakedGround=loadedGround?.data;
+    const groundSource=bakedGround?"sectors":loadedGround?"procedural-network":sectorGround?"procedural-fallback":"procedural";
+    if(sectorGround && !bakedGround)progress("Oblikovanje terena, obale i ulica…");
+    const generationStarted=performance.now();
+    const {renderTiles,packed,walkGrid,plants}=bakedGround??generateWorkerGround(world,terrain,protection);
+    if(loadedGround?.data)world.timings.sectorGround=loadedGround.ms;
+    else world.timings.proceduralGround=performance.now()-generationStarted;
+    const fences=fenceParts(world,terrain),finishes=neighborhoodFinishes(world);
     progress("Raspoređivanje vegetacije i priprema podloge ostrva…");
-    const plants = planPlanting(world,terrain,layout.city?.medianPlanting,layout.city?.curbTrees,layout.city?.medianTrees);
     const {cover,geology}=await soil ?? {
       cover:groundCover(world,renderTiles.map(data=>({data})),plants,terrain),geology:geologyMap(terrain),
     };
     const transfer: ArrayBuffer[] = [...new Set([cover.buffer,geology.buffer])];
     for(const {geometry} of finishes.shells)for(const buffer of Object.values(geometry)) transfer.push(buffer.buffer as ArrayBuffer);
     for(const {positions,normals,uvs,indices} of renderTiles)
-      transfer.push(positions.buffer,normals.buffer,uvs.buffer,indices.buffer);
-    const packed=packSurfaces(surfaces,transfer);
+      transfer.push(positions.buffer as ArrayBuffer,normals.buffer as ArrayBuffer,
+        uvs.buffer as ArrayBuffer,indices.buffer as ArrayBuffer);
+    for(const patches of Object.values(packed))for(const patch of patches)
+      transfer.push(patch.positions.buffer as ArrayBuffer,patch.normals.buffer as ArrayBuffer,
+        patch.uvs.buffer as ArrayBuffer,patch.indices.buffer as ArrayBuffer);
     const transit=world.region?.transit;
     const water=waterSurface(renderTiles,world.settings.water,terrain.landscape.channels,riverStones(terrain),beachView(terrain)?.ahead,transit?.reaches,transit?.drainage,
       {basins:terrain.lakeBasins,ground:(x,z)=>terrain.surface(x,z)});
@@ -118,11 +145,7 @@ self.onmessage = async (e: MessageEvent) => {
       flowReference:water.flowReference,mouthWidth:water.mouthWidth,sectors:water.sectors};
     transfer.push(waterMesh.positions.buffer,waterMesh.normals.buffer,waterMesh.colors.buffer,waterMesh.uvs.buffer,
       waterMesh.indices.buffer,waterMesh.coarseIndices.buffer);
-    const cityWalks=layout.city?.surfaces??[];
-    const walkGrid=packCityWalk([...cityWalks.filter(p=>!p.surveyed),...localWalks]);
-    const surveyed=cityWalks.filter(p=>p.surveyed);
-    if(surveyed.length){
-      walkGrid.surveyed=packCityWalk([...surveyed,...capeCoreWalkPatches(world.region?.capeCoreAprons)]);
+    if(walkGrid.surveyed){
       transfer.push(walkGrid.surveyed.patches.buffer as ArrayBuffer);
     }
     transfer.push(walkGrid.patches.buffer as ArrayBuffer);
@@ -135,14 +158,14 @@ self.onmessage = async (e: MessageEvent) => {
       transfer.push(data.buffer as ArrayBuffer);
     self.postMessage({
       revision: e.data.revision,
-      survey,timings:world.timings,
+      survey,timings:world.timings,groundSource,
       tiles: renderTiles,
       surfaces:packed,
       walkGrid,
       fences,
       finishes,
       plants, cover, geology,waterMesh,
-    }, {transfer});
+    }, {transfer:[...new Set(transfer)]});
   } catch (error) {
     self.postMessage({
       revision: e.data.revision,

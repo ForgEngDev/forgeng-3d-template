@@ -200,6 +200,22 @@ test("town asphalt, paint and terrain have one owner at native and overview reso
   for(const terrain of [ground,far])assert.equal(owners(terrain,44.2,74.7),1);
 });
 
+test("zebra bars sit above a continuous urban asphalt surface",()=>{
+  const road=(id,from,to,ax,az,bx,bz)=>({id,from,to,width:8,markCentreLine:true,points:[[ax,1,az],[bx,1,bz]]});
+  const region={civicBlocks:[],roads:[road("cape-west","w","c",12,64,64,64),
+    road("cape-east","c","e",64,64,116,64),road("cape-north","c","n",64,64,64,112)],
+    sites:[],models:[],walks:[],gardens:[],plazas:[],markings:[]};
+  const world={roads:[],buildings:[],parcels:[],parcelEdges:[],region};
+  const terrain={surface:()=>1,surfaceNormal:()=>[0,1,0],detailStep:()=>4};
+  const layout=streetLayout(world,terrain),layers=prepareSurfaces(world,terrain,layout);
+  const stripe=layout.city.markings[0];
+  assert.ok(stripe);
+  const [x,z]=stripe.reduce(([u,v],[a,b])=>[u+a/4,v+b/4],[0,0]);
+  assert.equal(owners(layers.cityCrossings,x,z),1);
+  assert.equal(owners(layers.roads,x,z),1);
+  assert.ok(layers.cityCrossings.positions.every((y,i)=>i%3!==1||Math.abs(y-1.014)<1e-8));
+});
+
 test("signed and unsigned roads own the dry carriageway at both LODs, preserving bridge beds and tunnel roofs",()=>{
   const make=(id,from,to,points)=>({id,from,to,width:8,points:points.map(([x,z])=>[x,4,z])});
   const road=make("island-link-test","a","b",[[8,32],[27,29],[44,39],[60,39],[75,39],[91,39],[119,40]]);

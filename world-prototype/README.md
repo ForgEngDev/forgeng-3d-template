@@ -24,6 +24,12 @@ Glavna i sporedna ulica dobijaju svoju paletu fasada i krovova. Seed kuće odre�
 
 ## Pokretanje
 
+Za podrazumevano ostrvo `npm run build` priprema 576 zona od 512 × 512 m u `dist/sectors/`. Svaki paket čuva izvornu geometriju terena i ulica uz kompresiju bez gubitaka. Početni pogled na White City učitava detalje prema delu ostrva koji kamera vidi. Tokom leta učitavaju se i zone u smeru kretanja. Puna scena u pozadini priprema geometriju i kolizije celog ostrva, a tokom vožnje unapred priprema teksturu podloge sledeće zone terena.
+
+Za lokalni Vite pregled prvo napraviti build kako bi server mogao da posluži pakete. Pri sporom prenosu puna scena koristi dostupne pakete iz keša ili proceduralno priprema teren i ulice. Promenjen seed i `?fresh` koriste proceduralni generator.
+
+U pregledaču oznaka `obala-first-city-frame` meri vreme od navigacije do prvog poslatog kadra grada. Oznaka `obala-worker-ground` beleži kako je worker pripremio geometriju. Događaj `world-ready` označava da su dostupni hodanje i vožnja.
+
 Za pozadinsko pokretanje iz foldera `world-prototype` koristi `node tools/preview-background.mjs`. Pokretac ispisuje lokalnu adresu, a novi Vite proces nastavlja rad u pozadini. Istu komandu poziva Windows precica `POKRENI-PREGLED.cmd`. Adresa i PID novog servera ostaju u `preview-server.log`.
 
 Iz ovog foldera, uz već instalirane zavisnosti roditeljskog projekta:
@@ -123,7 +129,9 @@ Ponovljivost podrazumeva neizmenjene izvore svih generatora. Pri promeni algorit
 
 Automatske provere obuhvataju ponovljivost podataka, nezavisnost seedova zgrada, svih 16 spojeva terena i normala, vodu/biome i očuvan reljef, povezanost mreže, konačan nagib ulica, parcelne kolizije, izvornu geometriju, temelje, kote/pristupe i odbijanje parcela na podrazumevanom seedu i 20 dodatnih seedova. Konačna provera u samom generatoru meri stvarnu triangulisanu površinu na razmaku do 0,5 m.
 
-GUI prikazuje vreme generisanja, vreme pripreme/uploada prikaza, FPS, p95 intervala između frejmova, broj aktivnih grupa i procenu trouglova/instanci. Broj grupa je podatak ovog primera; nije precizan ukupni GPU draw-call brojač sa shadow prolazima. GPU vreme nije mereno.
+GUI prikazuje vreme generisanja, vreme pripreme prikaza, FPS, p95 intervala između kadrova, broj aktivnih grupa i procenu trouglova i instanci. Broj grupa obuhvata glavnu scenu. Za ukupan broj iscrtavanja i trajanje prolaza senki potreban je profil WebGPU kadra.
+
+Obala zadržava podatke instanci na GPU-u između kadrova i šalje izmenjene raspone. Staklo i voda čuvaju redosled iscrtavanja po dubini. Liste vidljivih objekata mogu da se koriste više puta u istom kadru kada su kamera i lista objekata iste. U prolazu za sunčevu senku preskaču se grupe potpuno izvan projekcije te kaskade. Krošnje koje mogu da se pomere na vetru ostaju u proveri iscrtavanja senke.
 
 U lokalnom Chrome-u provereni su pregled kvarta, izbor parcele i pogled na prilaze i ograde. Trenutno je podržan jedan oblik prigradskog bloka. Sledeća etapa su druge topologije blokova i prilagođavanje složenijim oblicima obale.
 

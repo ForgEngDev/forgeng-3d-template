@@ -6,7 +6,7 @@ import {clamp} from "./math.ts";
 import {sitePoint,type TownSite} from "./townPlan.ts";
 import {compileTownModel,type TownModel} from "./townArchitecture.ts";
 import {capeCoreCatalogModel,placeCapeStreetBuilding} from "./capeCoreBuildings.ts";
-import {generateCatalog} from "../../src/scene/catalogData.ts";
+import {getBuildingsApi} from "./buildingsApiAdapter.ts";
 import {SKYLINE_PRESETS} from "../../src/scene/families.ts";
 
 const landmarkId="Crown Landmark";
@@ -33,7 +33,7 @@ function buildingModelIndex(u:number,v:number){
 export function capeCrownModels(){
   const {preset,seed,family,form,floors}=SKYLINE_PRESETS[0];
   return [
-    compileTownModel(generateCatalog(preset,seed,{family,form,floors,basement:false,slope:0,clearance:350,
+    compileTownModel(getBuildingsApi().generateCatalog(preset,seed,{family,form,floors,basement:false,slope:0,clearance:350,
       attic:false,yard:false}),"vhjldck"),
     ...heightBands.map(({floors,form})=>capeCoreCatalogModel(floors,form)),
   ];

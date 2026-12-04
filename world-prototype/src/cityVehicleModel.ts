@@ -1,7 +1,6 @@
 import {cubeGeometry} from "../../src/scene/exporter.ts";
 import {rgb} from "../../src/scene/materials.ts";
 import type {V3} from "./contracts.ts";
-import type {TrafficVehicleKind} from "./capeTraffic.ts";
 import {vehicleFinishUv,type VehicleFinish} from "./vehicleMaterials.ts";
 import {buildSedan} from "./sedanShape.ts";
 import {vehicleWindowPanel,type VehicleWindow} from "./vehicleWindows.ts";
@@ -11,7 +10,7 @@ type SidePaint={from:number;to:number;bottom:number;top:number;color:string};
 const palette={sedan:"#547b9a",wagon:"#888784",taxi:"#eeaf37",police:"#f4f4ed",bus:"#278684",
   tractor:"#b44337",trailer:"#e3e1d9"};
 
-export function cityVehicleModel(kind:TrafficVehicleKind|"tractor"|"trailer",layer:"all"|"paint"|"details"="all"){
+export function cityVehicleModel(kind:keyof typeof palette,layer:"all"|"paint"|"details"="all"){
   const mesh={positions:[] as number[],normals:[] as number[],uvs:[] as number[],colors:[] as number[],indices:[] as number[],
     skipTangentGeneration:true};
   const cube=cubeGeometry(),paint=palette[kind],glass="#314a56",trim="#262e32";

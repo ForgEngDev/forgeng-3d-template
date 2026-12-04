@@ -1,3 +1,4 @@
+import {airportDimensions} from "../../src/scene/airportArchitecture.ts";
 import type {Earthwork,Road,V3,World,XZ} from "./contracts.ts";
 import {Terrain,EAST,NORTH,SOUTH,WEST,CORE_WEST,CORE_NORTH,CORE_SIZE} from "./terrain.ts";
 import {peninsulaShore} from "./coastline.ts";
@@ -64,10 +65,7 @@ export function airportPoint(a:IslandAirport,u:number,v:number):V3 {
   const c=Math.cos(a.yaw),s=Math.sin(a.yaw),dx=c*u+s*v,dz=-s*u+c*v;
   return [a.center[0]+dx,airportSegment(a,u).height+(s*a.gradient[0]+c*a.gradient[1])*v,a.center[2]+dz];
 }
-export function airportDimensions(major:boolean,length=1050) {
-  if(!major)return {apronHalf:32,back:71,apronStart:32,terminalWidth:23};
-  return length<=650?{apronHalf:40,back:87,apronStart:37,terminalWidth:35}:{apronHalf:58,back:113,apronStart:54,terminalWidth:54};
-}
+export {airportDimensions};
 export function airportClearance(airports:readonly IslandAirport[],x:number,z:number,margin=0) {
   for(const a of airports){
     const dx=x-a.center[0],dz=z-a.center[2],c=Math.cos(a.yaw),s=Math.sin(a.yaw);

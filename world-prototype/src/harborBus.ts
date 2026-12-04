@@ -1,3 +1,4 @@
+import {roadCurvature} from "./wheelMotion.ts";
 import {cubeGeometry} from "../../src/scene/exporter.ts";
 import {architecturalGeometry} from "../../src/scene/architecturalGeometry.ts";
 import {rgb} from "../../src/scene/materials.ts";
@@ -160,7 +161,8 @@ export function harborBusService(line:BusLine,roadSurface?:(x:number,z:number)=>
     const span=run(rear,front)||1,c=(front[0]-rear[0])/span,s=(front[2]-rear[2])/span,grade=(front[1]-rear[1])/span;
     return new Float32Array([c,grade,s,0,0,1,0,0,-s,0,c,0,p[0],p[1]+.08,p[2],1]);
   }
-  return {length,period,position,matrix};
+  const curvature=(d:number)=>roadCurvature(point(d-2.8),point(d),point(d+2.8));
+  return {length,period,position,matrix,curvature};
 }
 
 export function harborBusModel(){

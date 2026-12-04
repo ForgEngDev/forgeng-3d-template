@@ -2,6 +2,8 @@ import type {Plant} from "./planting.ts";
 import type {OutsideSphere} from "./cameraFrustum.ts";
 
 export type TreeTier = "near" | "middle" | "far";
+// Use a stable viewport budget so adaptive rendering cannot bounce between tree tiers.
+export const treeLodViewportScale=.80;
 export interface TreeSlot {
   write(slot:number,matrix:Float32Array,alpha:number,id:number):void;
   tint(slot:number,alpha:number,id:number):void;
@@ -15,6 +17,9 @@ class TreeList {
   private ids:Int32Array;
   private alpha:Float32Array;
   count=0;
+  forEach(visit:(id:number,alpha:number)=>void){
+    for(let slot=0;slot<this.count;slot++){const id=this.ids[slot];visit(id,this.alpha[id]);}
+  }
   constructor(capacity:number){
     this.slots=new Int32Array(capacity).fill(-1);
     this.ids=new Int32Array(capacity);
@@ -41,6 +46,11 @@ class TreeList {
   }
 }
 
+function ditherProgress(pixels:number,lower:number,upper:number){
+  const t=(upper-pixels)/(upper-lower);
+  return Math.round(32*t*t*(3-2*t))/32;
+}
+
 interface Cell {x:number;y:number;z:number;radius:number;height:number;minHeight:number;ids:number[];state:"out"|"mixed"|"far"}
 
 /** Spatial cells select trees for the camera and nearby shadow receivers.
@@ -49,11 +59,13 @@ export class ForestLod {
   readonly trees:Plant[];
   readonly tones:Float32Array;
   readonly levels:Record<TreeTier,TreeList>;
-  private matrices:Float32Array[];
+  readonly matrices:Float32Array[];
   private cells:Cell[]=[];
-  private cullSubpixel:boolean;
-  constructor(trees:Plant[],cullSubpixel=false){
+  private readonly cullSubpixel:boolean;
+  private readonly detailedCrown:boolean;
+  constructor(trees:Plant[],cullSubpixel=false,detailedCrown=false){
     this.cullSubpixel=cullSubpixel;
+    this.detailedCrown=detailedCrown;
     this.trees=trees;
     this.tones=new Float32Array(3*trees.length);
     trees.forEach(({origin:[x,y,z],yaw,dryness=0},i)=>{
@@ -94,6 +106,9 @@ export class ForestLod {
   update(eye:ArrayLike<number>,fx:number,fy:number,fz:number,focal:number,outsideSphere:OutsideSphere,shadowReach:number){
     const {near,middle,far}=this.levels;
     const counts=[near.count,middle.count,far.count];
+    // The individual-leaf crowns pay off when a tree fills a substantial part of the view.
+    const nearStart=this.detailedCrown?156:84,nearFull=this.detailedCrown?224:108;
+    const middleStart=this.detailedCrown?22:20,middleFull=this.detailedCrown?39:30;
     for(const cell of this.cells){
       const x=cell.x-eye[0],y=cell.y-eye[1],z=cell.z-eye[2],depth=x*fx+y*fy+z*fz;
       const r=cell.radius+cell.height*shadowReach+4;
@@ -103,7 +118,7 @@ export class ForestLod {
       const nearest=depth-cell.radius;
       const subpixel=this.cullSubpixel && cell.height*focal<1.2*nearest;
       const fading=this.cullSubpixel && cell.minHeight*focal<2.8*(depth+cell.radius);
-      const state=outside || subpixel?"out":!fading && cell.height*focal<20*nearest?"far":"mixed";
+      const state=outside || subpixel?"out":!fading && cell.height*focal<middleStart*nearest?"far":"mixed";
       if(state===cell.state && state!=="mixed")continue;
       cell.state=state;
       for(const id of cell.ids){
@@ -116,16 +131,16 @@ export class ForestLod {
           const reach=scale*(1+shadowReach)+2;
           if(!outsideSphere(origin[0],origin[1]+scale*.5,origin[2],reach)){
             const pixels=scale*focal/Math.max(scale*.5,depth);
-            if(pixels>=108)nearMask=1;
-            else if(pixels>84){
-              const progress=(108-pixels)/24;
-              nearMask=-(1+progress);
-              middleMask=-(3+progress);
-            }else if(pixels>=30)middleMask=1;
-            else if(pixels>20){
-              const progress=(30-pixels)/10;
-              middleMask=-(1+progress);
-              farMask=-(3+progress);
+            if(pixels>=nearFull)nearMask=1;
+            else if(pixels>nearStart){
+              const progress=ditherProgress(pixels,nearStart,nearFull);
+              nearMask=progress===1?0:progress===0?1:-(1+progress);
+              middleMask=progress===0?0:progress===1?1:-(3+progress);
+            }else if(pixels>=middleFull)middleMask=1;
+            else if(pixels>middleStart){
+              const progress=ditherProgress(pixels,middleStart,middleFull);
+              middleMask=progress===1?0:progress===0?1:-(1+progress);
+              farMask=progress===0?0:progress===1?1:-(3+progress);
             }else if(!this.cullSubpixel || pixels>=2.8)farMask=1;
             else if(pixels>1.2)farMask=-(1+(2.8-pixels)/1.6);
           }

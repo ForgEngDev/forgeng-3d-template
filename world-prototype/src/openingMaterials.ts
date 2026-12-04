@@ -6,6 +6,7 @@ import {acquireFacadeMaterial,isSolidFacade} from "./proceduralFacade.ts";
 import {curtainAtlas,curtainFinish,landmarkFinish} from "./curtainAtlas.ts";
 import {windowAtlas} from "./windowAtlas.ts";
 import {facadeRoughness,uploadCityReflection} from "./cityReflection.ts";
+import type {ReflectionPacket} from "./reflectionPacket.ts";
 import {applyTreeFinish} from "./treeMaterials.ts";
 import botanical from "./assets/landscape/botanical.webp?url";
 import woodland from "./assets/landscape/woodland-crowns.webp?url";
@@ -17,7 +18,7 @@ interface Maps {
   setTextureSampler(s:GPUSampler):void;setUvTransform(v:number[]):void;
   setAlbedo(r:number,g:number,b:number,a:number):void;
 }
-export type ReflectionPacket={field:Parameters<typeof uploadCityReflection>[1];volumes:Uint8Array<ArrayBuffer>};
+export type {ReflectionPacket} from "./reflectionPacket.ts";
 export function openingMaterials(scene:Scene,probe:()=>Promise<ReflectionPacket>,signal:AbortSignal){
   const engine=scene.getEngine() as ReturnType<Scene["getEngine"]>&{textureManager:{
     load(url:string,options:{srgb:boolean;generateMipmaps:boolean}):Promise<{view:GPUTextureView;sampler:GPUSampler}>}};

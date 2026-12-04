@@ -51,6 +51,7 @@ export function cutTerrain(data:MeshData,cuts:Cut[],boreInterior=false){
       }
       // Reject using all three original vertices before splitting fragments.
       if(planes.some(p=>Math.min(0,p.nx,p.nz)>p.limit))continue;
+      if(planes.every(p=>Math.max(0,p.nx,p.nz)<=p.limit)){polygons=[];break;}
       const next:XZ[][]=[];
       let changed=false;
       for(const poly of polygons??[[[0,0],[1,0],[0,1]] as XZ[]]){
@@ -80,7 +81,11 @@ export function cutTerrain(data:MeshData,cuts:Cut[],boreInterior=false){
           }
         }
       }
-      for(let j=1;j<poly.length-1;j++)data.indices.push(first,first+j,first+j+1);
+      const [u,v]=poly[0];
+      for(let j=1;j<poly.length-1;j++){
+        const [ax,ay]=poly[j],[bx,by]=poly[j+1];
+        if(Math.abs((ax-u)*(by-v)-(ay-v)*(bx-u))>1e-10)data.indices.push(first,first+j,first+j+1);
+      }
     }
   }
 }

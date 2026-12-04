@@ -1,5 +1,5 @@
 import {Unpackr} from "msgpackr/unpack";
-import {isPublishedIsland, VERSION, type Settings, type World} from "./contracts.ts";
+import {isPublishedIsland, ISLAND_MODELS_FORMAT, VERSION, type Settings, type World} from "./contracts.ts";
 import {townModels} from "./townArchitecture.ts";
 import {coastalVillas} from "./coastalVillas.ts";
 import {seedOf} from "./math.ts";
@@ -14,30 +14,34 @@ import {gardenHeightsModels} from "./capeGardenHeights.ts";
 
 export {isPublishedIsland};
 
-export async function readIslandPreset(url:string,settings:Settings):Promise<World>{
+export async function readIslandPreset(url:string,settings:Settings,buildingsReady:Promise<unknown>,
+  onPlan:(world:World,sectorManifest?:string)=>void):Promise<World>{
   const started=performance.now();
-  const modelsRequest=fetch(new URL("island-models.bin",url),{signal:AbortSignal.timeout(60000)}).catch(()=>undefined);
+  const modelsRequest=fetch(new URL("island-models.bin",url),{signal:AbortSignal.timeout(60000),priority:"low"}).catch(()=>undefined);
   const response=await fetch(url,{signal:AbortSignal.timeout(90000)});
   if(!response.ok || !response.body)throw Error("Island preset: HTTP "+response.status);
   const bytes=await new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
-  const {format,world,modelCount,signedZeros}=new Unpackr().unpack(new Uint8Array(bytes)) as {
-    format:number;world:World;modelCount:number;signedZeros:[Record<string,number>,string][];
+  const {format,world,modelCount,signedZeros,sectorManifest}=new Unpackr().unpack(new Uint8Array(bytes)) as {
+    format:number;world:World;modelCount:number;signedZeros:[Record<string,number>,string][];sectorManifest?:string;
   };
   if(format!==1 || world.version!==VERSION || !world.region || !isPublishedIsland(world.settings) || !isPublishedIsland(settings))
     throw Error("Island preset does not match this world");
   for(const [owner,key] of signedZeros)owner[key]=-0;
+  const manifest=sectorManifest && /^island-sectors-[a-f0-9]+\.json$/.test(sectorManifest)?sectorManifest:undefined;
+  onPlan(world,manifest);
   let models:NonNullable<World["region"]>["models"]|undefined;
   try{
     const res=await modelsRequest;
     if(res?.ok && res.body){
       const raw=await new Response(res.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
       const payload=new Unpackr().unpack(new Uint8Array(raw)) as {format:number;modelCount:number;models:NonNullable<World["region"]>["models"]};
-      if(payload.format===1 && payload.modelCount===modelCount && payload.models?.length===modelCount)models=payload.models;
+      if(payload.format===ISLAND_MODELS_FORMAT && payload.modelCount===modelCount && payload.models?.length===modelCount)models=payload.models;
     }
   }catch{
     // Fall back to deterministic CPU generation if pre-baked models are unavailable.
   }
   if(!models){
+    await buildingsReady;
     models=townModels(seedOf(settings.seed,"city")>>>0);
     if(world.region.vipCoast)models.push(...coastalVillas());
     if(world.region.civicBuildingsPrepared)models.push(...civicBuildingModels());

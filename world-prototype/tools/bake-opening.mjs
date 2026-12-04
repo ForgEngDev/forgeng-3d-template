@@ -1,6 +1,8 @@
 import {dirname,join} from "node:path";
 import {bakeCity,savePacket} from "./bake-city.mjs";
-import {isCityStreet} from "../src/cityPavement.ts";
+import {capeOverviewFrame} from "../src/capeOverviewFrame.ts";
+import {planBlockGround} from "../src/blockGround.ts";
+import {bridgeDeck,deckStations} from "../src/bridges.ts";
 import {reflectionField} from "../src/reflectionField.ts";
 import {reflectionVolumes} from "../src/reflectionVolumes.ts";
 import {fixtureMesh} from "../src/cityFixtureMeshes.ts";
@@ -14,7 +16,7 @@ import {beachSand} from "../src/beachSand.ts";
 import {lakeBeach} from "../src/lakeBasin.ts";
 import {fieldNoise,smooth} from "../src/math.ts";
 import {islandClimate} from "../src/habitat.ts";
-import {isTree,planPlanting} from "../src/planting.ts";
+import {openingTreeGroups} from "./opening-tree-groups.mjs";
 import {skylineRoofParts} from "../src/townRenderer.ts";
 import {townFinish} from "../src/townFinishes.ts";
 import {facadeColor} from "../src/exteriorMaterials.ts";
@@ -89,13 +91,14 @@ function skyline(model,detailed=false){
   }
   return detailed?[{mesh:packed(mesh),finish:"plain"},...finished]:packed(mesh);
 }
-export function bakeOpening(world,path){
+export function bakeOpening(world,path,sectorManifest,plants){
   const t=new Terrain(world.settings,world.earthworks).enableCache(),step=16,n=MAP_SIZE/step+1;
-  const heights=new Int16Array(n*n),colors=new Uint8Array(n*n*3);
+  const heights=new Int16Array(n*n),waterLevels=new Int16Array(n*n),colors=new Uint8Array(n*n*3);
   const water=world.settings.water;
   for(let j=0;j<n;j++)for(let i=0;i<n;i++){
     const x=WEST+i*step,z=NORTH+j*step,k=j*n+i,h=t.height(x,z),stage=t.waterLevel(x,z);
     heights[k]=Math.round(Math.max(stage,h)*8);
+    waterLevels[k]=Math.round(stage*8);
     let tone;
     if(h<stage){
       const shoal=Math.exp((h-stage)/8);
@@ -120,23 +123,33 @@ export function bakeOpening(world,path){
   }
   const dir=dirname(path);
   const {city,arrival}=bakeCity(world,dir,{n,step,west:WEST,north:NORTH,colors},ground);
+  if(world.region.capeCorePreview)city.spawn.frame=capeOverviewFrame(world.region,(x,z)=>t.surface(x,z));
   const roads=blank(),asphalt=rgb("#666762");
+  const roadCover=new Uint8Array(n*n);
+  // Paint distant ground-level roads directly on the coarse relief. Only bridges
+  // have independent elevations, taken from the same deck stations as the detail.
   for(const road of [...world.roads,...world.region.roads]){
-    if(isCityStreet(road.id) && road.points.length===2)continue;
-    let prev;
-    for(let k=0;k<road.points.length;k++){
-      const point=road.points[k],a=road.points[Math.max(0,k-1)],b=road.points[Math.min(k+1,road.points.length-1)];
-      const dx=b[0]-a[0],dz=b[2]-a[2],len=Math.hypot(dx,dz)||1,idx=roads.positions.length/3;
-      for(const side of [-.5,.5]){
-        const x=point[0]+dz/len*road.width*side,z=point[2]-dx/len*road.width*side;
-        roads.positions.push(x,Math.max(point[1],ground(x,z))+.35,z);
-        roads.normals.push(0,1,0);roads.colors.push(...asphalt,1);
+    for(const [a,b] of road.bridges??[]){
+      append(roads,bridgeDeck(deckStations(road,a,b,t),road.width,.035,false),identity,asphalt);
+    }
+    for(let k=1;k<road.points.length;k++){
+      if(road.bridges?.some(([a,b])=>k>a&&k<=b)||road.tunnels?.some(([a,b])=>k>a&&k<=b))continue;
+      const [ax,,az]=road.points[k-1],[bx,,bz]=road.points[k];
+      const dx=bx-ax,dz=bz-az,len2=dx*dx+dz*dz;
+      if(!len2)continue;
+      const radius=road.width/2+step/2;
+      const left=Math.max(0,Math.ceil((Math.min(ax,bx)-radius-WEST)/step)),right=Math.min(n-1,Math.floor((Math.max(ax,bx)+radius-WEST)/step));
+      const top=Math.max(0,Math.ceil((Math.min(az,bz)-radius-NORTH)/step)),bottom=Math.min(n-1,Math.floor((Math.max(az,bz)+radius-NORTH)/step));
+      for(let j=top;j<=bottom;j++)for(let i=left;i<=right;i++){
+        const x=WEST+i*step-ax,z=NORTH+j*step-az;
+        const u=Math.max(0,Math.min(1,(x*dx+z*dz)/len2));
+        const fraction=Math.min(1,road.width/step,(radius-Math.hypot(x-dx*u,z-dz*u))/step);
+        const idx=j*n+i;
+        roadCover[idx]=Math.max(roadCover[idx],Math.round(fraction*255));
       }
-      if(prev!==undefined && !road.tunnels?.some(([a,b])=>k>a && k<=b))roads.indices.push(prev,idx,prev+1,prev+1,idx,idx+1);
-      prev=idx;
     }
   }
-  const groups=[{mesh:packed(roads),sites:single}];
+  const groups=[{mesh:packed(roads),sites:single,roadOverview:true}];
   for(const [index,model] of world.region.models.entries()){
     const sites=[];
     for(const site of world.region.sites.filter(s=>s.model===index)){
@@ -149,14 +162,7 @@ export function bakeOpening(world,path){
     }
   }
   // The same trees occupy the same sites; only their distant crowns are needed here.
-  const trees=new Map();
-  for(const p of planPlanting(world,t))if(isTree(p.kind)){
-    const group=trees.get(p.kind)??[];
-    const dry=p.dryness??0;
-    group.push(...p.origin,-p.yaw,p.scale,.88+.30*dry,.90-.1*dry,.85-.12*dry);
-    trees.set(p.kind,group);
-  }
-  for(const [tree,sites] of trees)groups.push({tree,sites:Float32Array.from(sites)});
+  groups.push(...openingTreeGroups(plants));
   for(const type of ["stop","signal"]){
     const entries=world.region.streetFixtures?.[type==="stop"?"stops":"signals"]??[];
     if(entries.length)groups.push({mesh:fixtureMesh(type),sites:Float32Array.from(entries.flatMap(s=>[...s.origin,s.yaw,1,1,1,1]))});
@@ -180,6 +186,7 @@ export function bakeOpening(world,path){
   const reflection={field,volumes:reflectionVolumes(world.region,field.left,field.top,field.scale)};
   savePacket(join(dir,"island-reflection.bin"),reflection);
   savePacket(join(dir,"island-arrival.bin"),{districts:arrival,props:arrivalProps,reflection});
-  const data={n,step,west:WEST,north:NORTH,heights,colors,water,groups,city,frame:harborFrame(world.region,t)};
+  const data={n,step,west:WEST,north:NORTH,heights,waterLevels,colors,roadCover,water,groups,city,sectorManifest,
+    trails:world.region.trails,groundBlocks:planBlockGround(world.region),frame:harborFrame(world.region,t)};
   writeFileSync(path,gzipSync(new Packr({moreTypes:true}).pack(data)));
 }

@@ -39,7 +39,7 @@ export function facadeReflections(code:string){
     const shaded=instanced?body.replace(/let emissiveColor=([^;]+);/,(_,sample)=>`
       let vehicleMaterial=abs(material.params.y-${vehicleRoughness})<.00001;
       var emissiveColor=vec3f(0.);
-      if(vehicleMaterial){
+      if(vehicleMaterial && textureDimensions(emissiveTexture).x>=1024u){
         if(abs(in.uv.x-${vehicleFinishUv("headlamp")})<.001){emissiveColor=vec3f(1.,.871,.686)*material.params.z;}
         else if(abs(in.uv.x-${vehicleFinishUv("tailLamp")})<.001){emissiveColor=vec3f(.698,.051,.027)*material.params.z;}
       }else{

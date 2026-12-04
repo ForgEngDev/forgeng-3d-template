@@ -21,7 +21,7 @@ import type {RailPassenger} from "./railPassenger.ts";
 import type {PackedSurfaces} from "./surfacePatches.ts";
 import {rockSurface} from "./outcrops.ts";
 import {corridorDistance} from "./woodland.ts";
-import {localPoint,sitePart,sitePoint} from "./townPlan.ts";
+import {localPoint,sitePart} from "./townPlan.ts";
 import type { SceneCamera } from "forgeng";
 import type { World, XZ, V3, WorldBuildingPart, BuildingOutput } from "./contracts.ts";
 import { isTree, type Plant } from "./planting.ts";
@@ -31,7 +31,7 @@ import {packCityWalk,walkFromGrid,type CityWalkGrid} from "./cityWalkGrid.ts";
 import {urbanFrontageFloor} from "./urbanFrontageFinish.ts";
 import {capeCoreOverview,capeCoreWalkView,civicFloor,civicStart,hasCivicInfrastructure} from "./civicInfrastructure.ts";
 import {civicBuildingView} from "./civicBuildings.ts";
-import {capeCoreBlocks,capeCoreOverviewTarget,capeCoreOverviewYaw,capeCorePlots,capeCorePoint,capeCrownOutline,capeCrownOverview,capeQuarterViews,capeSideDistricts,capeWestBuildingPlots,capeWestOutline,capeWestOverview} from "./capeCoreStreets.ts";
+import {capeCoreBlocks,capeCoreOverviewTarget,capeCoreOverviewYaw,capeCorePoint,capeCrownOutline,capeCrownOverview,capeQuarterViews,capeSideDistricts,capeWestBuildingPlots,capeWestOutline,capeWestOverview} from "./capeCoreStreets.ts";
 import {capeCrownIds} from "./capeCrown.ts";
 import {capeCentralLakeId,capeCentralParkId} from "./capeCentralPark.ts";
 import {capeWaterfrontId} from "./capeWaterfront.ts";
@@ -39,7 +39,8 @@ import {capeSportsId} from "./capeSportsDistrict.ts";
 import {gardenHeightsId} from "./capeGardenHeights.ts";
 import {capeWaterfrontWalking,capeWaterfrontWalkView} from "./capeWaterfrontSurface.ts";
 import {palmFacadeParcel,palmFacadePoint,palmFacadeView} from "./palmFacadeSite.ts";
-import {capeParking} from "./capeStationParking.ts";
+import {capeGardenCourtsView,capeGardenCourtSite} from "./capeGardenCourts.ts";
+import {capeOverviewFrame} from "./capeOverviewFrame.ts";
 import {capeStationDistrictIds,capeStationDistrictOutline,capeStationDistrictOverview} from "./capeStationDistrict.ts";
 import {CivicLiftTravel,civicFacilities,civicFacilityFloor,civicFacilityView} from "./civicFacilities.ts";
 import { planSidewalks, sidewalkLift, type Sidewalk } from "./sidewalks.ts";
@@ -91,6 +92,7 @@ export class WorldCamera {
   terrain?: Terrain;
   get grounded(){return this.walker.grounded;}
   private structures?:ReturnType<typeof highwayCollision>;
+  roadLightSolids=(x:number,z:number,radius:number)=>this.structures?.lightSolids(x,z,radius)??[];
   private railGround?:ReturnType<typeof railWalkingGround>;
   private stoneAt=rockSurface([]);
   private capeWalk=cityWalkingSurface([]);
@@ -337,7 +339,7 @@ export class WorldCamera {
           if(ids)ids.push(id);else this.townCells.set(key,[id]);
         }
     });
-    this.streetCollisionParts=[...world.region?.furniture??[],...fixtureCollision(world.region?.streetFixtures)];
+    this.streetCollisionParts=[...world.region?.furniture??[],...fixtureCollision(world.region?.streetFixtures),...walkGrid?.guards??[]];
     const waterfront=capeWaterfrontWalking(world.region?.roads??[]);
     this.waterfrontFloor=waterfront.patches.length?walkFromGrid(packCityWalk(waterfront.patches),true):undefined;
     this.waterfrontWalls=waterfront.walls;
@@ -347,11 +349,11 @@ export class WorldCamera {
     this.sidewalks = planSidewalks(world);
     this.frontageFloor=urbanFrontageFloor(world.region?.sites??[]);
     const walks=!walkGrid&&world.region?.civicBlocks?
-      cityPavement(world.region,planBlockGround(world.region).alleys).surfaces:[];
+      cityPavement(world.region,planBlockGround(world.region).alleys,(x,z)=>terrain.surface(x,z)).surfaces:[];
     this.capeWalk=walkGrid?walkFromGrid(walkGrid):cityWalkingSurface(walks);
     const surveyed=walkGrid?.surveyed??(!walkGrid?packCityWalk(walks.filter(p=>p.surveyed)):undefined);
     this.surveyedWalk=surveyed?walkFromGrid(surveyed,true):undefined;
-    this.poles=streetLamps(world,terrain);
+    this.poles=streetLamps(world,terrain,this.surveyedWalk);
     this.terrain = terrain;
     this.beach=beachView(terrain);
     this.roadDestinations=roadViews(world.region?.roads??[],terrain);
@@ -646,6 +648,15 @@ export class WorldCamera {
     return {point,ahead};
   }
   focusPublicSpace(id:string){
+    if(id===capeGardenCourtsView&&this.world?.region?.sites.some(capeGardenCourtSite)){
+      const target=capeCorePoint(-595,-547,26),eye=capeCorePoint(-764,-533,92);
+      const dx=eye[0]-target[0],dy=eye[1]-target[1],dz=eye[2]-target[2];
+      this.focus(target[0],target[2],id);
+      this.target[1]=target[1];
+      this.yaw=Math.atan2(dx,dz);this.pitch=Math.atan2(dy,Math.hypot(dx,dz));
+      this.distance=Math.hypot(dx,dy,dz);this.camera.setFOV(59);
+      return true;
+    }
     if(id==="cape-core-passage"||id==="cape-core-rear"||id==="cape-core-courtyard"||id==="palm-avenue"||id===palmFacadeView)return this.focusAtEyeLevel(id);
     if(id==="cape-civic-centre"&&this.terrain&&this.world?.region){
       const {sites,models}=this.world.region;
@@ -698,19 +709,7 @@ export class WorldCamera {
           const [x,,z]=capeCorePoint(u,v);
           return [x,z];
         })):capeCoreOverview;
-      const frame=outline.map(([x,z]):V3=>[x,this.terrain!.surface(x,z),z]);
-      if(id==="cape-core")frame.push(capeParking.avenue.gate,capeParking.approach.point);
-      const {sites,models}=this.world.region;
-      for(const site of sites){
-        const block=capeCorePlots.get(site.civicParcel??"")?.block;
-        if(!block||quarter&&block.district!==quarter)continue;
-        const model=models[site.model];
-        const y=site.origin[1]+model.far.reduce((top,part)=>Math.max(top,part.center[1]+part.size[1]/2),0);
-        for(const plate of model.envelope?.plates??[])for(const vertex of plate){
-          const [x,z]=sitePoint(site,...vertex);
-          frame.push([x,y,z]);
-        }
-      }
+      const frame=capeOverviewFrame(this.world.region,(x,z)=>this.terrain!.surface(x,z),outline as XZ[],quarter);
       this.frameOverview(frame,this.viewportAspect());
       return true;
     }
@@ -783,6 +782,7 @@ export class WorldCamera {
     this.focus(p.target[0],p.target[2],"cape");
     this.target=[...p.target];this.yaw=p.yaw;this.pitch=p.pitch;
     this.distance=Math.max(p.distance,(p.portraitDistance??0)*.48/this.viewportAspect());
+    if(p.frame?.length)this.frameOverview(p.frame,this.viewportAspect());
   }
   openHarbor({a,b,centers,x,z,y,yaw}:HarborFrame){
     this.focus(x,z,"harbor");this.target[1]=y;this.yaw=yaw;
