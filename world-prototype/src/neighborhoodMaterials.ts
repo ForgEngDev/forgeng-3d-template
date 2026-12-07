@@ -193,14 +193,6 @@ async function load(scene: Scene) {
           ? treesMaterialRole(role)
           : (role === "bark" || role === "hornbeam-bark") ? "bark" : "foliage";
         treesMaterials.apply(mesh, matRole, finish);
-        if (finish === "canopy" || finish === "crown" || finish === "botanical") {
-          const cutout = mesh as StandardMesh & {
-            setAlphaCutoff(v: number): void;
-            setTransparentShadowMode(mode: "alpha-test", cutoff: number): void;
-          };
-          cutout.setAlphaCutoff(0.34);
-          cutout.setTransparentShadowMode("alpha-test", 0.34);
-        }
         return;
       }
       if (role === "flower") {
@@ -226,7 +218,7 @@ async function load(scene: Scene) {
             setAlphaCutoff(v: number): void;
             setTransparentShadowMode(mode: "alpha-test", cutoff: number): void;
           };
-          const cutoff = role === "boxwood" ? 0.38 : 0.34;
+          const cutoff = role === "boxwood" ? 0.38 : 0.16;
           cutout.setAlphaCutoff(cutoff);
           cutout.setTransparentShadowMode("alpha-test", cutoff);
         }
