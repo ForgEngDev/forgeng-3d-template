@@ -118,6 +118,7 @@ async function boot() {
     const saving=document.querySelector<HTMLInputElement>("#idle-saving")!;
     const metrics=document.getElementById("metrics")!;
     const canvas=document.querySelector<HTMLCanvasElement>("#game")!;
+    (canvas as HTMLCanvasElement & {__obalaManagedSurface?:boolean}).__obalaManagedSurface=true;
     let idle:ReturnType<typeof setTimeout> | undefined;
     let ready=false;
     let firstWorldReady=false,skyDrawn=false,firstCityDrawn=false;
@@ -189,6 +190,11 @@ async function boot() {
         game.stop();metrics.dataset.paused="true";
       },30000);
     };
+    document.addEventListener("visibilitychange",()=>{
+      if(document.hidden)return;
+      measureViewport();
+      (game.engine as unknown as {core?:{requestSurfaceRecovery?(reason:string):void}}).core?.requestSurfaceRecovery?.("visibility");
+    },{signal,passive:true});
     wakeGame=wake;
     window.addEventListener("hashchange",wake,{signal});
     pauseGame=()=>{clearTimeout(idle);game.stop();};

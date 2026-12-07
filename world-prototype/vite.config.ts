@@ -12,6 +12,7 @@ import {waterfrontFinishShader} from "./tools/waterfront-finish-shader.ts";
 import {treeLighting} from "./tools/tree-lighting.ts";
 import {vehicleLampShader} from "./tools/vehicle-lamp-shader.ts";
 import {humanVatShader} from "./tools/human-vat-shader.ts";
+import {fixCanvasSurface} from "./tools/canvas-surface-fix.ts";
 import {cacheInstancedShaders} from "./tools/cache-instanced-shaders.ts";
 import {prepareForgeGeometry} from "./tools/prepare-forge-geometry.ts";
 import { defineConfig } from "vite";
@@ -114,7 +115,7 @@ export default defineConfig({
       enforce:"pre",
       transform(code,id){
         if(/[/\\]core[/\\]forge-core\.esm\.js(?:\?|$)/.test(id)){
-          const surfaces=roadHeadlampLightData(roadHeadlampShader(fixTransparentInstances(aerialPerspective(code))));
+          const surfaces=fixCanvasSurface(roadHeadlampLightData(roadHeadlampShader(fixTransparentInstances(aerialPerspective(code)))));
           const resolveSource=(file:string)=>path.join(import.meta.dirname,"src",file).replaceAll("\\","/");
           const geometry=prepareForgeGeometry(surfaces,resolveSource("prepareGeometry.ts"));
           const firstResolve="this.options.core.needsMSAAResolve()&&(a.resolveTarget=r);const n=[a]";

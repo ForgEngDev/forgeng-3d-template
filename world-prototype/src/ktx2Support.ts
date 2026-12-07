@@ -11,7 +11,7 @@ const installedDevices = new WeakSet<GPUDevice>();
 export function supportedGpuCompressionTargets(device: GPUDevice): CompressionTarget[] {
   const supported: CompressionTarget[] = [];
   if (device.features.has("texture-compression-astc")) supported.push("astc-4x4");
-  if (device.features.has("texture-compression-bc")) supported.push("bc7", "bc5");
+  if (device.features.has("texture-compression-bc")) supported.push("bc7");
   if (device.features.has("texture-compression-etc2")) supported.push("etc2-rgba8");
   supported.push("rgba8");
   return supported;
