@@ -34,8 +34,94 @@ function leds(ctx:CanvasRenderingContext2D,value:number,emission=false){
     for(const [col,bit] of [...line].entries())if(bit==="#")
       dot(128-xs+(i*6+col)*pitch*2,64+(row-3)*6.8,1.95);
 }
+function paintAd(ctx:CanvasRenderingContext2D,face:Extract<SignFace,{kind:"billboard"|"shopSign"|"citylight"}>,glow=false){
+  const label=(s:string,x:number,y:number,h:number,max:number,align:CanvasTextAlign="center",weight="bold")=>{
+    ctx.font=`${weight} ${h}px Arial, sans-serif`;ctx.textBaseline="middle";ctx.textAlign=align;ctx.fillText(s,x,y,max);
+  };
+  if(face.kind==="billboard"){
+    const specs:[string,string,string,string,string,string][]=[
+      ["#0e3b6e","#1ea3d8","#ffffff","OBALA AIR","Direktni letovi · Mediteran & Evropa","#ffd166"],
+      ["#0b1628","#123f63","#47f0ff","SOLAR EV","100% Električni · 680 km domet","#ffffff"],
+      ["#b83227","#f28c28","#fff7e6","JADRAN JAZZ","Letnji festival · Riva 20:00","#ffd966"],
+      ["#f3efe6","#e6dfd0","#1d2126","MUZEJ MODERNE","Savremena arhitektura · Izložba","#d63b2f"],
+      ["#0d3d2f","#1b7a56","#ffffff","CAPE ARENA","Veliki derbi · Subota 19:00","#a8ff60"],
+      ["#321259","#a31d7b","#ffffff","ADRIA 5G+","Najbrža optička & mobilna mreža","#5ce1e6"],
+      ["#0a5c6b","#2ab7ca","#ffffff","MARINA LUX","Jahte, jedrenje & vezovi · Centar","#f6d365"],
+      ["#361d14","#6b3c26","#fff3e0","CAFFÈ RIVIERA","Pravi jutarnji espresso na obali","#f4a261"],
+      ["#15171c","#2a2e38","#f2d28b","ATELJE MODA","Nova kolekcija · Jesen / Zima","#ffffff"],
+      ["#0f3542","#1e6478","#ffffff","OBALA BANK","Pametno bankarstvo bez granica","#72efdd"],
+      ["#2d523c","#6b9c6e","#f8f5ec","BOTANIKA SPA","Wellness & termalni bazeni","#f2e8cf"],
+      ["#101935","#273b7a","#ffc857","GRAND CINEMA","Premijere u IMAX formatu","#ffffff"],
+    ];
+    const [c0,c1,fg,title,sub,accent]=specs[((face.id%specs.length)+specs.length)%specs.length];
+    const g=ctx.createLinearGradient(0,0,cellW,cellH);
+    g.addColorStop(0,c0);g.addColorStop(1,c1);
+    ctx.fillStyle=g;ctx.fillRect(0,0,cellW,cellH);
+    // Bold geometric accent stripes & graphic emblem
+    ctx.fillStyle=accent;
+    ctx.globalAlpha=glow?.55:.85;
+    ctx.beginPath();ctx.moveTo(0,cellH);ctx.lineTo(54,0);ctx.lineTo(66,0);ctx.lineTo(12,cellH);ctx.closePath();ctx.fill();
+    ctx.beginPath();ctx.arc(cellW-34,36,24,0,Math.PI*2);ctx.globalAlpha=.22;ctx.fill();
+    ctx.globalAlpha=1;
+    ctx.fillStyle=accent;ctx.fillRect(24,84,64,5);
+    ctx.fillStyle=fg;
+    label(title,24,44,32,208,"left");
+    ctx.globalAlpha=.92;
+    label(sub,24,104,14,212,"left","600");
+    ctx.globalAlpha=1;
+  }else if(face.kind==="shopSign"){
+    const specs:[string,string,string,string][]=[
+      ["#182738","#f7efe0","#e8a84a","CAFFÈ MARINA"],
+      ["#f5f1e8","#1c2229","#c93b2b","GALERIJA OBALA"],
+      ["#7a2224","#fff6ea","#f2c166","BISTRO ADRIA"],
+      ["#c97b36","#fff9ee","#3b2110","PEKARA ZORA"],
+      ["#16695a","#ffffff","#7ce8c2","APOTEKA CENTAR"],
+      ["#1e2736","#ffffff","#4ecdc4","OPTIKA VIZURA"],
+      ["#264059","#f8f1e5","#e9b44c","KNJIŽARA LUKA"],
+      ["#1b1c20","#f0d591","#f0d591","ATELJE SOL"],
+      ["#4f1d2e","#f9efe6","#d9a05b","VINOTEKA RT"],
+      ["#2a333d","#ffffff","#ff6b4a","STUDIO FORMA"],
+      ["#10455b","#ffffff","#56cfe1","BANKA JADRAN"],
+      ["#1c2e28","#f3e4c3","#d4af37","HOTEL RIVIERA"],
+    ];
+    const [bg,fg,accent,name]=specs[((face.id%specs.length)+specs.length)%specs.length];
+    ctx.fillStyle=bg;ctx.fillRect(0,0,cellW,cellH);
+    ctx.strokeStyle=accent;ctx.lineWidth=4;ctx.strokeRect(7,7,cellW-14,cellH-14);
+    ctx.fillStyle=accent;ctx.fillRect(16,42,10,44);
+    ctx.fillStyle=fg;
+    label(name,136,66,30,204,"center");
+  }else{
+    const specs:[string,string,string,string,string,string][]=[
+      ["#152238","#26466d","#ffffff","TEATAR","OBALA · 20:00","#f4b942"],
+      ["#7b1e2b","#b83b3b","#fff8ee","FILHARMONIJA","KONCERT · PETAK","#ffd166"],
+      ["#0e5c52","#1c9c87","#ffffff","METRO M1","CENTAR · LUKA","#a8f9ff"],
+      ["#f4efe6","#e3dac9","#1b2028","EXPO 2026","DIZAJN & MORE","#d93829"],
+      ["#1b242c","#2c3a47","#f2d28b","HOTEL GRAND","ROOFTOP BAR","#ffffff"],
+      ["#2d1647","#64258c","#ffffff","KINO CENTAR","PREMIJERE","#ff6b9d"],
+      ["#0b4f6c","#1985a1","#ffffff","FESTIVAL","MORA · RIVA","#ffe066"],
+      ["#243b2e","#467355","#f7f4ea","GALERIJA","ULAZ SLOBODAN","#d4e09b"],
+    ];
+    const [c0,c1,fg,top,bot,accent]=specs[((face.id%specs.length)+specs.length)%specs.length];
+    const g=ctx.createLinearGradient(0,0,0,cellH);
+    g.addColorStop(0,c0);g.addColorStop(1,c1);
+    ctx.fillStyle=g;ctx.fillRect(0,0,cellW,cellH);
+    ctx.fillStyle=accent;
+    ctx.fillRect(0,0,cellW,14);
+    ctx.beginPath();ctx.arc(cellW/2,64,44,0,Math.PI*2);ctx.globalAlpha=.16;ctx.fill();ctx.globalAlpha=1;
+    ctx.fillStyle=fg;label(top,cellW/2,48,32,226);
+    ctx.fillStyle=accent;ctx.fillRect(68,72,120,4);
+    ctx.fillStyle=fg;label(bot,cellW/2,98,20,226,"center","600");
+  }
+  if(glow){
+    // Softly dim emission map so backlit ads stay rich and legible at night.
+    ctx.fillStyle="rgba(0,0,0,0.42)";
+    ctx.fillRect(0,0,cellW,cellH);
+  }
+}
+
 function paint(ctx:CanvasRenderingContext2D,face:SignFace){
   if(face.kind==="ledSpeed"){leds(ctx,face.value);return;}
+  if(face.kind==="billboard"||face.kind==="shopSign"||face.kind==="citylight"){paintAd(ctx,face,false);return;}
   const label=(s:string,x:number,y:number,h:number,max:number,align:CanvasTextAlign="center")=>{
     ctx.font="bold "+h+"px Arial, sans-serif";ctx.textBaseline="middle";ctx.textAlign=align;ctx.fillText(s,x,y,max);
   };
@@ -152,11 +238,20 @@ type SignMaterial={
   setAlbedoTexture(v:GPUTextureView):void;setTextureSampler(s:GPUSampler):void;setRoughness(n:number):void;
   setEmissiveTexture(v:GPUTextureView):void;setEmissive(n:number):void;
 };
-type SignPage={texture:GPUTexture;emission?:GPUTexture;mesh:GeometryData;apply(object:InstancedMesh):void};
+type SignPage={texture:GPUTexture;emission?:GPUTexture;mesh:GeometryData;adBacklit?:boolean;apply(object:InstancedMesh):void};
+const isAdFace=(face:SignFace)=>face.kind==="billboard"||face.kind==="shopSign"||face.kind==="citylight";
 export function signPages(panels:SignPanel[],device:GPUDevice):SignPage[]{
-  return [false,true].flatMap(digital=>atlasPages(panels.filter(p=>(p.signFace.kind==="ledSpeed")===digital),device,digital));
+  const ads=panels.filter(p=>isAdFace(p.signFace));
+  const road=panels.filter(p=>!isAdFace(p.signFace));
+  return [
+    ...atlasPages(road.filter(p=>p.signFace.kind!=="ledSpeed"),device,"static"),
+    ...atlasPages(road.filter(p=>p.signFace.kind==="ledSpeed"),device,"led"),
+    ...atlasPages(ads,device,"ad"),
+  ];
 }
-function atlasPages(panels:SignPanel[],device:GPUDevice,digital:boolean):SignPage[]{
+function atlasPages(panels:SignPanel[],device:GPUDevice,mode:"static"|"led"|"ad"):SignPage[]{
+  if(!panels.length)return [];
+  const digital=mode!=="static";
   const designs=[...new Map(panels.map(p=>[JSON.stringify(p.signFace),p.signFace])).entries()];
   const perRow=4,perPage=32,pages=[];
   for(let first=0;first<designs.length;first+=perPage){
@@ -165,14 +260,16 @@ function atlasPages(panels:SignPanel[],device:GPUDevice,digital:boolean):SignPag
     canvas.width=perRow*cellW;canvas.height=cellH*2**Math.ceil(Math.log2(Math.ceil(entries.length/perRow)));
     function pageAtlas(glow:boolean){
       const ctx=canvas.getContext("2d",{willReadFrequently:true})!;
-      ctx.fillStyle=glow?"#000000":metal;ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.fillStyle=glow?"#000000":(mode==="ad"?"#222830":metal);ctx.fillRect(0,0,canvas.width,canvas.height);
       entries.forEach(([,face],i)=>{
         ctx.save();ctx.translate((i%perRow)*cellW+margin,Math.floor(i/perRow)*cellH+margin);
         ctx.scale((cellW-2*margin)/cellW,(cellH-2*margin)/cellH);
-        if(glow&&face.kind==="ledSpeed")leds(ctx,face.value,true);else paint(ctx,face);
+        if(glow&&face.kind==="ledSpeed")leds(ctx,face.value,true);
+        else if(glow&&isAdFace(face))paintAd(ctx,face as Extract<SignFace,{kind:"billboard"|"shopSign"|"citylight"}>,true);
+        else paint(ctx,face);
         ctx.restore();
       });
-      const levels=6,texture=device.createTexture({label:glow?"Speed display LEDs":"Traffic sign faces",size:[canvas.width,canvas.height],
+      const levels=6,texture=device.createTexture({label:mode==="ad"?(glow?"City ad glow":"City ad faces"):glow?"Speed display LEDs":"Traffic sign faces",size:[canvas.width,canvas.height],
         format:"rgba8unorm-srgb",mipLevelCount:levels,usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST});
       let mip=canvas;
       for(let i=0;i<levels;i++){
@@ -191,6 +288,7 @@ function atlasPages(panels:SignPanel[],device:GPUDevice,digital:boolean):SignPag
       const slot=slots.get(JSON.stringify(p.signFace));if(slot===undefined)continue;
       const [w,h,depth]=p.size,rx=Math.cos(p.yaw!),rz=Math.sin(p.yaw!);
       const round=p.signFace.kind==="speed"||p.signFace.kind==="endSpeed"||p.signFace.kind==="noEntry";
+      const doubleSided=p.signFace.kind==="citylight";
       const rim=round?Array.from({length:32},(_,k)=>[Math.cos(k*Math.PI/16)/2,Math.sin(k*Math.PI/16)/2])
         :p.signFace.kind==="stopControl"?Array.from({length:8},(_,k)=>[Math.cos((k+.5)*Math.PI/4)/2,Math.sin((k+.5)*Math.PI/4)/2])
         :p.signFace.kind==="yield"?[[0,-.5],[.5,.5],[-.5,.5]]:
@@ -198,12 +296,13 @@ function atlasPages(panels:SignPanel[],device:GPUDevice,digital:boolean):SignPag
       const vertex=(u:number,v:number,side:number,nx:number,ny:number,nz:number,printed=false)=>{
         positions.push(p.center[0]+rx*u*w-rz*depth*.5*side,p.center[1]+v*h,p.center[2]+rz*u*w+rx*depth*.5*side);
         normals.push(nx,ny,nz);
-        uvs.push(printed?((slot%perRow)*cellW+margin+1+(u+.5)*(cellW-2*margin-2))/canvas.width:1/canvas.width,
+        const uTex=side>0?u:-u;
+        uvs.push(printed?((slot%perRow)*cellW+margin+1+(uTex+.5)*(cellW-2*margin-2))/canvas.width:1/canvas.width,
           printed?(Math.floor(slot/perRow)*cellH+margin+1+(.5-v)*(cellH-2*margin-2))/canvas.height:1/canvas.height);
       };
       for(const front of [1,-1]){
         const start=positions.length/3;
-        for(const [u,v] of [[0,0],...rim])vertex(u,v,front,-rz*front,0,rx*front,front>0);
+        for(const [u,v] of [[0,0],...rim])vertex(u,v,front,-rz*front,0,rx*front,front>0||doubleSided);
         for(let i=0;i<rim.length;i++){
           const a=start+1+i,b=start+1+(i+1)%rim.length;
           indices.push(start,front>0?a:b,front>0?b:a);
@@ -219,10 +318,10 @@ function atlasPages(panels:SignPanel[],device:GPUDevice,digital:boolean):SignPag
       }
     }
     const mesh:GeometryData={positions:Float32Array.from(positions),normals:Float32Array.from(normals),uvs:Float32Array.from(uvs),indices:Uint32Array.from(indices)};
-    pages.push({texture,emission,mesh,apply(object:InstancedMesh){
+    pages.push({texture,emission,mesh,adBacklit:mode==="ad",apply(object:InstancedMesh){
       const mat=object.getMaterial() as SignMaterial;
-      mat.setAlbedoTexture(texture.createView());mat.setRoughness(.68);
-      if(emission){mat.setEmissiveTexture(emission.createView());mat.setEmissive(1.05);}
+      mat.setAlbedoTexture(texture.createView());mat.setRoughness(mode==="ad"?.38:.68);
+      if(emission){mat.setEmissiveTexture(emission.createView());mat.setEmissive(mode==="ad"?.08:1.05);}
       mat.setTextureSampler(device.createSampler({minFilter:"linear",magFilter:"linear",mipmapFilter:"linear",maxAnisotropy:4}));
       (object as InstancedMesh&{refreshMaterialBindings():void}).refreshMaterialBindings();
     }});

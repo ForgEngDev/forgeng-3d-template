@@ -137,10 +137,13 @@ export async function townRenderer<T extends TownBatch>(region:Region,
       skins.set(mergedKey,mergeDoorGeometries(middleSolids));
       middle.push({id:mergedKey,meshKey:mergedKey,finish:"entry-leaves",kind:"frame",center:[0,0,0],size:[1,1,1],variant:0,tint:"#ffffff"});
     }
-    const pack=(list:TownPart[],faces:RenderPart[],contactIndex?:0|1)=>{
+    const keepLowRiseRain=m.floors<=3&&(m.family==="house"||m.family==="residential"||m.family==="workshop"||m.family==="warehouse"||m.family==="garageRow");
+    const pack=(list:TownPart[],faces:RenderPart[],contactIndex?:0|1,dropAllRain=false)=>{
       const visible:RenderPart[]=[];
       for(const p of list){
         if(p.face||p.liningFace||p.collisionOnly)continue;
+        if(p.id.startsWith("urban-rain:")&&(dropAllRain||!keepLowRiseRain))continue;
+        if(dropAllRain&&p.id.startsWith("rain:"))continue;
         const mask=contactIndex===undefined?undefined:p.contactMasks?.[contactIndex];
         if(mask===0)continue;
         if(mask!==undefined&&mask!==63){
@@ -152,7 +155,7 @@ export async function townRenderer<T extends TownBatch>(region:Region,
       return [...visible,...faces];
     };
     return {near:pack(m.near.filter(p=>!p.indoor),shell,0),inside:pack(m.near,shell,1),
-      far:pack(m.far,middle),skyline:pack(skylineRoofParts(m.skyline),sky)};
+      far:pack(m.far,middle,undefined,true),skyline:pack(skylineRoofParts(m.skyline),sky,undefined,true)};
   });
   const finishes=sites.map(site=>{
     const finish=townFinish(models[site.model],site);

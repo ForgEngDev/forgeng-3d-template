@@ -11,7 +11,10 @@ export type SignFace =
   | {kind:"speed"|"endSpeed";value:number}
   | {kind:"tunnel";length:number;name?:string}
   | {kind:"station";label:string;detail?:string}
-  | {kind:"remaining";distance:number};
+  | {kind:"remaining";distance:number}
+  | {kind:"billboard";id:number}
+  | {kind:"shopSign";id:number}
+  | {kind:"citylight";id:number};
 
 export type SignPanel=BuildingPart & {signFace:SignFace};
 export function isSignPanel(part:BuildingPart):part is SignPanel{return "signFace" in part;}
@@ -27,6 +30,9 @@ export function boardSize(face:SignFace):[number,number]{
     case "ledSpeed":return [1.32,1.32];
     case "tunnel":return [1.46,1.85];
     case "station":return [4.4,.92];
+    case "billboard":return [5.8,2.85];
+    case "shopSign":return [3.8,.76];
+    case "citylight":return [1.26,1.88];
     case "exit":return [3.6,1.08];
     case "fork":case "advance":return [Math.max(4.2,...face.destinations.map(s=>s.length*.27+1.5)),1.45+.52*face.destinations.length];
   }

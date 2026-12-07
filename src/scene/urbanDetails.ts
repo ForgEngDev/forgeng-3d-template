@@ -29,7 +29,9 @@ export function finishUrbanDetails(m:SiteModel){
    for(const [i,p] of [a,b].entries()){const height=.95-.0225-Math.abs(slope)*.02-.001;add({id:id+':post'+side+':'+i,kind:'railing',group:a.group,level:a.level,variant:0,size:[.04,height,.04],center:[p.center[0],p.center[1]+p.size[1]/2+height/2,z]});}
   }
  }
- addRoofDrainage(m);
+ // Modern mid/high-rise buildings and commercial centers route stormwater internally;
+ // keep exterior downspouts only on low-rise suburban/town residential buildings.
+ if((m.floorCount??0)<=3&&m.family==='residential')addRoofDrainage(m);
 }
 
 function addRoofDrainage(m:SiteModel){
