@@ -336,9 +336,9 @@ export function createCityVideoScreens(world:World,device:GPUDevice,scene?:Scene
   const bounceLights:BounceLight[]=[];
   const ensureBounceLights=()=>{
     if(!scene||bounceLights.length||!emitterScreens.length)return;
-    for(let i=0;i<Math.min(2,emitterScreens.length);i++){
-      const light=scene.add.pointLight({position:[sqX,60,sqZ],color:[.4,.85,1],intensity:13,range:34}) as BounceLight;
-      light.setAttenuation(1,.035,.014);
+    for(let i=0;i<Math.min(4,emitterScreens.length);i++){
+      const light=scene.add.pointLight({position:[sqX,60,sqZ],color:[.4,.85,1],intensity:6.5,range:38}) as BounceLight;
+      light.setAttenuation(1,.035,.012);
       light.setShadowParticipation(false);
       light.setEnabled(false);
       bounceLights.push(light);
@@ -347,22 +347,24 @@ export function createCityVideoScreens(world:World,device:GPUDevice,scene?:Scene
   const syncBounceLights=(t:number,eye:ArrayLike<number>)=>{
     if(!scene)return;
     const active=mode==="night"||mode==="dusk";
-    if(!active||(eye[0]-sqX)**2+(eye[2]-sqZ)**2>220*220){
+    const sqDist=Math.hypot(eye[0]-sqX,eye[2]-sqZ);
+    if(!active||sqDist>380){
       for(const l of bounceLights)l.setEnabled(false);
       return;
     }
     ensureBounceLights();
     const ranked=emitterScreens
       .map(s=>({s,d:(s.center[0]-eye[0])**2+(s.center[2]-eye[2])**2}))
-      .filter(e=>e.d<115*115)
+      .filter(e=>e.d<260*260)
       .sort((a,b)=>a.d-b.d);
     const chosen:ScreenSpec[]=[];
     for(const {s} of ranked){
-      if(chosen.some(c=>(c.center[0]-s.center[0])**2+(c.center[2]-s.center[2])**2<14*14))continue;
+      if(chosen.some(c=>(c.center[0]-s.center[0])**2+(c.center[2]-s.center[2])**2<18*18))continue;
       chosen.push(s);
       if(chosen.length>=bounceLights.length)break;
     }
-    const power=mode==="night"?13.5:5.5;
+    const distFade=sqDist<=240?1:Math.max(0,1-(sqDist-240)/140);
+    const power=(mode==="night"?6.5:3.2)*distFade*distFade*(3-2*distFade);
     for(let i=0;i<bounceLights.length;i++){
       const light=bounceLights[i],sc=chosen[i];
       if(!sc){light.setEnabled(false);continue;}

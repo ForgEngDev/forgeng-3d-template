@@ -3,7 +3,7 @@ import type {InstancedMesh} from "forgeng";
 // ForgeNG's surface modes below -0.5 draw a grid. These values keep the
 // ordinary opaque/transparent materials while ordering paint & spill in depth.
 export const roadPaintSurfaceMode=-.25;
-export const streetSpillSurfaceMode=-.15;
+export const streetSpillSurfaceMode=-.125;
 
 export function setRoadPaintDepth(mesh:InstancedMesh,layer:string){
   if(layer!=="marks"&&layer!=="cityCrossings")return;

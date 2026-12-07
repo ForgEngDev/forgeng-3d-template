@@ -1537,12 +1537,16 @@ export class WorldRenderer {
         const key=lamp.district??"quarter",group=districts.get(key)??[];
         group.push(lamp);districts.set(key,group);
       }
+      // Build Cape Core first so downtown night pools appear immediately before outer districts.
+      const orderedDistricts=[...districts.entries()]
+        .sort(([a],[b])=>(a==="cape-core"?-1:b==="cape-core"?1:0))
+        .map(([,group])=>group);
       let spillLoaded=false;
       this.loadStreetSpill=()=>{
         if(spillLoaded||this.disposed)return;
         spillLoaded=true;
         void (async()=>{
-          for(const district of districts.values()){
+          for(const district of orderedDistricts){
             if(!district.length||!current()||this.disposed)continue;
             const spill=await cooperativeStreetSpill(scene,district,surfaces,yieldFrame,this.waterfrontFinish);
             if(!current()||this.disposed){spill.texture.destroy();return;}
@@ -1561,7 +1565,7 @@ export class WorldRenderer {
                 decal.setTransparent(true);decal.setAlphaCutoff(0);
                 const view=spill.texture.createView();
                 const mat=mesh.getMaterial() as LampMaterial & {setAlbedo(r:number,g:number,b:number,a:number):void;setAlbedoTexture(v:GPUTextureView):void;setEmissiveTexture(v:GPUTextureView):void};
-                mat.setAlbedo(1,1,1,.98);mat.setAlbedoTexture(view);mat.setEmissiveTexture(view);mat.setEmissive(1.05);mat.setRoughness(1);
+                mat.setAlbedo(1,1,1,.98);mat.setAlbedoTexture(view);mat.setEmissiveTexture(view);mat.setEmissive(1.10);mat.setRoughness(1);
                 decal.refreshMaterialBindings();
                 const pos=spill.mesh.positions;
                 let minX=Infinity,minY=Infinity,minZ=Infinity,maxX=-Infinity,maxY=-Infinity,maxZ=-Infinity;
@@ -1584,6 +1588,7 @@ export class WorldRenderer {
         })();
       };
       if(this.time!=="day")this.loadStreetSpill();
+      else void runOrDefer(false, async()=>{this.loadStreetSpill?.();}, 4);
     }
     this.streetLights=new StreetLightPool(scene,[...lamps,...transport.platforms.map(p=>({head:p.center,base:p.center,yaw:p.yaw??0}))]);
     await runOrDefer(needQuarterNow || needFerryNow, async()=>{

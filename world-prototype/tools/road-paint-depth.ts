@@ -2,13 +2,14 @@ import {roadPaintSurfaceMode,streetSpillSurfaceMode} from "../src/roadPaintDepth
 
 function depthBias(position:string){
   // Allow for rounding in the world-space view-projection multiply as well
-  // as the depth buffer. Road paint sits strictly ahead of street-light spill,
-  // and spill sits strictly ahead of asphalt/sidewalks at all distances.
-  return `if((inst.surfaceGridEnable==${roadPaintSurfaceMode}||inst.surfaceGridEnable==${streetSpillSurfaceMode}) && ${position}.w>0. && ${position}.z>0.){
+  // as the depth buffer. Road paint (-0.25) sits strictly ahead of street-light
+  // spill (-0.125), and spill sits strictly ahead of asphalt/sidewalks at all
+  // distances and shallow grazing angles (zero black z-fighting blotches).
+  return `if(inst.surfaceGridEnable<-0.06 && inst.surfaceGridEnable>-0.4 && ${position}.w>0. && ${position}.z>0.){
     let eyeClipZ=(camera.viewProjection*vec4<f32>(camera.position,1.)).z;
-    let isPaint=inst.surfaceGridEnable==${roadPaintSurfaceMode};
-    let scale=select(1.05e-6,1.9073486e-6,isPaint);
-    let maxShift=select(.22,.45,isPaint);
+    let isPaint=inst.surfaceGridEnable<-0.18;
+    let scale=select(2.6e-6,5.2e-6,isPaint);
+    let maxShift=select(.42,.85,isPaint);
     let bias=min(${position}.w*scale,abs(eyeClipZ)*maxShift/max(${position}.w,.01));
     ${position}.z=max(0.,${position}.z-bias);
   }`.replace(/\s+/g," ");

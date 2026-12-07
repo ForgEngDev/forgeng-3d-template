@@ -207,8 +207,10 @@ export function streetLamps(world: World, terrain: Terrain, sidewalk?:(x:number,
     const y=terrain.surface(x,z)+.17,base:V3=[x,y,z];
     for(const side of [-1,1]){
       const head:V3=[x+side*nx*2.7,y+7.4,z+side*nz*2.7];
+      // Share the "cape-core" district so median and roadside lamps bake into one
+      // continuous lightmap without overlapping coplanar spill meshes on the boulevard.
       lamps.push({base,head,yaw:Math.atan2(side*nz,side*nx),sharedPole:side>0,
-        town:true,spillRadius:12,district:"cape-median"});
+        town:true,spillRadius:14,district:"cape-core"});
     }
   }
   for(const {point:base,normal:[nx,nz]} of world.region?.capeWaterfront?.medianLights??[]){
@@ -290,15 +292,15 @@ function* spillSteps(scene:Scene, lamps:StreetLamp[], surfaces:PackedSurfaces,li
         const r2=radius*radius;
         const gain=((1-r2)*(1-r2)/(1+1.8*r2))*spillStrength, k=(j*width+i)*4;
         // Soft screen-like accumulation with smooth zero floor at radius = 1 so pools never show hard rings.
-        const maxAlpha=148;
+        const maxAlpha=152;
         const prev=pixels[k+3]/maxAlpha;
         const next=Math.min(1,prev+gain*(1-prev*.55));
         if(next<=prev+0.002)continue;
-        const grain=0.95+0.05*Math.sin(i*8.17+j*1.93);
-        pixels[k]=Math.round(108*next*grain);
-        pixels[k+1]=Math.round((warm?82:70)*next*grain);
-        pixels[k+2]=Math.round((warm?48:36)*next*grain);
-        // Cap alpha around ~0.58 so dark asphalt and light concrete keep clear contrast while staying vivid at distance.
+        const grain=0.96+0.04*Math.sin(i*8.17+j*1.93);
+        pixels[k]=Math.round(114*next*grain);
+        pixels[k+1]=Math.round((warm?86:74)*next*grain);
+        pixels[k+2]=Math.round((warm?50:38)*next*grain);
+        // Cap alpha around ~0.60 so dark asphalt and light concrete keep clear contrast while staying vivid at distance.
         pixels[k+3]=Math.round(maxAlpha*next);
       }
   }
@@ -334,7 +336,7 @@ function* spillSteps(scene:Scene, lamps:StreetLamp[], surfaces:PackedSurfaces,li
         let id=ids.get(v);
         if(id===undefined){
           id=mesh.positions.length/3;ids.set(v,id);
-          mesh.positions.push(p[v],p[v+1]+0.009,p[v+2]);mesh.normals.push(0,1,0);
+          mesh.positions.push(p[v],p[v+1]+0.013,p[v+2]);mesh.normals.push(0,1,0);
           mesh.uvs.push((p[v]-left)/(right-left),(p[v+2]-top)/(bottom-top));
         }
         mesh.indices.push(id);
@@ -415,7 +417,7 @@ export class StreetLightPool {
       }
       const fade=dist<=fadeStart?1:Math.max(0,1-(dist-fadeStart)/(maxDist-fadeStart));
       const smoothFade=fade*fade*(3-2*fade);
-      const baseIntensity=style==="wall"?3.0:style==="pedestrian"?3.6:4.2;
+      const baseIntensity=style==="wall"?2.4:style==="pedestrian"?3.0:3.4;
       const intensity=baseIntensity*smoothFade;
       const range=style==="wall"?18:style==="pedestrian"?22:28;
       if(light.setIntensity)light.setIntensity(intensity);else light.intensity=intensity;
@@ -441,7 +443,7 @@ export class StreetLightPool {
         this.canopyLights.push(light);
       }
       const fade=dist<=fadeStart?1:Math.max(0,1-(dist-fadeStart)/(maxDist-fadeStart));
-      const intensity=3.2*fade*fade*(3-2*fade);
+      const intensity=2.6*fade*fade*(3-2*fade);
       if(light.setIntensity)light.setIntensity(intensity);else light.intensity=intensity;
       light.setPosition(base[0],base[1]+8.5,base[2]);
       light.setEnabled(intensity>0.05);
