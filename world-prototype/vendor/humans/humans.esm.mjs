@@ -140,3 +140,73 @@ export function decodeHumanAsset(bytes) {
     idleSeconds, grooming, stride, height, bytes: data.byteLength,
   };
 }
+
+const f32Buf = new Float32Array(1);
+const u32Buf = new Uint32Array(f32Buf.buffer);
+function f32ToF16(val) {
+  f32Buf[0] = val;
+  const x = u32Buf[0];
+  const sign = (x >>> 16) & 0x8000;
+  const exp = ((x >>> 23) & 0xff) - 112;
+  const mant = x & 0x7fffff;
+  if (exp <= 0) {
+    if (exp < -10) return sign;
+    const m = (mant | 0x800000) >>> (1 - exp);
+    return sign | ((m + 0x1000) >>> 13);
+  }
+  if (exp >= 31) return sign | 0x7c00;
+  return sign | (exp << 10) | ((mant + 0x1000) >>> 13);
+}
+
+/**
+ * Pack all animation poses of a single body part into an RGBA16Float 2D Vertex Animation Texture.
+ * Layout: width <= 1024, rowsPerPose = ceil(vertexCount / width),
+ *         height = poses.length * rowsPerPose * 2 + 1 (last row texel 0 stores [rowsPerPose, walkCount, idleCount, 0]).
+ */
+export function createHumanVatTexture(device, poses, walkCount, idleCount) {
+  const vertexCount = poses[0].positions.length / 3;
+  const width = Math.min(1024, Math.max(1, vertexCount));
+  const rowsPerPose = Math.ceil(vertexCount / width);
+  const poseCount = poses.length;
+  const height = poseCount * rowsPerPose * 2 + 1;
+  const data = new Uint16Array(width * height * 4);
+  for (let f = 0; f < poseCount; f++) {
+    const pos = poses[f].positions;
+    const nrm = poses[f].normals;
+    const posRowBase = (2 * f) * rowsPerPose;
+    const nrmRowBase = (2 * f + 1) * rowsPerPose;
+    for (let v = 0; v < vertexCount; v++) {
+      const vx = v % width;
+      const vy = (v / width) | 0;
+      const pDst = ((posRowBase + vy) * width + vx) * 4;
+      const nDst = ((nrmRowBase + vy) * width + vx) * 4;
+      const src = v * 3;
+      data[pDst] = f32ToF16(pos[src]);
+      data[pDst + 1] = f32ToF16(pos[src + 1]);
+      data[pDst + 2] = f32ToF16(pos[src + 2]);
+      data[pDst + 3] = 0x3c00; // 1.0
+      data[nDst] = f32ToF16(nrm[src]);
+      data[nDst + 1] = f32ToF16(nrm[src + 1]);
+      data[nDst + 2] = f32ToF16(nrm[src + 2]);
+      data[nDst + 3] = 0;
+    }
+  }
+  const metaDst = ((height - 1) * width) * 4;
+  data[metaDst] = f32ToF16(rowsPerPose);
+  data[metaDst + 1] = f32ToF16(walkCount);
+  data[metaDst + 2] = f32ToF16(idleCount);
+  data[metaDst + 3] = 0;
+  const texture = device.createTexture({
+    label: "HumansVAT",
+    size: [width, height, 1],
+    format: "rgba16float",
+    usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+  });
+  device.queue.writeTexture(
+    { texture },
+    data,
+    { bytesPerRow: width * 8, rowsPerImage: height },
+    [width, height, 1],
+  );
+  return { texture, view: texture.createView(), width, height, rowsPerPose };
+}

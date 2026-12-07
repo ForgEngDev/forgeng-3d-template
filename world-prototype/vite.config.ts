@@ -11,6 +11,7 @@ import {landscapeWind} from "./tools/landscape-wind.ts";
 import {waterfrontFinishShader} from "./tools/waterfront-finish-shader.ts";
 import {treeLighting} from "./tools/tree-lighting.ts";
 import {vehicleLampShader} from "./tools/vehicle-lamp-shader.ts";
+import {humanVatShader} from "./tools/human-vat-shader.ts";
 import {cacheInstancedShaders} from "./tools/cache-instanced-shaders.ts";
 import {prepareForgeGeometry} from "./tools/prepare-forge-geometry.ts";
 import { defineConfig } from "vite";
@@ -139,7 +140,7 @@ export default defineConfig({
           const shaderStack=id.includes("shader-stack");
           const paint=roadPaintDepth(code,shaderStack);
           const surfaces=shaderStack?residentInstanceShader(treeLighting(waterfrontFinishShader(humanSurfaceShader(paint)))):paint;
-          const lit=shaderStack?vehicleLampShader(surfaces):surfaces;
+          const lit=shaderStack?humanVatShader(vehicleLampShader(surfaces)):surfaces;
           const finished=landscapeWind(groundDetailShader(facadeReflections(lit,shaderStack?2:undefined)));
           return shaderStack?{code:cacheInstancedShaders(finished.code),map:null}:finished;
         }

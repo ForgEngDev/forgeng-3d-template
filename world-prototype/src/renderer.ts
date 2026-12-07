@@ -1041,9 +1041,20 @@ export class WorldRenderer {
           this.batches.push(created[0]);
           const material=mesh.getMaterial() as {
             setRoughness(value:number):void;setAlbedoTexture(view:GPUTextureView):void;
-            setNormalTexture(view:GPUTextureView):void;setTextureSampler(sampler:GPUSampler):void;
+            setNormalTexture(view:GPUTextureView):void;setHeightTexture(view:GPUTextureView):void;
+            setTextureSampler(sampler:GPUSampler):void;
           };
           material.setRoughness(surface.roughness);
+          let bindingsChanged=false;
+          if(surface.vat){
+            const vat=surface.vat.createTexture(scene.getEngine().getDevice(),surface.vat.poses,surface.vat.walkCount,surface.vat.idleCount);
+            this.signTextures.push(vat.texture);
+            material.setHeightTexture(vat.view);
+            const target=mesh as InstancedMesh&{setSurfaceMode?(mode:number):void;obalaSurfaceMode?:number};
+            if(typeof target.setSurfaceMode==="function")target.setSurfaceMode(7);
+            else target.obalaSurfaceMode=7;
+            bindingsChanged=true;
+          }
           if(colorMap||finishMap){
             if(colorMap)material.setAlbedoTexture(colorMap.view);
             if(finishMap)material.setNormalTexture(finishMap.view);
@@ -1051,10 +1062,11 @@ export class WorldRenderer {
               addressModeU:"repeat",addressModeV:"repeat",magFilter:"linear",minFilter:"linear",mipmapFilter:"linear",
             });
             material.setTextureSampler(humanSampler);
-            const textured=mesh as InstancedMesh&{refreshMaterialBindings():void;setAlphaCutoff(value:number):void};
+            const textured=mesh as InstancedMesh&{setAlphaCutoff(value:number):void};
             if(surface.cutout)textured.setAlphaCutoff(.35);
-            textured.refreshMaterialBindings();
+            bindingsChanged=true;
           }
+          if(bindingsChanged)(mesh as InstancedMesh&{refreshMaterialBindings():void}).refreshMaterialBindings();
           return created[0];
         },(figure,slot,matrix,color)=>setInstance(figure.mesh,slot,matrix,color),resizeSlot,report,()=>current()&&!this.disposed).catch(error=>{
           console.warn("Obala Humans API:",error);
