@@ -167,6 +167,15 @@ export default defineConfig({
               fileName,
               source: readFileSync(path.join(root, "public", fileName)),
             });
+            const ktx2Name = "materials/" + item.id + "/" + map + ".ktx2";
+            const ktx2Path = path.join(root, "public", ktx2Name);
+            if (existsSync(ktx2Path)) {
+              this.emitFile({
+                type: "asset",
+                fileName: ktx2Name,
+                source: readFileSync(ktx2Path),
+              });
+            }
           }
         }
       },

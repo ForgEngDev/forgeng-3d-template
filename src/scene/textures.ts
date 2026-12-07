@@ -77,7 +77,13 @@ export class BuildingTextures {
   const roofAtlas=elements && item.roofAtlas, masonryAtlas=elements && item.masonryAtlas;
   // In an island-wide shot a pixel spans multiple bricks. The continuous
   // photograph has real mortar and neighbouring bricks in every filtered mip.
-  const promise=Promise.all(buildingMapFiles(item,this.layout).map((map,i)=>manager.load(base+map+'.webp',{srgb:i===0,generateMipmaps:true}))).then(maps=>{
+  const useKtx2=Boolean((manager as {__obalaKtx2Ready?:boolean}).__obalaKtx2Ready);
+  const loadChannel=(map:string,srgb:boolean)=>{
+   if(!useKtx2)return manager.load(base+map+'.webp',{srgb,generateMipmaps:true});
+   return manager.load(base+map+'.ktx2',{srgb,generateMipmaps:true}).catch(()=>
+    manager.load(base+map+'.webp',{srgb,generateMipmaps:true}));
+  };
+  const promise=Promise.all(buildingMapFiles(item,this.layout).map((map,i)=>loadChannel(map,i===0))).then(maps=>{
    const result={id,maps,metres:roofAtlas?item.roofPitch:masonryAtlas?item.atlasPitch:item.metres,
     heightMetres:elements?item.heightMetres:0,reduceRepeat:elements&&item.reduceRepeat,masonryAtlas,
     stochasticStone:elements&&item.stochasticStone,roofAtlas,roofStagger:item.roofStagger};this.loaded.set(id,result);this.pending.delete(id);return result;

@@ -35,7 +35,7 @@ interface RoadMaterial {
 }
 
 async function load(scene: Scene) {
-  installObalaKtx2Support(scene);
+  const ktx2Ready = installObalaKtx2Support(scene).some((t) => t !== "rgba8");
   const finishes = new BuildingTextures();
   finishes.initialize(scene);
   const manager = (
@@ -53,13 +53,26 @@ async function load(scene: Scene) {
     query: "?url",
     import: "default",
   });
+  const ktx2Urls = import.meta.glob<string>("./assets/landscape/*.ktx2", {
+    eager: true,
+    query: "?url",
+    import: "default",
+  });
+  const asphaltKtx2 = import.meta.glob<string>("./assets/asphalt/*.ktx2", {
+    eager: true,
+    query: "?url",
+    import: "default",
+  });
   const loadMap=(url:string,srgb:boolean)=>retryAsset(()=>manager.load(
     new URL(url,location.href).href,{srgb,generateMipmaps:true},
   ));
-  const landscapeMap=(name:string,srgb:boolean)=>loadMap(urls["./assets/landscape/"+name+".webp"],srgb);
+  const landscapeMap=(name:string,srgb:boolean)=>loadMap(
+    (ktx2Ready && ktx2Urls["./assets/landscape/"+name+".ktx2"]) || urls["./assets/landscape/"+name+".webp"],
+    srgb,
+  );
   async function maskedAtlas(name:string,tiles:number) {
     const suffix="./assets/landscape/"+name+"-mips.webp";
-    const [map,blob]=await Promise.all([landscapeMap(name,true),retryAsset(async()=>{
+    const [map,blob]=await Promise.all([loadMap(urls["./assets/landscape/"+name+".webp"],true),retryAsset(async()=>{
       const response=await fetch(urls[suffix]);
       if(!response.ok)throw Error("Mip nivoi vegetacije: HTTP "+response.status);
       return response.blob();
@@ -86,7 +99,11 @@ async function load(scene: Scene) {
   ]);
   const [asphalt, grass, sand, flower, outcrop, forestOverview, meadowCover] = await Promise.all([
     Promise.all(
-      [colorUrl, normalUrl, ormUrl].map((url,i)=>loadMap(url,i===0)),
+      [
+        (ktx2Ready && asphaltKtx2["./assets/asphalt/color.ktx2"]) || colorUrl,
+        (ktx2Ready && asphaltKtx2["./assets/asphalt/normal.ktx2"]) || normalUrl,
+        (ktx2Ready && asphaltKtx2["./assets/asphalt/orm.ktx2"]) || ormUrl,
+      ].map((url,i)=>loadMap(url,i===0)),
     ),
     groundMaps("grass"),
     groundMaps("sand"),

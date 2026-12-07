@@ -29,9 +29,10 @@ export function installObalaKtx2Support(scene: Scene): readonly CompressionTarge
   };
   const device = engine.getDevice();
   const targets = supportedGpuCompressionTargets(device);
-  const manager = engine.textureManager;
+  const manager = engine.textureManager as (Ktx2CapableTextureManager & { __obalaKtx2Ready?: boolean }) | undefined;
   if (!manager?.setKtx2Decoder || installedDevices.has(device)) return targets;
   installedDevices.add(device);
+  manager.__obalaKtx2Ready = targets.some((t) => t !== "rgba8");
 
   let decoderPromise: Promise<{
     decode(request: {
@@ -43,8 +44,7 @@ export function installObalaKtx2Support(scene: Scene): readonly CompressionTarge
 
   const getDecoder = () => {
     if (!decoderPromise) {
-      const moduleUrl = new URL("../../src/vendor/forgeng/asset-formats/ktx2/forge-ktx2-browser.esm.js", import.meta.url).href;
-      decoderPromise = import(/* @vite-ignore */ moduleUrl).then(async (mod: any) => {
+      decoderPromise = (import("../../src/vendor/forgeng/asset-formats/ktx2/forge-ktx2-browser.esm.js" as string) as Promise<any>).then(async (mod: any) => {
         const artifactBase = new URL((import.meta.env?.BASE_URL ?? "./") + "codecs/ktx2/", document.baseURI).href;
         const descriptor = mod.createKTX2AssetDecoderDescriptor({
           capabilities: { supported: targets },
