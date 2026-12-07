@@ -338,6 +338,10 @@ export class WorldRenderer {
     }
     if(this.gatherReflections && this.facadeProbe){
       if(this.layers.vegetation)this.gatherReflections.vegetation(this.season);
+      if(this.layers.roads){
+        this.gatherReflections.cityProps(this.time!=="day");
+        this.videoScreens?.emitReflections((c,h,yaw,col,glow)=>this.gatherReflections?.glowBox(c,h,yaw,col,glow),performance.now()/1000);
+      }
       this.gatherReflections.upload(this.reflectionDevice!.queue,this.facadeProbe);
       this.gatherReflections=undefined;
     }
@@ -1900,17 +1904,43 @@ export class WorldRenderer {
       if(!current()){this.destroy();return false;}
       const probe=this.facadeProbe.createView();cab?.coat(probe);
       this.localReflections=new LocalReflections(ground);
+      // Feed street billboards, Citylight totems, and lamp heads into local glass reflections.
+      const adPalette:readonly [number,number,number][]=[
+        [.22,.74,.96],[.98,.58,.24],[.34,.88,.54],[.92,.36,.68],[.96,.82,.34],[.48,.62,.98],
+      ];
+      const propVolumes:{center:V3;half:V3;yaw:number;color:readonly number[];glow?:number}[]=[];
+      for(const [idx,panel] of ads.panels.entries()){
+        if(panel.signFace.kind==="billboard"||panel.signFace.kind==="citylight"){
+          propVolumes.push({
+            center:panel.center,
+            half:[panel.size[0]*.5,panel.size[1]*.5,Math.max(.18,panel.size[2]*.5)],
+            yaw:panel.yaw??0,
+            color:adPalette[idx%adPalette.length],
+            glow:.82,
+          });
+        }
+      }
+      for(const lamp of lamps){
+        propVolumes.push({
+          center:lamp.head,
+          half:[.36,.12,.36],
+          yaw:lamp.yaw,
+          color:[1.0,.86,.56],
+          glow:1.0,
+        });
+      }
+      this.localReflections.setCityProps(propVolumes);
       this.vehicleMaterials?.setReflection(probe);
       const windows=windowAtlas(scene.getEngine().getDevice());
       this.curtainAtlases.set("street-glazing",windows);
-      const townGlass=this.townGlass=new TownGlass(scene,hotel?.glassRegion??world.region,mesh=>{
+      const townGlass=this.townGlass=new TownGlass(scene,hotel?.glassRegion??world.region,(mesh,insideWindow)=>{
         facadeGlassTrial?.track(mesh,"entry-glazing");
         const material=mesh.getMaterial() as {setRoughness(v:number):void;setMetallic(v:number):void;setEmissiveTexture(v:GPUTextureView):void;
           setAlbedoTexture(v:GPUTextureView):void;setTextureSampler(s:GPUSampler):void};
-        material.setRoughness(facadeRoughness);material.setMetallic(.121);material.setEmissiveTexture(probe);
+        material.setRoughness(facadeRoughness);material.setMetallic(insideWindow?.1215:.121);material.setEmissiveTexture(probe);
         material.setAlbedoTexture(windows.view);material.setTextureSampler(windows.sampler);
         (mesh as unknown as {refreshMaterialBindings():void}).refreshMaterialBindings();
-      });
+      },hotel?.solidRegion??world.region);
       this.updateTown=await townRenderer(hotel?.solidRegion??world.region,async(shape,finish,capacity,geometry)=>{
         // Scanned masonry geometry already has an aperiodic color field and
         // balcony contact in its vertices. Apply the field to plain skins too.
@@ -1957,7 +1987,7 @@ export class WorldRenderer {
           exterior.apply(mesh,"roof",true);
         }
         return this.batches.at(-1);
-      },b=>b.mesh.setInstanceCount(this.visibleCount(b)),ids=>townGlass.update(ids));
+      },b=>b.mesh.setInstanceCount(this.visibleCount(b)),(ids,enclosed)=>townGlass.update(ids,enclosed));
     }
     report?.({task:"city",done:true});
     report?.({task:"plants",detail:"LOD stabala i pokrivač tla"});

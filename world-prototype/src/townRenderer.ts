@@ -81,7 +81,7 @@ export function skylineRoofParts(parts:TownPart[]):TownPart[]{
 
 export async function townRenderer<T extends TownBatch>(region:Region,
   create:(shape:string,finish:string,capacity:number,geometry?:GeometryData)=>Promise<T|undefined>,refresh:(b:T)=>void,
-  showGlass?:(near:number[])=>void) {
+  showGlass?:(near:number[],enclosed:number[])=>void) {
   const {sites,models}=region;
   const shapes=new Set<string>();
   type Tier="inside"|"near"|"far"|"skyline";
@@ -154,7 +154,9 @@ export async function townRenderer<T extends TownBatch>(region:Region,
       }
       return [...visible,...faces];
     };
-    return {near:pack(m.near.filter(p=>!p.indoor),shell,0),inside:pack(m.near,shell,1),
+    const insideGlassFinishes=new Set(["street-glazing","glass","villa-glazing","filtered-curtain","landmark","door-glazing"]);
+    const insideShell=shell.filter(p=>!insideGlassFinishes.has(p.finish??""));
+    return {near:pack(m.near.filter(p=>!p.indoor),shell,0),inside:pack(m.near,insideShell,1),
       far:pack(m.far,middle,undefined,true),skyline:pack(skylineRoofParts(m.skyline),sky,undefined,true)};
   });
   const finishes=sites.map(site=>{
@@ -481,8 +483,12 @@ export async function townRenderer<T extends TownBatch>(region:Region,
         if(b)write(b,active[id].slots[j],id,p,pAlpha);
       }
     }
-    if(changed.length && showGlass)showGlass(sites.flatMap(({model},id)=>
-      tiers[id]>=2&&!models[model].opaqueStreetGlazing?[id]:[]));
+    if(changed.length && showGlass){
+      showGlass(
+        sites.flatMap(({model},id)=>tiers[id]>=2&&!models[model].opaqueStreetGlazing?[id]:[]),
+        sites.flatMap((_,id)=>tiers[id]===3?[id]:[]),
+      );
+    }
     for(const b of touched)refresh(b);touched.clear();
   };
 }

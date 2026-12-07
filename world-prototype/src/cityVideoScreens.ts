@@ -28,6 +28,7 @@ export interface CityVideoScreens {
   apply(object:InstancedMesh):void;
   setTime(time:"day"|"dawn"|"dusk"|"night"):void;
   update(seconds:number,eye:ArrayLike<number>):void;
+  emitReflections(emit:(center:V3,half:V3,yaw:number,color:readonly number[],glow:number)=>void,seconds:number):void;
   destroy():void;
 }
 
@@ -399,6 +400,13 @@ export function createCityVideoScreens(world:World,device:GPUDevice,scene?:Scene
       lastUpload=seconds;
       upload(seconds);
       syncBounceLights(seconds,eye);
+    },
+    emitReflections(emit,seconds){
+      const glow=mode==="night"?1:mode==="dusk"?.75:.45;
+      for(const sc of screens){
+        const yaw=Math.atan2(sc.nz,sc.nx);
+        emit(sc.center,[Math.max(.35,sc.depth),sc.h*.5,sc.w*.5],yaw,feedBounceColor(sc.feed,seconds),glow);
+      }
     },
     destroy(){
       if(scene){

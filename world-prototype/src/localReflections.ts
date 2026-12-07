@@ -56,6 +56,7 @@ export class LocalReflections {
   readonly shapes=new ReflectionShapes();
   private readonly cells=Array.from({length:grid*grid},()=>[] as number[]);
   private readonly trees=new Map<string,Plant[]>();
+  private readonly props=new Map<string,Volume[]>();
   private origin:V3=[0,0,0];
   private eye:ArrayLike<number>=[0,0,0];
   private count=0;
@@ -74,6 +75,42 @@ export class LocalReflections {
       if(group)group.push(plant);else this.trees.set(key,[plant]);
     }
     this.last=-Infinity;
+  }
+
+  /** Register static street-level billboards, Citylight totems, and streetlamp heads
+   * so storefront & building glass reflects real nearby street signage and night lights. */
+  setCityProps(items:readonly {center:V3;half:V3;yaw:number;color:readonly number[];glow?:number}[]){
+    this.props.clear();
+    for(const item of items){
+      const [x,,z]=item.center,key=Math.floor(x/32)+","+Math.floor(z/32);
+      const group=this.props.get(key);
+      // Store glow intensity in pitch (unused for kind=0 boxes, mapped to alpha 0.55..1.0).
+      const pitch=item.glow?Math.max(.15,Math.min(1,item.glow)):0;
+      const vol:Volume={center:item.center,half:item.half,yaw:item.yaw,color:item.color,kind:0,pitch};
+      if(group)group.push(vol);else this.props.set(key,[vol]);
+    }
+    this.last=-Infinity;
+  }
+
+  /** Emit a live self-illuminated box (e.g. an animated LED video wall) for the current frame. */
+  glowBox(center:V3,half:V3,yaw:number,color:readonly number[],glow=1){
+    if(!this.within(center[0],center[1],center[2]))return;
+    this.add({center,half,yaw,color,kind:0,pitch:Math.max(.15,Math.min(1,glow))});
+  }
+
+  cityProps(afterDark:boolean){
+    if(!this.active||!this.props.size)return;
+    const [left,,top]=this.origin;
+    for(let j=Math.floor(top/32);j<=Math.floor((top+2*halfSpan)/32);j++){
+      for(let i=Math.floor(left/32);i<=Math.floor((left+2*halfSpan)/32);i++){
+        for(const prop of this.props.get(i+","+j)??[]){
+          if(!this.within(prop.center[0],prop.center[1],prop.center[2]))continue;
+          // Daytime hides pure streetlamp-head glows (half[0] < 0.45) while keeping billboards/totems.
+          if(!afterDark&&prop.half[0]<.45&&prop.half[1]<.2)continue;
+          this.add(afterDark?prop:{...prop,pitch:prop.pitch?prop.pitch*.35:0});
+        }
+      }
+    }
   }
 
   begin(eye:ArrayLike<number>,now:number,buildings:boolean,roads:boolean,plants:boolean){

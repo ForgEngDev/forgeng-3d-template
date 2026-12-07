@@ -50,19 +50,32 @@ export function facadeReflections(code:string,expectedInstanced?:number){
       }
     `.replace(/\s+/g," ")):body;
     // Windows shade the reflected scene and the interior together at every LOD.
-    // Only the entrance material blends against the underlying geometry.
+    // Transparent glazing (0.121 entry doors, 0.1215 active-interior windows) stays
+    // crystal-clear when looking out from inside a room, with subtle realistic glass glint.
     const layers=`
-      if(abs(material.params.x-.121)<.0001){
-        let reflectance=mix(windowReflection,.95,grazing);
-        let transmitted=(1.-reflectance)*(.78+.065*coating);
-        var fabric=vec4f(0.);
-        if(in.uv.x>=0.){fabric=cityInterior(fract(in.uv),eye,dxUv,dyUv);}
-        alpha=1.-transmitted*(1.-fabric.a);
-        alpha+=min(1.-alpha,dot(lamplight,vec3f(.21,.72,.07))*.38);
-        finalColor=(reflection*reflectance+fabric.rgb*light*transmitted*fabric.a+lamplight*transmitted*(.53+.54*sqrt(fabric.rgb)))/alpha;
+      if(abs(material.params.x-.1215)<.0002){
+        let insideView=dot(V,Nglass)<0.;
+        let clearReflect=select(mix(.15,.62,grazing),mix(.05,.22,grazing),insideView);
+        alpha=select(mix(.20,.68,grazing),mix(.08,.28,grazing),insideView);
+        finalColor=(reflection*clearReflect+vec3f(.04,.06,.07)*light*alpha)/max(alpha,.001);
+      }else if(abs(material.params.x-.121)<.0002){
+        let insideView=dot(V,Nglass)<0.;
+        if(insideView){
+          let clearReflect=mix(.06,.24,grazing);
+          alpha=mix(.09,.30,grazing);
+          finalColor=(reflection*clearReflect+vec3f(.04,.06,.07)*light*alpha)/max(alpha,.001);
+        }else{
+          let reflectance=mix(windowReflection,.84,grazing);
+          let transmitted=(1.-reflectance)*(.80+.06*coating);
+          var fabric=vec4f(0.);
+          if(in.uv.x>=0.){fabric=cityInterior(fract(in.uv),eye,dxUv,dyUv);}
+          alpha=1.-transmitted*(1.-fabric.a);
+          alpha+=min(1.-alpha,dot(lamplight,vec3f(.21,.72,.07))*.38);
+          finalColor=(reflection*reflectance+fabric.rgb*light*transmitted*fabric.a+lamplight*transmitted*(.53+.54*sqrt(fabric.rgb)))/alpha;
+        }
       }else{
         var backing=finalColor*.6;
-        var frontal=.33+.075*coating;
+        var frontal=.20+.055*coating;
         var hardware=0.;
         if(abs(material.params.x-.122)<.0001){
           let tile=floor(fract(in.uv)*4.);
@@ -76,9 +89,9 @@ export function facadeReflections(code:string,expectedInstanced?:number){
           backing=cityRoom(metres.x/5.2,level,metres.y,eye,coating,footprint)*light;
         }
         backing+=lamplight*(.43+2.1*sqrt(max(backing/max(light,.025),vec3f(0.))));
-        let reflected=frontal+(.95-frontal)*grazing;
+        let reflected=frontal+(.88-frontal)*grazing;
         let pane=mix(backing,reflection,reflected);
-        let profile=mix(vec3f(.145,.157,.152)*light,reflection,.14+.13*grazing);
+        let profile=mix(vec3f(.145,.157,.152)*light,reflection,.12+.12*grazing);
         finalColor=mix(finalColor,mix(pane,profile,hardware),coverage);
       }
     `;
@@ -108,7 +121,7 @@ export function facadeReflections(code:string,expectedInstanced?:number){
         let grazing=pow(1.-eye.z,5.);
         let light=clamp(getIblIntensity(),.025,1.5);
         let coating=fract(dot(round(host.xz),vec2f(.0383,.0217)));
-        let windowReflection=.33+.055*coating+.13*smoothstep(.02,.57,ray.y);
+        let windowReflection=.18+.045*coating+.11*smoothstep(.02,.57,ray.y);
         let dxUv=dpdx(in.uv);let dyUv=dpdy(in.uv);
         let transmissionTint=mix(vec3f(.75,.88,.91),vec3f(.93,.94,.88),coating);
         let reflection=probe*transmissionTint*light;

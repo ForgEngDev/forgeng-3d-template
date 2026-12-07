@@ -166,7 +166,8 @@ fn localReflection(ray:vec3f,p:vec3f,limit:f32)->vec4f {
         let depth=detail.x;
         if(depth<.15 || depth>=hit){continue;}
         hit=depth;
-        let tone=localReflectionTexel(record+4).rgb;
+        let rawTone=localReflectionTexel(record+4);
+        let tone=rawTone.rgb;
         let side=clamp((q.y+v.y*hit)/size.y,-1.,1.);
         var pigment=tone*tone;
         switch i32(detail.y){
@@ -178,7 +179,17 @@ fn localReflection(ray:vec3f,p:vec3f,limit:f32)->vec4f {
           case 7:{pigment=vec3f(.79,.44,.49);}
           default:{if(detail.y>=8.){pigment*=mix(.62,1.55,(detail.y-8.)/60.);}}
         }
-        color=pigment*(.80+.20*side);
+        let lightNow=clamp(getIblIntensity(),.025,1.5);
+        let nightNow=1.-smoothstep(.087,.48,lightNow);
+        let glowFlag=select(0.,clamp((rawTone.a-.55)/.45,0.,1.),shape.y==0);
+        if(glowFlag>.01){
+          // Self-lit LED video screens, billboards, and streetlamp heads stay vibrant day & night.
+          let nightBoost=nightNow/max(lightNow,.06);
+          color=pigment*(1.35+glowFlag*(.85+1.15*nightBoost));
+        }else{
+          // Street-lit vehicles, pedestrians & trees remain visible in night glass reflections.
+          color=pigment*(.80+.20*side)*(1.+2.6*nightNow);
+        }
       }
     }
     t=min(edge.x,edge.y);
@@ -318,6 +329,9 @@ fn cityLight(ray:vec3f,p:vec3f,host:vec2f,foot:f32,spread:f32,reflectActors:bool
     begin=end;
     if(edge.x<edge.y){cell.x+=step.x;edge.x+=stride.x;}else{cell.y+=step.y;edge.y+=stride.y;}
   }
+  let lightNow=clamp(getIblIntensity(),.025,1.5);
+  let nightNow=1.-smoothstep(.087,.48,lightNow);
+  let nightLift=nightNow/max(lightNow,.06);
   var actor=vec4f(0.);
   if(reflectActors && textureDimensions(emissiveTexture).y>1024u){actor=localReflection(ray,p,hit);}
   if(surface<0){return mix(sky,actor.rgb,actor.a);}
@@ -331,6 +345,13 @@ fn cityLight(ray:vec3f,p:vec3f,host:vec2f,foot:f32,spread:f32,reflectActors:bool
     let sun=.72+.28*dot(hitN,normalize(vec3f(.46,.73,-.50)));
     let wall=masonry*(.83+.25*tint)*sun;
     radiance=mix(wall,windows*vec3f(.61,.77,.83),glazing);
+    if(nightNow>.02 && glazing>.05){
+      let winKey=vec3f(floor(at.x*.35),floor(at.y/3.6),floor(at.z*.35));
+      let winRand=cityAddress(winKey);
+      let winOn=select(0.,1.,winRand<.36);
+      let winTint=mix(vec3f(.78,.88,1.),vec3f(1.,.74,.42),cityAddress(winKey+17.));
+      radiance+=winTint*winOn*glazing*.52*nightLift;
+    }
   }else if(surface==1){
     let grazing=pow(1.-abs(ray.y),4.);
     radiance=mix(vec3f(.032,.18,.21),skylight,.26+.68*grazing);
@@ -341,6 +362,9 @@ fn cityLight(ray:vec3f,p:vec3f,host:vec2f,foot:f32,spread:f32,reflectActors:bool
     if(surface==6){ground=vec3f(.58,.58,.52);}
     radiance=select(ground,mix(vec3f(.17,.18,.18),vec3f(.35,.33,.29),tint),surface==3);
     radiance*=.79+.28*skylight;
+    if(nightNow>.02 && (surface==2||surface==5||surface==6)){
+      radiance+=vec3f(.15,.105,.060)*nightLift;
+    }
   }
   return mix(mix(radiance,sky,.12+.65*smoothstep(220.,990.,hit)),actor.rgb,actor.a);
 }
