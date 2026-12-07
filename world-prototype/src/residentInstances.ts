@@ -25,7 +25,7 @@ interface InstanceMesh {
   getInstanceColors(): Float32Array | undefined;
   getInstanceDataVersion(): number;
   getInstanceMatrices(): Float32Array;
-  getSurfaceMode(): number;
+  getSurfaceMode?(): number;
 }
 
 interface Staging {
@@ -166,7 +166,8 @@ function writeGroup(staging: Staging, group: DrawGroup, slot: Allocation) {
   }
   const version = mesh.getInstanceDataVersion(), dirty = mesh.getDirtyRange();
   const receive = Number(mesh.receiveShadows), cutoff = Math.max(0, mesh.getAlphaCutoff());
-  const bias = Math.min(4, Math.max(.5, mesh.shadowReceiverBiasMul)), mode = mesh.getSurfaceMode();
+  const bias = Math.min(4, Math.max(.5, mesh.shadowReceiverBiasMul));
+  const mode = typeof mesh.getSurfaceMode === "function" ? mesh.getSurfaceMode() : ((mesh as unknown as { obalaSurfaceMode?: number }).obalaSurfaceMode ?? 0);
   const color = mesh.getBatchColor();
   const last = slot.uploaded;
   const sameSettings = last && last.meshId === meshId && last.materialId === materialId &&

@@ -92,7 +92,9 @@ export function treeLighting(source:string){
     const ambientSum="var finalColor=directLighting+ambient+emissiveColor;";
     const sample="var alpha=albedoTexColor.a*material.albedo.a$$VERTEX_COLOR_ALPHA$$;";
     const cutout="if(effectiveAlphaCutoff>0.0){if(alpha<effectiveAlphaCutoff){discard;}alpha=1.0;}";
-    const shadowFacing="let backfaceShadowMul=1.0;";
+    const shadowFacing=body.includes("let backfaceShadowMul=select(0.65,1.0,front_facing);")
+      ?"let backfaceShadowMul=select(0.65,1.0,front_facing);"
+      :"let backfaceShadowMul=1.0;";
     for(const anchor of [normal,roughness,affects,radiance,coat,sample,cutout,shadowFacing])
       if(!body.includes(anchor))throw Error("ForgeNG tree material anchor missing: "+anchor);
     stages++;
@@ -116,7 +118,7 @@ export function treeLighting(source:string){
         }
       `)
       .replace(radiance,radiance.replace("N_geom","receivingNormal"))
-      .replace(shadowFacing,"let backfaceShadowMul=select(1.0,.72,firNeedles);")
+      .replace(shadowFacing,"let backfaceShadowMul=select("+ (shadowFacing.includes("front_facing")?"select(0.65,1.0,front_facing)":"1.0") +",.72,firNeedles);")
       .replace(coat,coat+transport)
       .replace(ambientSum,"var finalColor=(directLighting+ambient)*crownAmbient+emissiveColor;")
       .replace(/[\r\n]+/g," ");

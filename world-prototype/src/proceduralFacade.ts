@@ -89,7 +89,10 @@ function generateFacade(device:GPUDevice,sidewalk:boolean){
     material.setAlbedoTexture(albedo);material.setNormalTexture(relief);
     material.setAOTexture(roughness);material.setMetallicRoughnessTexture(roughness);
     const pitch=tileMetres*(metricUvs?1:.55);
-    (mesh as StandardMesh & {setSurfaceMode(mode:number):void}).setSurfaceMode(metricUvs?0:2);
+    const target=mesh as StandardMesh & {setSurfaceMode?(mode:number):void;obalaSurfaceMode?:number};
+    const surfaceMode=metricUvs?0:2;
+    if(typeof target.setSurfaceMode==="function")target.setSurfaceMode(surfaceMode);
+    else target.obalaSurfaceMode=surfaceMode;
     material.setTextureSampler(sampler);material.setUvTransform([1/pitch,1/pitch],[0,0]);
     material.setNormalStrength(.78);material.setAOIntensity(.5);material.setRoughness(1);
     (mesh as StandardMesh & {refreshMaterialBindings():void}).refreshMaterialBindings();

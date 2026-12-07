@@ -1,7 +1,18 @@
-/** Hook ForgeNG 3.4.2's direct instanced path at the Obala Vite boundary. */
+function resolveForgeSymbols(source: string) {
+  const instancedMesh = source.match(/([A-Za-z0-9_$]+) as InstancedMesh/)?.[1];
+  const resolveMesh = source.match(/const i=([A-Za-z0-9_$]+)\(e\[0\]\);if\(i&&ke\(e\[0\]\)&&i instanceof/)?.[1];
+  const stagingClass = source.match(/c=new ([A-Za-z0-9_$]+)\(e\),this\.options\.setEntityInstanceStaging\(c\)/)?.[1];
+  if (!instancedMesh || !resolveMesh || !stagingClass) {
+    throw Error("ForgeNG internal symbols changed");
+  }
+  return { instancedMesh, resolveMesh, stagingClass };
+}
+
+/** Hook ForgeNG's direct instanced path at the Obala Vite boundary. */
 export function residentInstancePacking(source: string, moduleUrl: string) {
   const anchor = "prepareInstancedFrameData(e,t){";
   if (source.split(anchor).length !== 2) throw Error("ForgeNG instance preparation changed");
+  const { instancedMesh, resolveMesh, stagingClass } = resolveForgeSymbols(source);
   return `import {uploadResidentInstances,restoreForgeInstanceIndices} from ${JSON.stringify(moduleUrl)};\n` +
     source.replace(anchor, `${anchor}
       const buffer = this.options.getGlobalEntityBuffer();
@@ -15,9 +26,9 @@ export function residentInstancePacking(source: string, moduleUrl: string) {
           const direct = (objects, pass, sort) => {
             const groups = [], keys = new Set();
             for (const object of objects) {
-              const mesh = Av(object);
+              const mesh = ${resolveMesh}(object);
               if (!mesh || !ke(object)) continue;
-              const indexed = mesh instanceof er;
+              const indexed = mesh instanceof ${instancedMesh};
               if (indexed && mesh.usesExternalBuffer()) continue;
               const count = indexed ? mesh.getInstanceCount() : 1;
               if (!count) continue;
@@ -47,7 +58,7 @@ export function residentInstancePacking(source: string, moduleUrl: string) {
                 group.instanceOffset = offset;
                 offset += group.instanceCount;
               }
-              if (uploadResidentInstances(buffer, groups, this.options, count => new Cm(count))) {
+              if (uploadResidentInstances(buffer, groups, this.options, count => new ${stagingClass}(count))) {
                 const transparentStart = batches.reduce((count,batch) => count + batch.instanceCount, 0);
                 return {useInstanced: true, instancedBatches: batches,
                   instancedTransparentObjects: glass.length ? transparent : [],
@@ -73,9 +84,10 @@ export function reuseFrameVisibility(source: string, moduleUrl: string) {
   const sphere="Ue(i.subarray(0,3),i[3],t.frustumPlanes)";
   if(source.split(disabled).length!==2 || source.split(sphere).length!==2)
     throw Error("ForgeNG main visibility loop changed");
+  const { instancedMesh } = resolveForgeSymbols(source);
   return `import {reuseMainVisibility,saveMainVisibility} from ${JSON.stringify(moduleUrl)};\n` +
     source.replace(begin, begin + "if(reuseMainVisibility(this,e,t))return;")
-      .replace(disabled,"if(!1===e.renderInMainPass || (e instanceof er && e.getInstanceCount()===0))continue;")
+      .replace(disabled,`if(!1===e.renderInMainPass || (e instanceof ${instancedMesh} && e.getInstanceCount()===0))continue;`)
       .replace(sphere,"Ue(i,i[3],t.frustumPlanes)")
       .replace(end,"this.sortOpaqueAndCutout(),this.sortTransparentByDistance(e),saveMainVisibility(this,e,t)}");
 }

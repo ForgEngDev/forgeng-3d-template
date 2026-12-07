@@ -124,10 +124,11 @@ export default defineConfig({
             geometry.replace(firstResolve,firstResolve.replace("()&&","()&&!omitFirstResolve()&&"))
               .replace(finalResolve,finalResolve.replace("r.resolveTarget=i","r.resolveTarget=i,r.storeOp=finalColorStore()"));
           const snapshot="this.latestPassTimingSnapshot=Object.freeze({frameId:e.frameId,";
-          const timingApi="return{shadowMs:i?.passTimingsMs[Dg.shadow]";
-          if(resolveTrial.split(snapshot).length!==2||resolveTrial.split(timingApi).length!==2)throw Error("ForgeNG GPU snapshot changed");
+          const timingMatch=resolveTrial.match(/return\{shadowMs:i\?\.passTimingsMs\[([A-Za-z0-9_$]+)\.shadow\]/);
+          if(resolveTrial.split(snapshot).length!==2||!timingMatch)throw Error("ForgeNG GPU snapshot changed");
+          const timingEnum=timingMatch[1],timingApi=timingMatch[0];
           const timed='import {gpuIntervals} from '+JSON.stringify(resolveSource("gpuIntervals.ts"))+';\n'+resolveTrial
-            .replace(snapshot,snapshot+"intervals:gpuIntervals(e,t,Dg),")
+            .replace(snapshot,snapshot+`intervals:gpuIntervals(e,t,${timingEnum}),`)
             .replace(timingApi,timingApi.replace("return{","return{intervals:i?.intervals,"));
           const instances=residentInstancePacking(streetMainRanges(joinScenePasses(timed,"joinedPassBenchmark")),resolveSource("residentInstances.ts"));
           const visibility=reuseFrameVisibility(instances,resolveSource("frameVisibility.ts"));

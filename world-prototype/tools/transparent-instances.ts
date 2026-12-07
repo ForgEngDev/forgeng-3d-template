@@ -8,6 +8,11 @@ export function fixTransparentInstances(source: string): string {
   if (source.split(original).length !== 2) {
     throw new Error("ForgeNG transparent instancing pass changed");
   }
+  const instancedMesh = source.match(/([A-Za-z0-9_$]+) as InstancedMesh/)?.[1];
+  const resolveMesh = source.match(/const i=([A-Za-z0-9_$]+)\(e\[0\]\);if\(i&&ke\(e\[0\]\)&&i instanceof/)?.[1];
+  if (!instancedMesh || !resolveMesh) {
+    throw new Error("ForgeNG transparent instancing symbols changed");
+  }
   return source.replace(original, `renderInstancedTransparent(pass, phase, context, hooks) {
     if ((phase !== "transparent" && phase !== "all") || !context.objects.length) return;
     let offset = context.startIndex;
@@ -20,9 +25,9 @@ export function fixTransparentInstances(source: string): string {
       }
 
       // Follow the same mesh resolution and exclusions as collectFromList.
-      const mesh = Av(object);
+      const mesh = ${resolveMesh}(object);
       if (!mesh || !mesh.getDrawInfo(Fe.Main)) continue;
-      const instanced = mesh instanceof er;
+      const instanced = mesh instanceof ${instancedMesh};
       if (instanced && mesh.usesExternalBuffer()) continue;
       const count = instanced ? mesh.getInstanceCount() : 1;
       if (count === 0) continue;

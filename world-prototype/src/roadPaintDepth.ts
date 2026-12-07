@@ -6,5 +6,7 @@ export const roadPaintSurfaceMode=-.25;
 
 export function setRoadPaintDepth(mesh:InstancedMesh,layer:string){
   if(layer!=="marks"&&layer!=="cityCrossings")return;
-  (mesh as InstancedMesh & {setSurfaceMode(mode:number):void}).setSurfaceMode(roadPaintSurfaceMode);
+  const target=mesh as InstancedMesh & {setSurfaceMode?(mode:number):void;obalaSurfaceMode?:number};
+  if(typeof target.setSurfaceMode==="function")target.setSurfaceMode(roadPaintSurfaceMode);
+  else target.obalaSurfaceMode=roadPaintSurfaceMode;
 }
