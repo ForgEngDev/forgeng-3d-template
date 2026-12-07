@@ -1053,8 +1053,8 @@ export class WorldRenderer {
             this.signTextures.push(vat.texture);
             material.setHeightTexture(vat.view);
             const target=mesh as InstancedMesh&{setSurfaceMode?(mode:number):void;obalaSurfaceMode?:number};
-            if(typeof target.setSurfaceMode==="function")target.setSurfaceMode(7);
-            else target.obalaSurfaceMode=7;
+            target.obalaSurfaceMode=7;
+            target.setSurfaceMode?.(7);
             bindingsChanged=true;
           }
           if(colorMap||finishMap){
