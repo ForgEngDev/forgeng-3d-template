@@ -13,6 +13,31 @@ import {skylineBays} from "./skylineBays.ts";
 
 interface TownBatch {mesh:InstancedMesh; count:number}
 
+function mergeDoorGeometries(list:GeometryData[]):GeometryData{
+  let verts=0,idxs=0,hasColors=false;
+  for(const g of list){verts+=g.positions.length/3;idxs+=g.indices?.length??0;if(g.colors?.length)hasColors=true;}
+  const positions=new Float32Array(verts*3),normals=new Float32Array(verts*3),uvs=new Float32Array(verts*2);
+  const colors=hasColors?new Float32Array(verts*4):undefined;
+  const indices=new Uint32Array(idxs);
+  let vOff=0,iOff=0;
+  for(const g of list){
+    const n=g.positions.length/3,gIndices=g.indices;
+    positions.set(g.positions,vOff*3);
+    if(g.normals)normals.set(g.normals,vOff*3);
+    if(g.uvs)uvs.set(g.uvs,vOff*2);
+    if(colors){
+      if(g.colors?.length)colors.set(g.colors,vOff*4);
+      else for(let k=0;k<n*4;k++)colors[vOff*4+k]=1;
+    }
+    if(gIndices){
+      for(let k=0;k<gIndices.length;k++)indices[iOff+k]=gIndices[k]+vOff;
+      iOff+=gIndices.length;
+    }
+    vOff+=n;
+  }
+  return colors?{positions,normals,uvs,colors,indices}:{positions,normals,uvs,indices};
+}
+
 /** Join complete roof bays and parapet runs on their original horizontal planes. */
 export function skylineRoofParts(parts:TownPart[]):TownPart[]{
   let current=parts;
@@ -75,7 +100,7 @@ export async function townRenderer<T extends TownBatch>(region:Region,
       const p:RenderPart={id:meshKey,meshKey,finish:fixedDoorGlass?"door-glazing":group.finish,kind:"frame",
         center:[0,0,0],size:[1,1,1],variant:0,tint:"#ffffff"};
       if(fixedDoorGlass){
-        if(group.geometry.indices.length&&!m.glassInMiddle)middle.push(p);
+        if(group.geometry.indices.length)middle.push(p);
         continue;
       }
       if(group.geometry.indices.length)shell.push(p);
@@ -94,14 +119,23 @@ export async function townRenderer<T extends TownBatch>(region:Region,
       else if(skylinePart)middle.push(skylinePart);
     }
     skylineBays(sky,skins,m.facade,m.floors);
-    for(const [entry,leaf] of (m.entries??[]).entries()){
+    const entries=m.entries??[];
+    const middleSolids:GeometryData[]=[];
+    for(const [entry,leaf] of entries.entries()){
+      if(leaf.solid.indices.length)middleSolids.push(leaf.solid);
       for(const [finish,geometry] of [["entry-leaves",leaf.solid],["door-glazing",leaf.glass]] as const){
         if(!geometry.indices.length)continue;
         const meshKey="door-"+index+"-"+entry+"-"+finish;
         skins.set(meshKey,geometry);
         const p:RenderPart={id:meshKey,meshKey,finish,entry,kind:"frame",center:[0,0,0],size:[1,1,1],variant:0,tint:"#ffffff"};
-        shell.push(p);if(finish!=="door-glazing")middle.push(p);
+        shell.push(p);
+        if(finish!=="door-glazing" && entries.length===1)middle.push(p);
       }
+    }
+    if(entries.length>1 && middleSolids.length){
+      const mergedKey="door-middle-"+index+"-entry-leaves";
+      skins.set(mergedKey,mergeDoorGeometries(middleSolids));
+      middle.push({id:mergedKey,meshKey:mergedKey,finish:"entry-leaves",kind:"frame",center:[0,0,0],size:[1,1,1],variant:0,tint:"#ffffff"});
     }
     const pack=(list:TownPart[],faces:RenderPart[],contactIndex?:0|1)=>{
       const visible:RenderPart[]=[];
@@ -361,7 +395,7 @@ export async function townRenderer<T extends TownBatch>(region:Region,
       }
     }
     if(changed.length && showGlass)showGlass(sites.flatMap(({model},id)=>
-      (tiers[id]>=2 || tiers[id]===1&&models[model].glassInMiddle)&&!models[model].opaqueStreetGlazing?[id]:[]));
+      tiers[id]>=2&&!models[model].opaqueStreetGlazing?[id]:[]));
     for(const b of touched)refresh(b);touched.clear();
   };
 }

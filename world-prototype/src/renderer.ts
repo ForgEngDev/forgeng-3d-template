@@ -210,6 +210,7 @@ export class WorldRenderer {
   setTime(time:TimeOfDay) {
     if(this.time===time && this.lastTime===time) return;
     this.time=time;
+    if(time!=="day")this.loadStreetSpill?.();
     this.water?.setTime(time);
     this.lampLens?.setEmissive(time==="day"?0:4);
     for(const lens of this.transitLenses)lens.setEmissive(time==="day"?0:2.8);
@@ -262,6 +263,7 @@ export class WorldRenderer {
   private occupiedHouse?:BuildingOutput;
   private interiorMeshes:InstancedMesh[]=[];
   private loadInteriorMaterials?:()=>void;
+  private loadStreetSpill?:()=>void;
   private quarterCenter=[0,0];
   private houseBounds:BuildingOutput["bounds"][]=[];
   private quarterNear=true;
@@ -885,7 +887,7 @@ export class WorldRenderer {
           for(const car of motorway.cars){
             if(car===rider?!showRider:!car.active)continue;
             const [x,y,z]=motorway.point(car),distance=(x-eye[0])**2+(y-eye[1])**2+(z-eye[2])**2;
-            const renderRange=retained.has(car)?2400:2100;
+            const renderRange=retained.has(car)?1050:950;
             if(distance<=renderRange**2&&(distance<=90**2||!outside(x,y+1,z,24)))visible.push({car,distance});
           }
           retained.clear();
@@ -1429,25 +1431,36 @@ export class WorldRenderer {
         const key=lamp.district??"quarter",group=districts.get(key)??[];
         group.push(lamp);districts.set(key,group);
       }
-      for(const district of districts.values()) {
-        if(!district.length)continue;
-        const spill=await cooperativeStreetSpill(scene,district,surfaces,yieldFrame,this.waterfrontFinish);
-        this.spillMaps.push(spill.texture);
-        if(spill.mesh.indices.length){
-          const mesh=await batch(surfaceGeometry(spill.mesh,false),"roads","#ffffff");
-          if(mesh){
-            this.batches[this.batches.length-1].afterDark=true;
-            // Blend the outer penumbra into the original road and its paint.
-            // An alpha-tested overlay leaves a hard oval at the discard edge.
-            const decal=mesh as InstancedMesh & {setTransparent(on:boolean):void;setAlphaCutoff(v:number):void;refreshMaterialBindings():void};
-            decal.setTransparent(true);decal.setAlphaCutoff(0);
-            const view=spill.texture.createView();
-            const mat=mesh.getMaterial() as LampMaterial & {setAlbedo(r:number,g:number,b:number,a:number):void;setAlbedoTexture(v:GPUTextureView):void;setEmissiveTexture(v:GPUTextureView):void};
-            mat.setAlbedo(1,1,1,.98);mat.setAlbedoTexture(view);mat.setEmissiveTexture(view);mat.setEmissive(0.7);mat.setRoughness(1);
-            decal.refreshMaterialBindings();
+      let spillLoaded=false;
+      this.loadStreetSpill=()=>{
+        if(spillLoaded||this.disposed)return;
+        spillLoaded=true;
+        void (async()=>{
+          for(const district of districts.values()){
+            if(!district.length||!current()||this.disposed)continue;
+            const spill=await cooperativeStreetSpill(scene,district,surfaces,yieldFrame,this.waterfrontFinish);
+            if(!current()||this.disposed){spill.texture.destroy();return;}
+            this.spillMaps.push(spill.texture);
+            if(spill.mesh.indices.length){
+              const mesh=await batch(surfaceGeometry(spill.mesh,false),"roads","#ffffff");
+              if(mesh){
+                const entry=this.batches[this.batches.length-1];
+                entry.afterDark=true;
+                // Blend the outer penumbra into the original road and its paint.
+                // An alpha-tested overlay leaves a hard oval at the discard edge.
+                const decal=mesh as InstancedMesh & {setTransparent(on:boolean):void;setAlphaCutoff(v:number):void;refreshMaterialBindings():void};
+                decal.setTransparent(true);decal.setAlphaCutoff(0);
+                const view=spill.texture.createView();
+                const mat=mesh.getMaterial() as LampMaterial & {setAlbedo(r:number,g:number,b:number,a:number):void;setAlbedoTexture(v:GPUTextureView):void;setEmissiveTexture(v:GPUTextureView):void};
+                mat.setAlbedo(1,1,1,.98);mat.setAlbedoTexture(view);mat.setEmissiveTexture(view);mat.setEmissive(0.7);mat.setRoughness(1);
+                decal.refreshMaterialBindings();
+                mesh.setInstanceCount(this.visibleCount(entry));
+              }
+            }
           }
-        }
-      }
+        })();
+      };
+      if(this.time!=="day")this.loadStreetSpill();
     }
     this.streetLights=new StreetLightPool(scene,[...lamps,...transport.platforms.map(p=>({head:p.center,base:p.center,yaw:p.yaw??0}))]);
     const porchLights=world.buildings.filter(b=>b.family==="house" && seedOf(b.seed,"porch")%3===0)
@@ -2335,7 +2348,7 @@ export class WorldRenderer {
     this.hiddenSectionPanes.clear();
     this.entranceLeaves.clear();
     this.houseInteriors.clear();this.occupiedHouse=undefined;
-    this.interiorMeshes=[];this.loadInteriorMaterials=undefined;
+    this.interiorMeshes=[];this.loadInteriorMaterials=undefined;this.loadStreetSpill=undefined;
     this.landscape?.destroy();
     this.landscape=undefined;
     this.windMaterials=[];this.woodyBatches=[];this.woodyWind=[];this.buildSeason=undefined;this.groundSeason=[];this.updateUnderstorey=undefined;
