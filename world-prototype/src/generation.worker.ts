@@ -112,8 +112,7 @@ self.onmessage = async (e: MessageEvent) => {
       for(const entry of model.entries??[])for(const mesh of [entry.solid,entry.glass])
         for(const array of Object.values(mesh))buffers.add(array.buffer);
       self.postMessage({revision:e.data.revision,index,model},{transfer:[...buffers]});
-      if(index%8===0)report({task:"models",loaded:90+10*(index+1)/models.length,total:100,detail:`Priprema ${index+1} / ${models.length} modela`});
-      await new Promise(resolve=>setTimeout(resolve,0));
+      if(index%16===0)report({task:"models",loaded:90+10*(index+1)/models.length,total:100,detail:`Priprema ${index+1} / ${models.length} modela`});
     }
     report({task:"models",done:true,detail:`${models.length} modela · ${fromPreset?"katalog ostrva":"generisano na uređaju"}`});
     self.postMessage({revision:e.data.revision,plan:{...world,region:world.region?{...world.region,models:[]}:undefined}});

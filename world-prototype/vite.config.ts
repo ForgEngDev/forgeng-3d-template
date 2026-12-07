@@ -96,10 +96,17 @@ export default defineConfig({
           const filePath = path.join(bakedDir, cleanUrl.slice(1));
           if (!existsSync(filePath)) return next();
           const stat = statSync(filePath);
+          const immutable=/-[a-f0-9]{20}\.(bin|json)$/.test(cleanUrl);
+          const etag=`W/"${stat.size}-${Math.floor(stat.mtimeMs)}"`;
+          res.setHeader("ETag", etag);
+          res.setHeader("Cache-Control", immutable?"public, max-age=31536000, immutable":"no-cache");
+          if (req.headers["if-none-match"] === etag) {
+            res.statusCode = 304;
+            res.end();
+            return;
+          }
           res.setHeader("Content-Type", cleanUrl.endsWith(".json")?"application/json":"application/octet-stream");
           res.setHeader("Content-Length", String(stat.size));
-          const immutable=/-[a-f0-9]{20}\.(bin|json)$/.test(cleanUrl);
-          res.setHeader("Cache-Control", immutable?"public, max-age=31536000, immutable":"no-cache");
           createReadStream(filePath).pipe(res);
         });
       },

@@ -48,6 +48,12 @@ export class GroundDetail {
     const urban=this.overview.fields.blocks?.surfaces.some(s=>s.east>x&&s.west<x+span&&s.south>z&&s.north<z+span)??false;
     this.tiles.push({mesh,proxy,origin:[x,z,span],urban});
   }
+  setProxy(mesh: StandardMesh, proxy: StandardMesh) {
+    const tile = this.tiles.find(t => t.mesh === mesh);
+    if (!tile) return;
+    tile.proxy = proxy;
+    if (tile.detail) this.materials.applyLandscape(proxy, tile.detail);
+  }
   remove(mesh:StandardMesh){
     const i=this.tiles.findIndex(tile=>tile.mesh===mesh);
     if(i<0)return;

@@ -152,21 +152,31 @@ export class Terrain {
     this.editCells.clear();
     const roadReach = Math.max(0,...this.edits.filter(e => e.kind === "road"&&!e.motorway).map(e => e.halfWidth + e.blend));
     const index = (e: Earthwork, pad: number, depth=pad) => {
-      const xs = e.points.map(p => p[0]), zs = e.points.map(p => p[2]);
-      for (let z = Math.floor((Math.min(...zs)-depth)/16); z <= Math.floor((Math.max(...zs)+depth)/16); z++)
-        for (let x = Math.floor((Math.min(...xs)-pad)/16); x <= Math.floor((Math.max(...xs)+pad)/16); x++) {
+      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      const pts = e.points;
+      for (let i = 0; i < pts.length; i++) {
+        const px = pts[i][0], pz = pts[i][2];
+        if (px < minX) minX = px;
+        if (px > maxX) maxX = px;
+        if (pz < minZ) minZ = pz;
+        if (pz > maxZ) maxZ = pz;
+      }
+      const z0 = Math.floor((minZ - depth) / 16), z1 = Math.floor((maxZ + depth) / 16);
+      const x0 = Math.floor((minX - pad) / 16), x1 = Math.floor((maxX + pad) / 16);
+      for (let z = z0; z <= z1; z++)
+        for (let x = x0; x <= x1; x++) {
           const key = (x + 32768) * 65536 + (z + 32768);
-          const cell = this.editCells.get(key) ?? [];
+          let cell = this.editCells.get(key);
+          if (!cell) { cell = []; this.editCells.set(key, cell); }
           cell.push(e);
-          this.editCells.set(key,cell);
         }
     };
     for (const e of this.edits) {
-      if((++entries & 127)===0)yield;
+      if((++entries & 511)===0)yield;
       if (e.kind === "road") {
         // Use the widest corridor's reach to preserve nearest-road ownership at junctions.
         for (let i=1; i<e.points.length; i++){
-          if((++entries & 127)===0)yield;
+          if((++entries & 511)===0)yield;
           index({...e, points:[e.points[i-1],e.points[i]]},e.motorway?e.halfWidth+e.blend:roadReach);
         }
       } else {

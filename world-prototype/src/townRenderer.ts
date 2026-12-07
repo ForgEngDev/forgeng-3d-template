@@ -81,7 +81,8 @@ export function skylineRoofParts(parts:TownPart[]):TownPart[]{
 
 export async function townRenderer<T extends TownBatch>(region:Region,
   create:(shape:string,finish:string,capacity:number,geometry?:GeometryData)=>Promise<T|undefined>,refresh:(b:T)=>void,
-  showGlass?:(near:number[],enclosed:number[])=>void) {
+  showGlass?:(near:number[],enclosed:number[])=>void,
+  defer?:(task:()=>Promise<void>)=>void) {
   const {sites,models}=region;
   const shapes=new Set<string>();
   type Tier="inside"|"near"|"far"|"skyline";
@@ -240,6 +241,7 @@ export async function townRenderer<T extends TownBatch>(region:Region,
   const population=Array<number>(variants.length).fill(0);
   for(const variant of siteVariants)population[variant]++;
   const batches=new Map<string,T>();
+  const deferredShapes:{shape:string;geometry:string;finish:string;capacity:number}[]=[];
   for(const shape of shapes){
     const counts=usage.map(m=>({near:m.near.get(shape)??0,far:m.far.get(shape)??0,sky:m.skyline.get(shape)??0}));
     function extra(cells:typeof close,tier:"near"|"far"){
@@ -253,12 +255,26 @@ export async function townRenderer<T extends TownBatch>(region:Region,
       }
       return maximum;
     }
-    const capacity=counts.reduce((sum,n,v)=>sum+population[v]*n.sky,0)
-      +extra(close,"near")+extra(middle,"far");
+    const skyTotal=counts.reduce((sum,n,v)=>sum+population[v]*n.sky,0);
+    const capacity=skyTotal+extra(close,"near")+extra(middle,"far");
     if(!capacity)continue;
     const [geometry,finish]=shape.split("|");
+    if(defer && skyTotal===0){
+      deferredShapes.push({shape,geometry,finish,capacity});
+      continue;
+    }
     const b=await create(geometry,finish,capacity,skins.get(geometry));
     if(b) batches.set(shape,b);
+  }
+  let detailsReady=deferredShapes.length===0;
+  if(defer && deferredShapes.length){
+    defer(async()=>{
+      for(const item of deferredShapes){
+        const b=await create(item.geometry,item.finish,item.capacity,skins.get(item.geometry));
+        if(b) batches.set(item.shape,b);
+      }
+      detailsReady=true;
+    });
   }
   const active=sites.map(()=>({
     tier:-1,slots:new Int32Array(0),
@@ -417,7 +433,9 @@ export async function townRenderer<T extends TownBatch>(region:Region,
       // and beyond the directional shadow cascade reach (460 m) they cannot cast visible shadows.
       const offscreenShadowOnly=!enclosed && !!outside && distance>16 && outside(x,y+b.midY,z,b.sphere+margin);
       if(offscreenShadowOnly && groundDistanceSq>460**2)return;
-      if(enclosed){
+      if(!detailsReady){
+        tiers[i]=0;
+      }else if(enclosed){
         tiers[i]=3;
       }else if(offscreenShadowOnly){
         tiers[i]=0;

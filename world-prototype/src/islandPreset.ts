@@ -27,11 +27,12 @@ export async function readIslandPreset(url:string,settings:Settings,loadBuilding
   const modelDownload=new AbortController();
   const modelsUrl=new URL("island-models.bin",url);
   const modelsRequest=fetch(modelsUrl,{
-    signal:AbortSignal.any([modelDownload.signal,AbortSignal.timeout(60000)]),priority:"low",
+    signal:AbortSignal.any([modelDownload.signal,AbortSignal.timeout(60000)]),priority:"high",
   }).catch(()=>undefined);
+  const unpackr=new Unpackr();
   const readPlan=async()=>{
     const bytes=await unpackGzipBody(plan,report&&((bytes,total)=>report({task:"plan",bytes,loaded:bytes,total})));
-    const payload=new Unpackr().unpack(new Uint8Array(bytes)) as {
+    const payload=unpackr.unpack(new Uint8Array(bytes)) as {
       format:number;world:World;modelCount:number;signedZeros:[Record<string,number>,string][];sectorManifest?:string;
     };
     if(payload.format!==1 || payload.world.version!==VERSION || !payload.world.region ||
@@ -53,7 +54,7 @@ export async function readIslandPreset(url:string,settings:Settings,loadBuilding
       const raw=await unpackGzipBody(res,report&&((bytes,total)=>report({
         task:"models",bytes,loaded:total?90*bytes/total:undefined,total:100,detail:"Arhiva modela",
       })));
-      const payload=new Unpackr().unpack(new Uint8Array(raw)) as {
+      const payload=unpackr.unpack(new Uint8Array(raw)) as {
         format:number;modelCount:number;models:Models;
         finishes?:NeighborhoodFinishes;finishSignedZeros?:[Record<string,number>,string][];
       };

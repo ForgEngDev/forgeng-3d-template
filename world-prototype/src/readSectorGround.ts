@@ -22,7 +22,7 @@ export async function readSectorGround(url: URL, signal?:AbortSignal,report?:Sta
   }
   const manifest = await read(url,()=>readIslandSectorManifest(url,
     AbortSignal.any([lifetime,AbortSignal.timeout(60000)])));
-  const request = {priority:"low",maxIdleMs:60000} as const;
+  const request = {priority:"high",maxIdleMs:60000} as const;
   const lod=manifest.terrainLod;
   const extrasUrl=new URL(manifest.extrasUrl,url);
   const lodUrl=lod?new URL(lod.url,url):undefined;
@@ -32,19 +32,95 @@ export async function readSectorGround(url: URL, signal?:AbortSignal,report?:Sta
   const bySector = new Array<IslandSectorPacket["surfaces"]>(manifest.sectors.length);
   let loadedTiles = 0;
   let packets=0,bytes=0;
+  let workerMeasuredFiles=0,workerCachedFiles=0,workerEncodedBytes=0,workerNetworkBytes=0,workerCachedBytes=0;
   const total=manifest.sectors.length;
   const update=()=>report?.({task:"sectors",loaded:packets,total,bytes,detail:`${packets} / ${total} zona · veličina paketa`});
   update();
+  // Decode sectors in parallel across a small pool of nested workers so gzip,
+  // msgpackr, and delta-word decoding saturate multiple CPU cores instead of blocking one.
+  type PoolWorker = {
+    worker: Worker;
+    call: (sectorUrl: string) => Promise<{
+      packet: IslandSectorPacket;
+      transfer?: {encodedBytes: number; networkBytes: number; cachedBytes: number; cached: boolean};
+    }>;
+  };
+  const pool: PoolWorker[] = [];
+  if (typeof Worker !== "undefined") {
+    const cores = typeof navigator !== "undefined" ? (navigator.hardwareConcurrency || 4) : 4;
+    const poolCount = Math.min(2, Math.max(1, cores - 2));
+    for (let w = 0; w < poolCount; w++) {
+      try {
+        const worker = new Worker(new URL("./packetDecode.worker.ts", import.meta.url), {type: "module"});
+        let nextId = 1;
+        const pending = new Map<number, {
+          resolve: (value: {packet: IslandSectorPacket; transfer?: {encodedBytes: number; networkBytes: number; cachedBytes: number; cached: boolean}}) => void;
+          reject: (reason: unknown) => void;
+        }>();
+        worker.onmessage = (event: MessageEvent) => {
+          const data = event.data as {
+            id: number;
+            ok: boolean;
+            packet?: IslandSectorPacket;
+            transfer?: {encodedBytes: number; networkBytes: number; cachedBytes: number; cached: boolean};
+            error?: string;
+          };
+          const slot = pending.get(data.id);
+          if (!slot) return;
+          pending.delete(data.id);
+          if (data.ok && data.packet) slot.resolve({packet: data.packet, transfer: data.transfer});
+          else slot.reject(new Error(data.error ?? "Sector worker decode failed"));
+        };
+        worker.onerror = (err) => {
+          for (const slot of pending.values()) slot.reject(new Error(err.message || "Sector worker error"));
+          pending.clear();
+        };
+        pool.push({
+          worker,
+          call(sectorUrl: string) {
+            return new Promise((resolve, reject) => {
+              if (lifetime.aborted) { reject(lifetime.reason); return; }
+              const id = nextId++;
+              const onAbort = () => {
+                if (pending.delete(id)) reject(lifetime.reason);
+              };
+              lifetime.addEventListener("abort", onAbort, {once: true});
+              pending.set(id, {
+                resolve: (value) => { lifetime.removeEventListener("abort", onAbort); resolve(value); },
+                reject: (reason) => { lifetime.removeEventListener("abort", onAbort); reject(reason); },
+              });
+              worker.postMessage({type: "sector", id, url: sectorUrl, priority: request.priority, maxIdleMs: request.maxIdleMs});
+            });
+          },
+        });
+      } catch {
+        break;
+      }
+    }
+  }
   // Keep the large decoded buffers bounded. A separate pool lets the small
   // sector packets use idle network capacity without queuing behind them.
   const small:number[]=[],large:number[]=[];
   manifest.sectors.forEach(({bytes},index)=>(bytes<=256*1024?small:large).push(index));
   large.sort((a,b)=>manifest.sectors[b].bytes-manifest.sectors[a].bytes);
 
-  async function loadSector(index:number) {
+  async function loadSector(index:number, poolWorker?:PoolWorker) {
     lifetime.throwIfAborted();
     const entry = manifest.sectors[index];
-    const packet = await read(sectorUrls[index],()=>readIslandSector(sectorUrls[index],lifetime,request));
+    const packet = await read(sectorUrls[index], async () => {
+      if (poolWorker) {
+        const result = await poolWorker.call(sectorUrls[index].href);
+        if (result.transfer) {
+          workerMeasuredFiles++;
+          if (result.transfer.cached) workerCachedFiles++;
+          workerEncodedBytes += result.transfer.encodedBytes;
+          workerNetworkBytes += result.transfer.networkBytes;
+          workerCachedBytes += result.transfer.cachedBytes;
+        }
+        return result.packet;
+      }
+      return readIslandSector(sectorUrls[index],lifetime,request);
+    });
     validateIslandSector(packet, entry);
     for (const {index: tileIndex, tile} of packet.tiles) {
       if (!Number.isInteger(tileIndex) || tileIndex < 0 || tileIndex >= tiles.length || tiles[tileIndex]) {
@@ -68,14 +144,18 @@ export async function readSectorGround(url: URL, signal?:AbortSignal,report?:Sta
     packets++;bytes+=entry.bytes;
     if(packets%8===0||packets===total)update();
   }
-  function loadSectors(queue:number[],workers:number) {
+  function loadSectors(queue:number[],workers:number,workerOffset=0) {
     let next=0;
-    return Promise.all(Array.from({length:Math.min(workers,queue.length)},async()=>{
-      while(next<queue.length)await loadSector(queue[next++]);
+    return Promise.all(Array.from({length:Math.min(workers,queue.length)},async(_,slot)=>{
+      const poolWorker = pool.length ? pool[(workerOffset + slot) % pool.length] : undefined;
+      while(next<queue.length)await loadSector(queue[next++], poolWorker);
     }));
   }
   try {
-    // Keep only a few compressed and decoded input buffers alive at once.
+    // Keep concurrency aligned with HTTP/1.1's 6-connection browser cap so large sectors
+    // and island-models.bin don't suffer head-of-line socket starvation.
+    const largeConcurrency = 3;
+    const smallConcurrency = 3;
     const [extras,terrainLod] = await Promise.all([
       read(extrasUrl,()=>readPacket<GroundExtras>(extrasUrl,lifetime,request)),
       lod&&lodUrl?read(lodUrl,()=>readPacket<TerrainLodPacket>(lodUrl,lifetime,request)).then(packet=>{
@@ -83,8 +163,8 @@ export async function readSectorGround(url: URL, signal?:AbortSignal,report?:Sta
         bytes+=lod.bytes;update();
         return packet.batches;
       }):undefined,
-      loadSectors(large,3),
-      loadSectors(small,6),
+      loadSectors(large,largeConcurrency,0),
+      loadSectors(small,smallConcurrency,1),
     ]);
     if (loadedTiles !== tiles.length || !Array.isArray(extras.plants) ||
       !(extras.walkGrid?.patches instanceof Float64Array) || !(extras.walkGrid.cells instanceof Map)) {
@@ -95,13 +175,24 @@ export async function readSectorGround(url: URL, signal?:AbortSignal,report?:Sta
       packed[layer] = bySector.flatMap(sector => sector[layer] ?? []);
     }
     if(report){
-      const files=[url.href,extrasUrl.href,...sectorUrls.map(sector=>sector.href)];
-      if(lodUrl)files.push(lodUrl.href);
-      const transfers=startupTransfers(files,started);
+      const localFiles=[url.href,extrasUrl.href];
+      if(lodUrl)localFiles.push(lodUrl.href);
+      if(!pool.length)localFiles.push(...sectorUrls.map(sector=>sector.href));
+      const localTransfers=startupTransfers(localFiles,started);
+      const expectedFiles=2+(lodUrl?1:0)+sectorUrls.length;
+      const transfers=pool.length?{
+        expectedFiles,
+        measuredFiles:localTransfers.measuredFiles+workerMeasuredFiles,
+        cachedFiles:localTransfers.cachedFiles+workerCachedFiles,
+        encodedBytes:localTransfers.encodedBytes+workerEncodedBytes,
+        networkBytes:localTransfers.networkBytes+workerNetworkBytes,
+        cachedBytes:localTransfers.cachedBytes+workerCachedBytes,
+      }:localTransfers;
       report({task:"sectors",transfers,bytes:transfers.measuredFiles===transfers.expectedFiles?transfers.encodedBytes:bytes});
     }
     return {renderTiles: tiles, packed, terrainLod, ...extras};
   } finally {
     controller.abort();
+    for (const item of pool) item.worker.terminate();
   }
 }
