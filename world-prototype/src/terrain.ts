@@ -38,7 +38,7 @@ export class Terrain {
   readonly edits: Earthwork[];
   readonly originalSurvey: boolean;
   private gridCache?: Map<number, number>;
-  public clearGridCache(): void { this.gridCache?.clear(); }
+  public clearGridCache(): void { this.gridCache?.clear(); this.detailCache.clear(); }
   private formationCells=new Set<number>();
   private surveyedCells=new Map<number,number>();
   private plinthCells=new Map<number,number>();
@@ -134,7 +134,7 @@ export class Terrain {
   private capeJunctions?:ReturnType<typeof capeJunctionGrades>;
   private capeJunctionRevision=-1;
   private countryside?: Landscape;
-  private editCells = new Map<string, Earthwork[]>();
+  private editCells = new Map<number, Earthwork[]>();
   /** Opt in for a committed field. Appending edits invalidates cached grid samples. */
   enableCache(): this {
     finishWork(this.indexEdits());
@@ -155,7 +155,7 @@ export class Terrain {
       const xs = e.points.map(p => p[0]), zs = e.points.map(p => p[2]);
       for (let z = Math.floor((Math.min(...zs)-depth)/16); z <= Math.floor((Math.max(...zs)+depth)/16); z++)
         for (let x = Math.floor((Math.min(...xs)-pad)/16); x <= Math.floor((Math.max(...xs)+pad)/16); x++) {
-          const key = x + "," + z;
+          const key = (x + 32768) * 65536 + (z + 32768);
           const cell = this.editCells.get(key) ?? [];
           cell.push(e);
           this.editCells.set(key,cell);
@@ -254,7 +254,7 @@ export class Terrain {
       deckCut: typeof road;
     let pavementCeiling=Infinity,surveyedGrade:number|undefined;
     let capeCarriageways:Map<string,{distance:number;height:number;width:number}>|undefined;
-    const edits = this.gridCache ? this.editCells.get(Math.floor(x/16) + "," + Math.floor(z/16)) : this.edits;
+    const edits = this.gridCache ? this.editCells.get((Math.floor(x/16) + 32768) * 65536 + (Math.floor(z/16) + 32768)) : this.edits;
     for (const e of edits ?? []) {
       let d: number, target: number;
       if (e.kind === "pad") {

@@ -553,7 +553,7 @@ export class WorldRenderer {
       const mesh = await builder.build();
       if (!current() || this.disposed) { mesh.destroy(); return; }
       this.streetVisibility.attach(mesh as unknown as Parameters<StreetVisibility["attach"]>[0],layer);
-      if(this.trimShadowInstances&&(layer==="roads"||layer==="buildings")){
+      if(this.trimShadowInstances&&(layer==="roads"||layer==="buildings"||layer==="vegetation")){
         Object.assign(mesh,{obalaCascadeRanges:cascadeInstanceRanges(mesh as unknown as Parameters<typeof cascadeInstanceRanges>[0])});
       }
       mesh.setInstanceCount(0);
@@ -1841,7 +1841,7 @@ export class WorldRenderer {
         // balcony contact in its vertices. Apply the field to plain skins too.
         const bakedSurface=geometry&&!shape.startsWith("contact-box-");
         const finishedGeometry=bakedSurface&&finish===proceduralFacadeFinish&&!("tangents" in geometry)?facadeWeathering(geometry):geometry;
-        const castsShadow=finish!=="door-glazing"&&finish!=="window-sashes"&&finish!=="interior-lining";
+        const castsShadow=finish!=="door-glazing"&&finish!=="window-sashes"&&finish!=="interior-lining"&&finish!=="skyline-bays"&&finish!=="entry-leaves";
         const mesh=await batch(finishedGeometry??(shape==="cube"?"cube":prismGeometry(shape as NonNullable<BuildingPart["shape"]>)),
           "buildings","#ffffff",[],undefined,castsShadow,true,capacity);
         if(!mesh)return;
@@ -1945,7 +1945,8 @@ export class WorldRenderer {
           const selected=planting.get(model.kind);
           if(!selected?.length)continue;
           const far=model.far || model.texture==="crown";
-          const mesh=await batch(model.mesh,"vegetation","#ffffff",[],undefined,!far && model.texture!=="trees-blossom",true,selected.length,batches);
+          const castsShadow=!far && model.texture!=="trees-blossom" && !(model.middle && isShrub(model.kind));
+          const mesh=await batch(model.mesh,"vegetation","#ffffff",[],undefined,castsShadow,true,selected.length,batches);
           if(!mesh || !active() || !current() || this.disposed)return false;
           if(model.texture)materials.applyPlant(mesh,model.texture,treesBinding?.materials,model.treesFinish);
           let forest=forests.get(model.kind);

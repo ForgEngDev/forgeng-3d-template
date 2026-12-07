@@ -100,7 +100,7 @@ export async function townRenderer<T extends TownBatch>(region:Region,
         const meshKey="door-"+index+"-"+entry+"-"+finish;
         skins.set(meshKey,geometry);
         const p:RenderPart={id:meshKey,meshKey,finish,entry,kind:"frame",center:[0,0,0],size:[1,1,1],variant:0,tint:"#ffffff"};
-        shell.push(p);middle.push(p);
+        shell.push(p);if(finish!=="door-glazing")middle.push(p);
       }
     }
     const pack=(list:TownPart[],faces:RenderPart[],contactIndex?:0|1)=>{
@@ -310,8 +310,10 @@ export async function townRenderer<T extends TownBatch>(region:Region,
         Math.max(0,b.low-h,h-b.top));
       const enclosed=walking && distance===0 && h>=b.low+.15 && h<=b.top &&
         model.envelope?.plates.some(plate=>inside([u,v],plate));
-      // Off-screen buildings retained solely for shadow casting only need skyline HLOD geometry.
+      // Off-screen buildings retained solely for shadow casting only need skyline HLOD geometry,
+      // and beyond the directional shadow cascade reach (460 m) they cannot cast visible shadows.
       const offscreenShadowOnly=!enclosed && !!outside && distance>16 && outside(x,y+b.midY,z,b.sphere+margin);
+      if(offscreenShadowOnly && groundDistanceSq>460**2)return;
       tiers[i]=enclosed?3:offscreenShadowOnly?0:distance<=(prior>=2?nearExit:nearDistance)?2:distance<=(prior>=1?middleExit:middleDistance)?1:0;
       const arrival=visitor?.id===i?visitor.position:undefined;
       if((walking && distance<4.4 || arrival) && model.entries?.length){

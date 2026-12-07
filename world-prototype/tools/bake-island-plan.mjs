@@ -61,24 +61,6 @@ applyCapeWaterfrontHomes(world);
 applyCapeGardenHeights(world);
 applyCapeGardenPublicRealm(world);
 applyCapeTraffic(world);
-const {cover,geology,sectorManifest,plants,reflectionGroundUrl}=bakeIslandSectors(world,process.argv[2]);
-bakeOpening(world,join(process.argv[2],"island-overview.bin"),sectorManifest,plants,reflectionGroundUrl);
-{
-  writeFileSync(join(process.argv[2],"island-soil.bin"),gzipSync(Buffer.concat([cover,geology])));
-  const chart=makeTransportChart(world,geology);
-  assert.ok(chart.addresses.length>0,"Transport chart lost the White City addresses");
-  const packed=new Packr({structuredClone:true}).pack(chart);
-  writeFileSync(join(process.argv[2],"island-chart.bin"),gzipSync(packed));
-}
-// Store the neighborhood finishes with the models from the same Buildings release.
-const modelCount=world.region.models.length;
-const finishes=neighborhoodFinishes(world);
-for(const model of world.region.models)model.near=bakeTownContacts(model.near);
-const modelsBytes=new Packr({structuredClone:true}).pack({format:ISLAND_MODELS_FORMAT,modelCount,models:world.region.models,
-  finishes,finishSignedZeros:signedZeroFields(finishes)});
-writeFileSync(join(process.argv[2],"island-models.bin"),gzipSync(modelsBytes,{level:6}));
-world.region.models=[];
-world.timings={};
 // MessagePack encodes -0 as an integer. Keep its IEEE sign, including in
 // shared transforms, without converting all the other coordinates to strings.
 function signedZeroFields(root){
@@ -93,6 +75,38 @@ function signedZeroFields(root){
   }
   collect(root);
   return signedZeros;
+}
+// Serialize island-models.bin BEFORE bakeIslandSectors so high-detail near geometry
+// can be released from V8 heap before the 576-sector geometry bake begins.
+const modelCount=world.region.models.length;
+const finishes=neighborhoodFinishes(world);
+for(const model of world.region.models)model.near=bakeTownContacts(model.near);
+{
+  const modelsBytes=new Packr({structuredClone:true}).pack({format:ISLAND_MODELS_FORMAT,modelCount,models:world.region.models,
+    finishes,finishSignedZeros:signedZeroFields(finishes)});
+  writeFileSync(join(process.argv[2],"island-models.bin"),gzipSync(modelsBytes,{level:6}));
+}
+// Free near-LOD parts and interior-lining skins (unused by bakeIslandSectors / bakeOpening).
+for(const model of world.region.models){
+  model.near=[];
+  if(model.skins){
+    model.skins=model.skins.filter(s=>s.finish!=="interior-lining");
+    for(const skin of model.skins){
+      const door=skin.finish==="entry-glazing"||skin.finish==="entry-leaves";
+      if(!door && !skin.middleUsesNear && skin.middle && skin.distant)skin.geometry=skin.distant;
+    }
+  }
+}
+const {cover,geology,sectorManifest,plants,reflectionGroundUrl}=bakeIslandSectors(world,process.argv[2]);
+bakeOpening(world,join(process.argv[2],"island-overview.bin"),sectorManifest,plants,reflectionGroundUrl);
+world.region.models=[];
+world.timings={};
+{
+  writeFileSync(join(process.argv[2],"island-soil.bin"),gzipSync(Buffer.concat([cover,geology])));
+  const chart=makeTransportChart(world,geology);
+  assert.ok(chart.addresses.length>0,"Transport chart lost the White City addresses");
+  const packed=new Packr({structuredClone:true}).pack(chart);
+  writeFileSync(join(process.argv[2],"island-chart.bin"),gzipSync(packed));
 }
 const bytes=new Packr({structuredClone:true}).pack({format:1,modelCount,world,signedZeros:signedZeroFields(world),sectorManifest});
 if(process.env.VERIFY_PLAN==="1"){
