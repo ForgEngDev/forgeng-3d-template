@@ -1866,7 +1866,7 @@ export class WorldRenderer {
         // balcony contact in its vertices. Apply the field to plain skins too.
         const bakedSurface=geometry&&!shape.startsWith("contact-box-");
         const finishedGeometry=bakedSurface&&finish===proceduralFacadeFinish&&!("tangents" in geometry)?facadeWeathering(geometry):geometry;
-        const castsShadow=finish!=="door-glazing"&&finish!=="window-sashes"&&finish!=="interior-lining"&&finish!=="skyline-bays"&&finish!=="entry-leaves";
+        const castsShadow=finish!=="door-glazing"&&finish!=="window-sashes"&&finish!=="interior-lining"&&finish!=="entry-leaves";
         const mesh=await batch(finishedGeometry??(shape==="cube"?"cube":prismGeometry(shape as NonNullable<BuildingPart["shape"]>)),
           "buildings","#ffffff",[],undefined,castsShadow,true,capacity);
         if(!mesh)return;

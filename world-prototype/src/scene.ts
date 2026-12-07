@@ -166,9 +166,9 @@ export class NeighborhoodScene extends Scene {
     const shadowDistance=ISLAND_SHADOW_EXTENT+1250;
     const shadows=this.getRenderApi().lightingSettings.shadows;
     shadows.resolution=SUN_MAP_SIZE;
-    shadows.bias=.000012;
-    shadows.slopeScaleBias=.00012;
-    shadows.normalBias=.0005;
+    shadows.bias=.00008;
+    shadows.slopeScaleBias=.0006;
+    shadows.normalBias=.015;
     shadows.cascadeSplitLambda=0;
     shadows.cascadeSplitRatios=[streetShadows.near/streetShadows.far,.45,.8];
     shadows.cascadeBlendDistance=streetShadows.blend;

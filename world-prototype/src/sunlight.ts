@@ -7,7 +7,7 @@ export const ISLAND_LIGHT_CENTER:[number,number,number]=[WEST+MAP_HALF,300,NORTH
 const radii=[144,240,384,576,896,1408,2176,3328,ISLAND_SHADOW_EXTENT];
 // The first camera cascade covers the street; the second includes the far
 // side of a viaduct. The manual light frustum encloses both sets of casters.
-export const streetShadows={near:48,far:460,upstream:900,blend:7} as const;
+export const streetShadows={near:72,far:460,upstream:900,blend:14} as const;
 export function streetShadowView(walking:boolean,distance:number,wasStreet:boolean){
   return walking||distance<(wasStreet?220:175);
 }

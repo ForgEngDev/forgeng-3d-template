@@ -54,11 +54,20 @@ export function humanVatShader(source: string): string {
   // or anti-tiling sampleSurfaceMap in standard-instanced.main.wgsl's fs_main.
   const triplanar = "if(inst.surfaceGridEnable>1.5){";
   const blendCall = "makeSurfaceBlend(uv,inst.surfaceGridEnable,surfaceLod)";
-  if (out.split(triplanar).length !== 2 || out.split(blendCall).length !== 2) {
-    throw new Error("ForgeNG instanced fragment surfaceGridEnable layout changed for VAT");
+  const shadowMaskedAlpha = "var alpha=tex.a*material.albedo.a*in.instanceTintAlpha;";
+  if (
+    out.split(triplanar).length !== 2 ||
+    out.split(blendCall).length !== 2 ||
+    out.split(shadowMaskedAlpha).length < 2
+  ) {
+    throw new Error("ForgeNG instanced fragment surfaceGridEnable/shadow layout changed");
   }
   out = out
     .replace(triplanar, "if(inst.surfaceGridEnable>1.5&&inst.surfaceGridEnable<6.5){")
-    .replace(blendCall, "makeSurfaceBlend(uv,select(inst.surfaceGridEnable,0.0,inst.surfaceGridEnable>6.5&&inst.surfaceGridEnable<7.5),surfaceLod)");
+    .replace(blendCall, "makeSurfaceBlend(uv,select(inst.surfaceGridEnable,0.0,inst.surfaceGridEnable>6.5&&inst.surfaceGridEnable<7.5),surfaceLod)")
+    // Negative instanceTintAlpha encodes LOD cross-fade (-1..-2 outgoing, -3..-4 incoming).
+    // Keep outgoing tier shadow solid (1.0) and skip duplicate incoming shadow (0.0) so
+    // tree/foliage shadows never vanish or pop during LOD cross-fade.
+    .replaceAll(shadowMaskedAlpha, "let shadowLodAlpha=select(in.instanceTintAlpha,select(1.0,0.0,in.instanceTintAlpha<-2.5),in.instanceTintAlpha<0.0);var alpha=tex.a*material.albedo.a*shadowLodAlpha;");
   return out;
 }
