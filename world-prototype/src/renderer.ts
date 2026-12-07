@@ -1062,7 +1062,7 @@ export class WorldRenderer {
               if(i===-1&&!hotel!.motion.visible)continue;
               const [x,y,z]=person.position;
               const distanceSquared=(x-eye[0])**2+(y-eye[1])**2+(z-eye[2])**2;
-              const visible=distanceSquared<=210**2&&!outside(x,y+.9,z,2);
+              const visible=distanceSquared<=145**2&&!outside(x,y+.9,z,2);
               const reflection=this.gatherReflections?.within(x,y,z);
               if(!visible&&!reflection)continue;
               const floor=i<0?y:(sidewalkFloor?.(x,z,y)||t.surface(x,z)+.035);

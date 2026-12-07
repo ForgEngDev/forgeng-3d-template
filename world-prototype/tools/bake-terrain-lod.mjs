@@ -29,7 +29,7 @@ function encodeOverview(tile,{mesh,error}){
         mesh.normals[p+2],mesh.uvs[uv],mesh.uvs[uv+1]);
     }
   }
-  return {error,vertices:encodeWords(vertices,1),extra:Float64Array.from(extra),indices:encodeWords(Uint32Array.from(mesh.indices),1)};
+  return {error,vertices:encodeWords(vertices,1),extra:Float32Array.from(extra),indices:encodeWords(Uint32Array.from(mesh.indices),1)};
 }
 
 export function bakeTerrainLod(world,tiles,channels,dir){

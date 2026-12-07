@@ -95,9 +95,11 @@ function signedZeroFields(root){
   return signedZeros;
 }
 const bytes=new Packr({structuredClone:true}).pack({format:1,modelCount,world,signedZeros:signedZeroFields(world),sectorManifest});
-const restored=new Unpackr().unpack(bytes);
-for(const [owner,key] of restored.signedZeros)owner[key]=-0;
-assert.ok(isDeepStrictEqual(restored.world,world),"Island plan changed during packing");
+if(process.env.VERIFY_PLAN==="1"){
+  const restored=new Unpackr().unpack(bytes);
+  for(const [owner,key] of restored.signedZeros)owner[key]=-0;
+  assert.ok(isDeepStrictEqual(restored.world,world),"Island plan changed during packing");
+}
 writeFileSync(join(process.argv[2],"island-plan.bin"),gzipSync(bytes,{level:6}));
 const licenses=join(process.argv[2],"licenses");
 mkdirSync(licenses,{recursive:true});

@@ -14,7 +14,7 @@ export interface GroundClump {kind:GroundSpecies;matrix:Float32Array;color:numbe
 export interface FloraSink {write(slot:number,m:Float32Array,color:number[]):void;resize(count:number):void}
 const cellSize=12,rings=4,grid=8,perCell=grid*grid;
 const fieldRadius=120,fieldRings=Math.ceil(fieldRadius/cellSize);
-export const meadowRadius=48, bladeRadius=27, farMeadowRadius=204;
+export const meadowRadius=38, bladeRadius=20, farMeadowRadius=204;
 const farRings=Math.ceil(farMeadowRadius/cellSize),ceiling=590;
 export const floraCapacity=(rings*2+1)**2*perCell;
 // The inner square samples half of the sites, the outer square one in eight.

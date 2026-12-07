@@ -167,7 +167,7 @@ export async function townRenderer<T extends TownBatch>(region:Region,
     const radius=Math.hypot(halfX,halfZ),midY=(top+low)/2;
     return {low,top,midY,halfX,halfZ,radius,sphere:Math.hypot((top-low)/2,radius)};
   });
-  const cellSize=160,nearDistance=65,nearExit=76,middleDistance=255,middleExit=290;
+  const cellSize=160,nearDistance=65,nearExit=76,middleDistance=175,middleExit=205;
   function neighbourhood(radius:number){
     const cells=new Map<string,number[]>();
     for(const [id,site] of sites.entries()){

@@ -53,8 +53,8 @@ export function bakeIslandSectors(world,dir) {
     // precision without retaining every excavated triangle as a JS array.
     const regular = (1 + CHUNK_SIZE/terrainStep(x)) * (1 + CHUNK_SIZE/terrainStep(z)) * 3;
     atlasTiles.push({data:{
-      positions:Float64Array.from(data.positions.slice(0,regular)),
-      normals:Float64Array.from(data.normals.slice(0,regular))
+      positions:Float32Array.from(data.positions.slice(0,regular)),
+      normals:Float32Array.from(data.normals.slice(0,regular))
     }});
     for (const cut of cuts ?? []) cut.sectorCutId ??= cutId++;
     const tile = {
@@ -99,6 +99,7 @@ export function bakeIslandSectors(world,dir) {
   const extras = buildWorkerGroundExtras(world,terrain,layout,localWalks);
   const extrasUrl = savePacket(dir,"island-ground-extras",extras).url;
   const cover = groundCover(world,atlasTiles,extras.plants,terrain);
+  atlasTiles.length = 0;
   const geology = geologyMap(terrain);
   const manifest = JSON.stringify({format:1,version:world.version,originX:WEST,originZ:NORTH,
     span:SECTOR_SPAN,surfaceLayers,sectors:entries,extrasUrl,terrainLod});
