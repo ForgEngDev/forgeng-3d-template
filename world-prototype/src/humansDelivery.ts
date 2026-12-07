@@ -153,24 +153,26 @@ export async function humanCrowdBatches<Batch>(
       skin:humanFaceUvs(reference.skin.positions,eyes),
       arms:humanFaceUvs(reference.arms.positions,eyes),
     }:undefined;
-    // Crowd (>14m): pack all 36 poses into 1 GPU Vertex Animation Texture per body part (7 draw calls total, smooth 60 FPS!).
-    if(!detailed&&createVat){
+    // Pack all 36 poses into 1 GPU Vertex Animation Texture per body part (7 draw calls total,
+    // silky-smooth continuous GPU interpolation for both close-up Studio and crowd pedestrians!).
+    if(createVat){
       const vatParts:Frame["parts"]={};
       for(const part of api.HUMAN_BODY_PARTS){
-        if(part==="arms")continue;
+        if(!detailed&&part==="arms")continue;
         const partPoses=poses.map(pose=>pose.parts[part]);
         const partColors=part==="details"?colors:undefined;
-        vatParts[part]=await make(part,partPoses[0],false,undefined,partColors,{
+        const coordinates=part==="skin"||part==="arms"?skinUvs?.[part]:undefined;
+        vatParts[part]=await make(part,partPoses[0],detailed,coordinates,partColors,{
           poses:partPoses,walkCount:walkLen,idleCount:idleLen,createTexture:createVat,
         });
       }
-      if(poses[0].parts.skin&&poses[0].parts.arms){
+      if(!detailed&&poses[0].parts.skin&&poses[0].parts.arms){
         const mergedPoses=poses.map(pose=>mergeHumanGeometries(pose.parts.skin,pose.parts.arms));
         vatParts.skinArms=await make("skinArms",mergedPoses[0],false,undefined,undefined,{
           poses:mergedPoses,walkCount:walkLen,idleCount:idleLen,createTexture:createVat,
         });
       }
-      report?.({task:"pedestrians",loaded:3,total:3,detail:`GPU VAT animacija za ${capacity} pešaka`});
+      if(!detailed)report?.({task:"pedestrians",loaded:3,total:3,detail:`GPU VAT animacija za ${capacity} pešaka`});
       return poses.map(pose=>({head:pose.head,hand:rightGrip(pose.parts.skin.positions),parts:vatParts}));
     }
     const frames:Frame[]=new Array(poses.length);
@@ -237,12 +239,17 @@ export async function humanCrowdBatches<Batch>(
       const walkFloat=((phase%1)+1)%1*walkCount;
       const idleFloat=idlePhase*idleCount;
       const rawWalk=Math.floor(walkFloat)%walkCount;
-      const frameIndex=moving?rawWalk:walkCount+(Math.floor(idleFloat)%idleCount);
+      const rawIdle=Math.floor(idleFloat)%idleCount;
+      const frameIndex=moving?rawWalk:walkCount+rawIdle;
+      const nextFrameIndex=moving?(rawWalk+1)%walkCount:walkCount+((rawIdle+1)%idleCount);
+      const frameFrac=moving?walkFloat-Math.floor(walkFloat):idleFloat-Math.floor(idleFloat);
       if(distanceSquared<=humanDetailPreloadDistance**2)requestDetails();
       const detailed=detailFrames&&distanceSquared<=HUMAN_DETAIL_DISTANCE**2&&detailedCount<humanDetailCapacity;
-      const frame=(detailed?detailFrames!:frames)[frameIndex];
+      const activeFrames=detailed?detailFrames!:frames;
+      const frame=activeFrames[frameIndex];
+      const nextFrame=activeFrames[nextFrameIndex];
       if(detailed)detailedCount++;
-      const vatAlpha=!detailed&&createVat?10+(moving?walkFloat:walkCount+idleFloat):1;
+      const vatAlpha=createVat?10+(moving?walkFloat:walkCount+idleFloat):1;
       matrix[0]=c*x;matrix[2]=-s*x;matrix[5]=scale;matrix[8]=s*scale;matrix[10]=c*scale;
       if(person.seatBlend)matrix[5]*=1-.21*person.seatBlend;
       matrix[12]=person.position[0];matrix[13]=floor;matrix[14]=person.position[2];
@@ -254,8 +261,11 @@ export async function humanCrowdBatches<Batch>(
         if(slot)write(slot.batch,slot.count++,matrix,vatAlpha!==1?[color[0],color[1],color[2],vatAlpha]:color);
       }
       if(!look.groom.length)return;
+      const h0=frame.head,h1=nextFrame.head,t0=1-frameFrac,t1=frameFrac;
       for(let col=0;col<16;col+=4){
-        const px=frame.head[col],py=frame.head[col+1],pz=frame.head[col+2];
+        const px=createVat?h0[col]*t0+h1[col]*t1:h0[col];
+        const py=createVat?h0[col+1]*t0+h1[col+1]*t1:h0[col+1];
+        const pz=createVat?h0[col+2]*t0+h1[col+2]*t1:h0[col+2];
         headMatrix[col]=matrix[0]*px+matrix[8]*pz;
         headMatrix[col+1]=matrix[5]*py;
         headMatrix[col+2]=matrix[2]*px+matrix[10]*pz;
