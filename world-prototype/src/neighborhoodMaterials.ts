@@ -176,7 +176,7 @@ async function load(scene: Scene) {
           setTransparentShadowMode(mode: "alpha-test", cutoff: number): void;
         };
         // The canopy atlas averages 21% alpha in its coarsest mip.
-        const cutoff = role === "boxwood" ? 0.38 : 0.16;
+        const cutoff = role === "boxwood" ? 0.38 : 0.34;
         cutout.setAlphaCutoff(cutoff);
         cutout.setTransparentShadowMode("alpha-test", cutoff);
       }

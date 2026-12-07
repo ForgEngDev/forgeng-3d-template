@@ -310,7 +310,9 @@ export async function townRenderer<T extends TownBatch>(region:Region,
         Math.max(0,b.low-h,h-b.top));
       const enclosed=walking && distance===0 && h>=b.low+.15 && h<=b.top &&
         model.envelope?.plates.some(plate=>inside([u,v],plate));
-      tiers[i]=enclosed?3:distance<=(prior>=2?nearExit:nearDistance)?2:distance<=(prior>=1?middleExit:middleDistance)?1:0;
+      // Off-screen buildings retained solely for shadow casting only need skyline HLOD geometry.
+      const offscreenShadowOnly=!enclosed && !!outside && distance>16 && outside(x,y+b.midY,z,b.sphere+margin);
+      tiers[i]=enclosed?3:offscreenShadowOnly?0:distance<=(prior>=2?nearExit:nearDistance)?2:distance<=(prior>=1?middleExit:middleDistance)?1:0;
       const arrival=visitor?.id===i?visitor.position:undefined;
       if((walking && distance<4.4 || arrival) && model.entries?.length){
         departed.delete(i);
