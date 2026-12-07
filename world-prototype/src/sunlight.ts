@@ -19,8 +19,8 @@ export const daylight={
     sky:[.66,.81,1],ambient:.175,ibl:.51,background:.82,shadowStrength:.97},
   dusk:{direction:[-.83,-.23,-.30],sun:[1,.57,.32],intensity:.94,
     sky:[.65,.74,1],ambient:.155,ibl:.30,background:.23,shadowStrength:.93},
-  night:{direction:[.42,-.62,-.68],sun:[.48,.60,.92],intensity:.025,
-    sky:[.36,.48,.82],ambient:.012,ibl:.015,background:.004,shadowStrength:.90}
+  night:{direction:[.42,-.62,-.68],sun:[.56,.68,.96],intensity:.075,
+    sky:[.42,.54,.88],ambient:.048,ibl:.065,background:.018,shadowStrength:.88}
 } as const;
 
 export type SolarMode="day"|"dusk"|"night";

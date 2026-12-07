@@ -217,12 +217,12 @@ export class WorldRenderer {
     this.time=time;
     if(time!=="day")this.loadStreetSpill?.();
     this.water?.setTime(time);
-    this.lampLens?.setEmissive(time==="day"?0:4);
-    for(const lens of this.transitLenses)lens.setEmissive(time==="day"?0:2.8);
-    this.porchLens?.setEmissive(time==="day"?0:2.8);
-    this.roomLight?.setEmissive(time==="night"?0.85:0.6);
-    this.distantRoomLight?.setEmissive(time==="night"?.85:time==="dusk"?.6:0);
-    for(const mat of this.adSignMaterials)mat.setEmissive(time==="night"?.95:time==="day"?.08:.55);
+    this.lampLens?.setEmissive(time==="day"?0:4.8);
+    for(const lens of this.transitLenses)lens.setEmissive(time==="day"?0:3.2);
+    this.porchLens?.setEmissive(time==="day"?0:3.6);
+    this.roomLight?.setEmissive(time==="night"?0.95:0.6);
+    this.distantRoomLight?.setEmissive(time==="night"?.95:time==="dusk"?.6:0);
+    for(const mat of this.adSignMaterials)mat.setEmissive(time==="night"?1.35:time==="day"?.08:.65);
     this.videoScreens?.setTime(time);
     this.vehicleMaterials?.setLights(time!=="day");
     this.vehicles?.setLightsOn(time!=="day");
@@ -1482,7 +1482,7 @@ export class WorldRenderer {
                 decal.setTransparent(true);decal.setAlphaCutoff(0);
                 const view=spill.texture.createView();
                 const mat=mesh.getMaterial() as LampMaterial & {setAlbedo(r:number,g:number,b:number,a:number):void;setAlbedoTexture(v:GPUTextureView):void;setEmissiveTexture(v:GPUTextureView):void};
-                mat.setAlbedo(1,1,1,.98);mat.setAlbedoTexture(view);mat.setEmissiveTexture(view);mat.setEmissive(0.7);mat.setRoughness(1);
+                mat.setAlbedo(1,1,1,.98);mat.setAlbedoTexture(view);mat.setEmissiveTexture(view);mat.setEmissive(0.85);mat.setRoughness(1);
                 decal.refreshMaterialBindings();
                 mesh.setInstanceCount(this.visibleCount(entry));
               }

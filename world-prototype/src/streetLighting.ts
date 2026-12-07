@@ -11,6 +11,9 @@ import {inside,transform} from "./math.ts";
 import {civicCrossingClearance,hasCivicInfrastructure} from "./civicInfrastructure.ts";
 import {cityPavement} from "./cityPavement.ts";
 import {pulloutWidth} from "./capeSidewalk.ts";
+import {capeCoreBlocks,capeCorePoint,capeCoreYaw,capeCrownBlocks,capeSideDistricts,capeWestBlocks} from "./capeCoreStreets.ts";
+import {isCapeSurveyedPlot} from "./capeCoreTerraces.ts";
+import {sitePoint} from "./townPlan.ts";
 declare const GPUTextureUsage:{readonly TEXTURE_BINDING:number;readonly COPY_DST:number};
 
 export type TimeOfDay = "day" | "dusk" | "night";
@@ -21,8 +24,10 @@ export interface StreetLamp {
   town?: boolean;
   district?:string;
   spillRadius?:number;
+  spillStrength?:number;
   fixture?:BuildingPart;
   sharedPole?:boolean;
+  style?:"road"|"pedestrian"|"wall";
 }
 
 export function streetLamps(world: World, terrain: Terrain, sidewalk?:(x:number,z:number)=>number) {
@@ -58,7 +63,8 @@ export function streetLamps(world: World, terrain: Terrain, sidewalk?:(x:number,
     const blockEdge=road.id.startsWith([road.from,road.to].sort().join("_"));
     if(road.motorway || road.id===world.region?.vipCoast?.roadId || !(peninsula || frontages.has(road.id) || blockEdge ||
       road.id.startsWith("town-") || road.id.endsWith("-avenue")))continue;
-    const main=road.width>=10,spacing=main?27:39,height=main?7.4:5.2,arm=main?2.4:1.35;
+    const capeCore=road.id.startsWith("cape-core-");
+    const main=road.width>=10,spacing=main?(capeCore?21:27):(capeCore?19:39),height=main?7.4:5.4,arm=main?2.4:1.35;
     const lengths=road.points.slice(1).map((p,i)=>Math.hypot(p[0]-road.points[i][0],p[2]-road.points[i][2]));
     const total=lengths.reduce((a,b)=>a+b,0),count=Math.round(total/spacing);
     if(!count)continue;
@@ -69,15 +75,123 @@ export function streetLamps(world: World, terrain: Terrain, sidewalk?:(x:number,
       if([...road.bridges??[],...road.tunnels??[]].some(([a,b])=>segment>=a && segment<b))continue;
       const a=road.points[segment],b=road.points[segment+1],len=lengths[segment],u=(station-start)/len;
       const nx=(a[2]-b[2])/len,nz=(b[0]-a[0])/len;
-      for(const side of main?[1,-1]:[i%2?1:-1, i%2?-1:1]){
+      for(const side of main||capeCore?[1,-1]:[i%2?1:-1, i%2?-1:1]){
         if(road.pullout?.parking&&pulloutWidth(road,station,side)>.05)continue;
         const x=a[0]+(b[0]-a[0])*u+side*nx*(road.width/2+.85);
         const z=a[2]+(b[2]-a[2])*u+side*nz*(road.width/2+.85);
         if(stationWalks(x,z)<=0||doorways(x,z)<1 || civic&&civicCrossingClearance(x,z))continue;
-        const y=(road.id.startsWith("cape-core-")?sidewalk?.(x,z):undefined)||terrain.surface(x,z)+.02;
+        const y=(capeCore?sidewalk?.(x,z):undefined)||terrain.surface(x,z)+.02;
+        const distKey=peninsula?"peninsula":capeCore?"cape-core":road.id.split("-")[0];
         lamps.push({base:[x,y,z],head:[x-side*arm*nx,y+height,z-side*arm*nz],yaw:Math.atan2(-side*nz,-side*nx),
-          town:true,spillRadius:main?16:11,district:peninsula?"peninsula":road.id.split("-")[0]});
-        if(!main)break;
+          town:true,spillRadius:main?16:12.5,district:distKey,style:"road"});
+        if(capeCore){
+          // Back-to-back lower pedestrian lantern aimed onto the sidewalk & storefronts (shares the same pole).
+          const pedArm=.72;
+          lamps.push({base:[x,y,z],head:[x+side*pedArm*nx,y+3.85,z+side*pedArm*nz],yaw:Math.atan2(side*nz,side*nx),
+            sharedPole:true,town:true,spillRadius:11.5,spillStrength:.95,district:"cape-core",style:"pedestrian"});
+        }
+        if(!main&&!capeCore)break;
+      }
+    }
+  }
+  // Spatial occupancy check so pedestrian passage lamps never clip buildings or trees.
+  const region=world.region;
+  if(region){
+    const siteBoxes:{x:number;z:number;c:number;s:number;hw:number;hd:number;r:number}[]=[];
+    for(const site of region.sites){
+      const m=region.models[site.model];
+      if(!m)continue;
+      const hw=m.width*.5+1.1,hd=m.depth*.5+1.1;
+      siteBoxes.push({x:site.origin[0],z:site.origin[2],c:Math.cos(site.yaw),s:Math.sin(site.yaw),hw,hd,r:Math.hypot(hw,hd)});
+    }
+    const insideBuilding=(x:number,z:number)=>{
+      for(const b of siteBoxes){
+        const dx=x-b.x,dz=z-b.z;
+        if(dx*dx+dz*dz>b.r*b.r)continue;
+        const lx=dx*b.c+dz*b.s,lz=-dx*b.s+dz*b.c;
+        if(Math.abs(lx)<b.hw&&Math.abs(lz)<b.hd)return true;
+      }
+      return false;
+    };
+    const trees=region.trees??[];
+    const nearTree=(x:number,z:number)=>trees.some(([tx,tz])=>(tx-x)**2+(tz-z)**2<1.85*1.85);
+    const passageLamps:V3[]=[];
+    const nearPassageLamp=(x:number,z:number,minDist:number)=>
+      passageLamps.some(([px,,pz])=>(px-x)**2+(pz-z)**2<minDist*minDist);
+
+    // 1. Interior pedestrian passages between downtown blocks (Cape Core / Crown / West / Side).
+    const allCapeBlocks=[...capeCoreBlocks,...capeCrownBlocks,...capeWestBlocks,...capeSideDistricts.flatMap(d=>d.blocks)];
+    const tryPassageLamp=(u:number,v:number,yaw:number)=>{
+      const [x,,z]=capeCorePoint(u,v,0);
+      if(insideBuilding(x,z)||nearTree(x,z)||nearPassageLamp(x,z,11.5))return;
+      const y=(sidewalk?.(x,z)||0)||terrain.surface(x,z)+.2;
+      if(!y||y<world.settings.water+.5)return;
+      passageLamps.push([x,y,z]);
+      lamps.push({
+        base:[x,y,z],head:[x,y+3.85,z],yaw,
+        town:true,spillRadius:13,spillStrength:1.0,district:"cape-core",style:"pedestrian",
+      });
+    };
+    for(const block of allCapeBlocks){
+      const {west,east,north,south}=block;
+      // Central N-S pedestrian passage between left & right buildings in each block
+      const nsSpan=south-north-14;
+      const nsSteps=Math.max(2,Math.round(nsSpan/16));
+      for(let k=0;k<=nsSteps;k++){
+        const pv=north+7+(nsSpan*k)/nsSteps;
+        const sideShift=(k%2===0?1:-1)*.85;
+        tryPassageLamp(block.u+sideShift,pv,capeCoreYaw);
+      }
+      // Cross E-W pedestrian passage between north & south buildings in each block
+      for(const pu of [west+13,west+29,east-29,east-13]){
+        if(pu<west+7||pu>east-7||Math.abs(pu-block.u)<7)continue;
+        tryPassageLamp(pu,block.v-.85,capeCoreYaw+Math.PI*.5);
+      }
+    }
+
+    // 2. Pedestrian passage lamps in other district block alleys (urban alleys outside Cape Core).
+    for(const alley of region.blockAlleys??[]){
+      const dx=alley.to[0]-alley.from[0],dz=alley.to[1]-alley.from[1],len=Math.hypot(dx,dz);
+      if(len<7)continue;
+      const ux=dx/len,uz=dz/len,nx=-uz,nz=ux;
+      const count=Math.max(1,Math.min(4,Math.round(len/15)));
+      for(let k=0;k<count;k++){
+        const f=(k+.5)/count;
+        const side=(k%2===0?1:-1)*Math.max(.35,alley.width*.5-.4);
+        const x=alley.from[0]+dx*f+nx*side,z=alley.from[1]+dz*f+nz*side;
+        if(insideBuilding(x,z)||nearTree(x,z)||nearPassageLamp(x,z,11))continue;
+        const y=(sidewalk?.(x,z)||0)||terrain.surface(x,z)+.16;
+        if(!y||y<world.settings.water+.5)continue;
+        passageLamps.push([x,y,z]);
+        lamps.push({
+          base:[x,y,z],head:[x,y+3.65,z],yaw:Math.atan2(uz,ux),
+          town:true,spillRadius:11.5,spillStrength:.92,district:"alleys",style:"pedestrian",
+        });
+      }
+    }
+
+    // 3. Warm storefront canopy / entrance wall sconces along ground-floor downtown facades.
+    for(const site of region.sites){
+      if(!site.civicParcel||!isCapeSurveyedPlot(site.civicParcel))continue;
+      const model=region.models[site.model];
+      if(!model)continue;
+      const exLen=Math.hypot(model.exit[0],model.exit[1])||1;
+      const ex=model.exit[0]/exLen,ez=model.exit[1]/exLen;
+      const tx=-ez,tz=ex;
+      const halfDepth=Math.abs(ex)*model.width*.5+Math.abs(ez)*model.depth*.5;
+      const halfWidth=Math.abs(ez)*model.width*.5+Math.abs(ex)*model.depth*.5;
+      const c=Math.cos(site.yaw),s=Math.sin(site.yaw);
+      const fnx=c*ex-s*ez,fnz=s*ex+c*ez;
+      const yaw=Math.atan2(fnz,fnx);
+      const sillY=site.origin[1]+model.entryHeight;
+      const count=halfWidth>=13?3:halfWidth>=7?2:1;
+      const offsets=count===3?[-halfWidth*.62,0,halfWidth*.62]:count===2?[-halfWidth*.48,halfWidth*.48]:[0];
+      for(const along of offsets){
+        const [wx,wz]=sitePoint(site,ex*(halfDepth+.34)+tx*along,ez*(halfDepth+.34)+tz*along);
+        lamps.push({
+          base:[wx,sillY,wz],head:[wx,sillY+3.18,wz],yaw,
+          town:true,spillRadius:10.5,spillStrength:.88,district:"cape-core",style:"wall",
+        });
       }
     }
   }
@@ -109,13 +223,33 @@ export function streetLamps(world: World, terrain: Terrain, sidewalk?:(x:number,
 
 export function streetFixtures(lamps: StreetLamp[]) {
   const bodies: BuildingPart[] = [], lenses: BuildingPart[] = [];
-  for (const {base:[x,y,z],head:[hx,hy,hz],yaw,fixture,sharedPole} of lamps) {
+  for (const {base:[x,y,z],head:[hx,hy,hz],yaw,fixture,sharedPole,style} of lamps) {
     if(fixture){lenses.push(fixture);continue;}
     const part=(center:V3,size:V3,tint:string):BuildingPart=>({id:"street-lamp",kind:"frame",variant:0,center,size,yaw,tint});
+    if(style==="wall"){
+      // Compact architectural facade sconce / canopy downlight above storefronts.
+      bodies.push(part([hx,hy+0.05,hz],[0.22,0.10,0.34],"#363e42"));
+      lenses.push(part([hx,hy-0.015,hz],[0.17,0.04,0.28],"#ffebd0"));
+      continue;
+    }
     const height=hy+0.13-y;
+    const armLen=Math.hypot(hx-x,hz-z);
+    if(style==="pedestrian"){
+      if(!sharedPole){
+        bodies.push(part([x,y+0.12,z],[0.22,0.24,0.22],"#454d4e"),
+          part([x,y+height/2,z],[0.09,height,0.09],"#464f50"));
+      }
+      if(armLen>.15){
+        bodies.push(part([(hx+x)/2,hy+0.09,(hz+z)/2],[armLen,0.07,0.08],"#454e50"));
+      }
+      // Modern architectural pedestrian lantern head
+      bodies.push(part([hx,hy+0.07,hz],[0.42,0.11,0.42],"#3a4346"));
+      lenses.push(part([hx,hy-0.01,hz],[0.34,0.05,0.34],"#ffecd2"));
+      continue;
+    }
     if(!sharedPole)bodies.push(part([x,y+0.13,z],[0.26,0.26,0.26],"#59615e"),
       part([x,y+height/2,z],[0.12,height,0.12],"#57605e"));
-    bodies.push(part([(hx+x)/2,hy+0.13,(hz+z)/2],[Math.hypot(hx-x,hz-z),0.09,0.10],"#505958"),
+    bodies.push(part([(hx+x)/2,hy+0.13,(hz+z)/2],[armLen,0.09,0.10],"#505958"),
       part([hx,hy+0.08,hz],[0.73,0.15,0.37],"#454e50"));
     lenses.push(part([hx,hy-0.02,hz],[0.65,0.065,0.31],"#f4e5c4"));
   }
@@ -130,35 +264,42 @@ export function lampAtlas(lamps:StreetLamp[],deviceLimit:number){
     right=Math.max(right,Math.ceil(x+pad));bottom=Math.max(bottom,Math.ceil(z+pad));
   }
   const spanX=right-left,spanZ=bottom-top,limit=Math.min(2048,deviceLimit);
-  // A street pool is 18 m across. Large districts need much less than two
-  // texels per metre to resolve its falloff on the road surface.
-  const target=Math.max(spanX,spanZ)>400?.65:2;
-  const density=Math.min(target,limit/Math.max(spanX,spanZ),1280/Math.sqrt(spanX*spanZ));
+  // A street pool is 18 m across. Large districts need enough texels per metre
+  // to resolve sidewalk & passage pools cleanly without blurring into walls.
+  const target=Math.max(spanX,spanZ)>400?.85:2;
+  const density=Math.min(target,limit/Math.max(spanX,spanZ),1536/Math.sqrt(spanX*spanZ));
   const width=Math.max(1,Math.min(limit,Math.floor(spanX*density))),height=Math.max(1,Math.min(limit,Math.floor(spanZ*density)));
   return {left,top,right,bottom,width,height,sx:width/spanX,sz:height/spanZ};
 }
 /** Project the static spill onto the same triangles as the asphalt and paving,
- * including curb ramps. One world-space lightmap covers every distant fixture. */
+ * including curb ramps, plazas and interior block passages. */
 function* spillSteps(scene:Scene, lamps:StreetLamp[], surfaces:PackedSurfaces,lightWaterfrontRoad=false) {
   const device=scene.getEngine().getDevice();
   const {left,top,right,bottom,width,height,sx,sz}=lampAtlas(lamps,device.limits.maxTextureDimension2D);
   const pixels=new Uint8Array(width*height*4);
   const mesh:MeshData={positions:[],normals:[],uvs:[],indices:[]};
   let painted=0;
-  for (const {head:[x,,z],spillRadius=9} of lamps) {
+  for (const {head:[x,,z],spillRadius=9,spillStrength=1,style} of lamps) {
     if((painted++ & 15)===15)yield;
     const cx=(x-left)*sx, cz=(z-top)*sz;
+    const warm=style==="pedestrian"||style==="wall"||spillRadius>12;
     for(let j=Math.max(0,Math.floor(cz-spillRadius*sz));j<Math.min(height,cz+spillRadius*sz);j++)
       for(let i=Math.max(0,Math.floor(cx-spillRadius*sx));i<Math.min(width,cx+spillRadius*sx);i++){
         const radius=Math.hypot((i+0.5-cx)/sx,(j+0.5-cz)/sz)/spillRadius;
         if(radius>=1) continue;
-        const gain=(1-radius*radius)**3/(1+3*radius*radius), k=(j*width+i)*4;
-        if (gain*255<=pixels[k+3]) continue;
-        const grain=0.92+0.08*Math.sin(i*8.17+j*1.93);
-        pixels[k]=Math.round((5+69*gain)*grain);
-        pixels[k+1]=Math.round((5+(spillRadius>12?58:48)*gain)*grain);
-        pixels[k+2]=Math.round((6+(spillRadius>12?43:30)*gain)*grain);
-        pixels[k+3]=Math.round(255*gain);
+        const r2=radius*radius;
+        const gain=((1-r2)*(1-r2)/(1+1.8*r2))*spillStrength, k=(j*width+i)*4;
+        // Soft screen-like accumulation so adjacent sidewalk & passage lamps blend seamlessly.
+        const maxAlpha=148;
+        const prev=pixels[k+3]/maxAlpha;
+        const next=Math.min(1,prev+gain*(1-prev*.55));
+        if(next<=prev+0.002)continue;
+        const grain=0.94+0.06*Math.sin(i*8.17+j*1.93);
+        pixels[k]=Math.round((10+88*next)*grain);
+        pixels[k+1]=Math.round((8+(warm?68:58)*next)*grain);
+        pixels[k+2]=Math.round((6+(warm?42:32)*next)*grain);
+        // Cap alpha around ~0.58 so dark asphalt and light concrete keep clear visual contrast underneath.
+        pixels[k+3]=Math.round(maxAlpha*next);
       }
   }
   const lightsAt=new Map<number,StreetLamp[]>();
@@ -171,7 +312,7 @@ function* spillSteps(scene:Scene, lamps:StreetLamp[], surfaces:PackedSurfaces,li
         if(lights)lights.push(lamp);else lightsAt.set(key,[lamp]);
       }
   }
-  for(const surface of [...surfaces.roads,...surfaces.sidewalks,...surfaces.park,
+  for(const surface of [...surfaces.roads,...surfaces.sidewalks,...(surfaces.access??[]),...(surfaces.plazas??[]),...surfaces.park,
     ...(surfaces.waterfrontWalk??[]),...(lightWaterfrontRoad?surfaces.waterfrontAsphalt:[])]) {
     if(surface.maxX<left || surface.minX>right || surface.maxZ<top || surface.minZ>bottom)continue;
     yield;
@@ -193,7 +334,7 @@ function* spillSteps(scene:Scene, lamps:StreetLamp[], surfaces:PackedSurfaces,li
         let id=ids.get(v);
         if(id===undefined){
           id=mesh.positions.length/3;ids.set(v,id);
-          mesh.positions.push(p[v],p[v+1]+0.008,p[v+2]);mesh.normals.push(0,1,0);
+          mesh.positions.push(p[v],p[v+1]+0.009,p[v+2]);mesh.normals.push(0,1,0);
           mesh.uvs.push((p[v]-left)/(right-left),(p[v+2]-top)/(bottom-top));
         }
         mesh.indices.push(id);
@@ -213,7 +354,7 @@ export async function cooperativeStreetSpill(scene:Scene,lamps:StreetLamp[],surf
   return streamWork(spillSteps(scene,lamps,surfaces,lightWaterfrontRoad),pause);
 }
 
-type LampSpot = SpotLight & {setEnabled(on:boolean):void;setShadowParticipation(on:boolean):void};
+type LampSpot = SpotLight & {setEnabled(on:boolean):void;setShadowParticipation(on:boolean):void;setIntensity?(v:number):void;setRange?(v:number):void};
 export class StreetLightPool {
   private lights: LampSpot[] = [];
   private lastEye = [Infinity,Infinity,Infinity];
@@ -227,16 +368,28 @@ export class StreetLightPool {
     this.lastEye=[eye[0],eye[1],eye[2]];
     if (!active) { for (const light of this.lights) light.setEnabled(false); return; }
     const distance=(lamp:StreetLamp)=>(eye[0]-lamp.head[0])**2+(eye[2]-lamp.head[2])**2;
-    const near=this.lamps.filter(l=>distance(l)<55**2 && Math.abs(eye[1]-l.head[1])<40).sort((a,b)=>distance(a)-distance(b)).slice(0,4);
-    near.forEach(({head},i)=>{
+    const candidates=this.lamps.filter(l=>distance(l)<68**2 && Math.abs(eye[1]-l.head[1])<42).sort((a,b)=>distance(a)-distance(b));
+    // Pick up to 10 well-spaced nearby lamps (skipping duplicate back-to-back heads <4 m apart)
+    // so roads, sidewalks, storefronts, and interior passages all get real 3D dynamic lighting.
+    const near:StreetLamp[]=[];
+    for(const lamp of candidates){
+      if(near.some(p=>(p.head[0]-lamp.head[0])**2+(p.head[2]-lamp.head[2])**2<4.2**2))continue;
+      near.push(lamp);
+      if(near.length>=10)break;
+    }
+    near.forEach(({head,style},i)=>{
       let light=this.lights[i];
       if (!light) {
-        light=this.scene.add.spotLight({position:head,direction:[0,-1,0],color:[1,0.80,0.56],intensity:5.8,
-          innerAngle:35,outerAngle:65,range:14}) as LampSpot;
-        light.setAttenuation(1,0.09,0.06);
+        light=this.scene.add.spotLight({position:head,direction:[0,-1,0],color:[1,0.84,0.62],intensity:8.2,
+          innerAngle:42,outerAngle:76,range:22}) as LampSpot;
+        light.setAttenuation(1,0.055,0.028);
         light.setShadowParticipation(i===0);
         this.lights.push(light);
       }
+      const intensity=style==="wall"?5.6:style==="pedestrian"?6.8:8.4;
+      const range=style==="wall"?15:style==="pedestrian"?18:22;
+      if(light.setIntensity)light.setIntensity(intensity);else light.intensity=intensity;
+      if(light.setRange)light.setRange(range);else light.range=range;
       light.setPosition(...head); light.setEnabled(true);
     });
     for (let i=near.length;i<this.lights.length;i++) this.lights[i].setEnabled(false);
