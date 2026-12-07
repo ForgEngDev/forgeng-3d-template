@@ -571,15 +571,29 @@ export function civicMeshes(terrain:Terrain,surfaces:Surface[]=[],preview=false,
             }
           }else{
             // Sample slightly outside the cut edge as well so coarse terrain triangles
-            // sloping steeply away from a sidewalk never expose a sky-blue tear underneath.
-            const terrainLow=(q:V3)=>Math.min(
+            // sloping steeply away from a sidewalk never expose a sky-blue tear underneath,
+            // AND retain higher grassy embankments cleanly with an upward concrete curb wall.
+            const terrainSamples=(q:V3)=>[
               terrain.surface(q[0],q[2]),
               terrain.surface(q[0]+outward[0]*.45,q[2]+outward[1]*.45),
               terrain.surface(q[0]+outward[0]*1.15,q[2]+outward[1]*1.15),
-            );
-            const fu:V3=[u[0],Math.min(u[1]-.16,terrainLow(u)-.55),u[2]];
-            const fv:V3=[v[0],Math.min(v[1]-.16,terrainLow(v)-.55),v[2]];
+            ];
+            const su=terrainSamples(u),sv=terrainSamples(v);
+            const lowU=Math.min(...su),lowV=Math.min(...sv);
+            const highU=Math.max(...su),highV=Math.max(...sv);
+            const fu:V3=[u[0],Math.min(u[1]-.16,lowU-.55),u[2]];
+            const fv:V3=[v[0],Math.min(v[1]-.16,lowV-.55),v[2]];
             face(layers.curbs,[v,u,fu,fv],[outward[0],0,outward[1]]);
+            if(Math.max(highU-u[1],highV-v[1])>.03){
+              const tu:V3=[u[0],Math.max(u[1]+.06,highU+.14),u[2]];
+              const tv:V3=[v[0],Math.max(v[1]+.06,highV+.14),v[2]];
+              const bu:V3=[u[0],u[1]-.12,u[2]],bv:V3=[v[0],v[1]-.12,v[2]];
+              face(layers.curbs,[bu,bv,tv,tu],[-outward[0],0,-outward[1]]);
+              // Subtle concrete coping cap on top of the retaining cheek wall
+              const cu:V3=[tu[0]+outward[0]*.22,tu[1],tu[2]+outward[1]*.22];
+              const cv:V3=[tv[0]+outward[0]*.22,tv[1],tv[2]+outward[1]*.22];
+              face(layers.curbs,[tu,tv,cv,cu],[0,1,0]);
+            }
           }
         }
       }

@@ -1,5 +1,6 @@
 import type {BuildingPart} from "../../src/scene/buildingData.ts";
 import {isCapeSurveyedPlot} from "./capeCoreTerraces.ts";
+import {VIDEO_SQUARE_PARCELS} from "./cityVideoScreens.ts";
 import {CAPE_WALK_LIFT,cityWalkWidth} from "./cityPavement.ts";
 import type {V3,World,XZ} from "./contracts.ts";
 import {seedOf} from "./math.ts";
@@ -90,8 +91,8 @@ export function cityAdvertising(
       );
     }
 
-    // 2. Large framed billboards on mid/high-rise buildings (rooftop on low podiums, facade on taller towers)
-    if(model.floors>=4&&model.floors<=6&&(hSeed%7)<3){
+    // 2. Large framed billboards on mid/high-rise buildings (skip Times Square LED video screen buildings)
+    if(!VIDEO_SQUARE_PARCELS.has(site.civicParcel)&&model.floors>=4&&model.floors<=6&&(hSeed%7)<3){
       // Rooftop parapet billboard with twin steel legs on 4-6 floor commercial blocks
       const boardW=Math.min(6.8,Math.max(4.8,halfWidth*.65));
       const boardH=boardW*.49;
@@ -112,7 +113,7 @@ export function cityAdvertising(
           size:[.18,1.5,.18],yaw,tint:BRACKET_TINT,
         });
       }
-    }else if(model.floors>=7&&(hSeed%10)<5){
+    }else if(!VIDEO_SQUARE_PARCELS.has(site.civicParcel)&&model.floors>=7&&(hSeed%10)<5){
       const boardW=Math.min(6.4,Math.max(4.6,halfWidth*.60));
       const boardH=boardW*.49;
       const tier=model.floors>=16?11.2:7.6;

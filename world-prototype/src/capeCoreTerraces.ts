@@ -311,6 +311,39 @@ export function applyCapeCoreBlock(world:World,block:SurveyedBlock,sites:ReturnT
       strip(x,b,lerp(from,to,end/steps));
     }
   }
+  // Add raised stone planters & ornamental shade trees along the interior
+  // pedestrian passages between Cape Core buildings, keeping walkways clear.
+  const planterCandidates:[number,number,boolean][]=[
+    [block.u,north+9.5,false],
+    [block.u,block.v-8.5,false],
+    [block.u,block.v+9.5,false],
+    [block.u,south-9.5,false],
+    [west+12,block.v-1.2,true],
+    [east-12,block.v-1.2,true],
+  ];
+  const beds=(region.capeCoreBeds??=[]);
+  for(const [pIdx,[pu,pv,alongU]] of planterCandidates.entries()){
+    if(pu<west+3.5||pu>east-3.5||pv<north+4.5||pv>south-4.5)continue;
+    const hw=alongU?1.35:.62,hd=alongU?.62:1.35;
+    // Keep clear of all building lots (including terrace margins), doors, and block stairs
+    const hitsLot=lots.some(l=>pu+hw>l.left-1.45&&pu-hw<l.right+1.45&&pv+hd>l.north-1.45&&pv-hd<l.south+1.45);
+    const hitsDoor=lots.some(l=>Math.hypot(pu-l.doorU,pv-l.doorV)<4.2);
+    const hitsStair=stairs.some(st=>pu+hw>st.u0-1.2&&pu-hw<st.u1+1.2&&pv+hd>v0-1.2&&pv-hd<v1+1.2);
+    if(hitsLot||hitsDoor||hitsStair)continue;
+    const py=pavingLevel(pu,pv);
+    const [cx,,cz]=capeCorePoint(pu,pv,py);
+    const bedPoly=([[pu-hw,pv-hd],[pu+hw,pv-hd],[pu+hw,pv+hd],[pu-hw,pv+hd]] as XZ[])
+      .map(([uu,vv])=>xz(capeCorePoint(uu,vv,0)));
+    beds.push(bedPoly);
+    region.trees.push([cx,cz]);
+    // Raised Mediterranean limestone planter box + dark soil cap (batched in decoration)
+    region.furniture?.push(
+      {id:`cape-passage-planter-${id}-${pIdx}`,kind:"paving",variant:0,tint:"#b7b1a4",
+        center:[cx,py+.22,cz],size:[hw*2,0.48,hd*2],yaw:capeCoreYaw},
+      {id:`cape-passage-soil-${id}-${pIdx}`,kind:"paving",variant:0,tint:"#3c3429",
+        center:[cx,py+.455,cz],size:[hw*2-.24,0.06,hd*2-.24],yaw:capeCoreYaw},
+    );
+  }
 }
 
 /** Survey a compact bench outside each perimeter street. That bench is the

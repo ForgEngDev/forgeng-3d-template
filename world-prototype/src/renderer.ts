@@ -5,6 +5,7 @@ import {isSignPanel} from "./motorwaySign.ts";
 import {furnishMotorway} from "./motorwayNetwork.ts";
 import {citySignPanels} from "./cityFixtureMeshes.ts";
 import {cityAdvertising} from "./cityAdvertising.ts";
+import {createCityVideoScreens,type CityVideoScreens} from "./cityVideoScreens.ts";
 import {lakeWaterTag} from "./lakeBasin.ts";
 import {signPages} from "./motorwaySignAtlas.ts";
 import {streamWork} from "./workSlices.ts";
@@ -200,6 +201,7 @@ export class WorldRenderer {
   private curtainAtlases=new Map<string,ReturnType<typeof curtainAtlas>>();
   private signTextures:GPUTexture[]=[];
   private adSignMaterials:{setEmissive(n:number):void}[]=[];
+  private videoScreens?:CityVideoScreens;
   private spillMaps:GPUTexture[]=[];
   constructor(private readonly waterfrontFinish=true,private season:Season="summer"){}
   private staging=true;
@@ -221,6 +223,7 @@ export class WorldRenderer {
     this.roomLight?.setEmissive(time==="night"?0.85:0.6);
     this.distantRoomLight?.setEmissive(time==="night"?.85:time==="dusk"?.6:0);
     for(const mat of this.adSignMaterials)mat.setEmissive(time==="night"?.95:time==="day"?.08:.55);
+    this.videoScreens?.setTime(time);
     this.vehicleMaterials?.setLights(time!=="day");
     this.vehicles?.setLightsOn(time!=="day");
     this.show();
@@ -349,6 +352,7 @@ export class WorldRenderer {
       }
     }
     if(this.layers.roads)this.updateAircraft?.(performance.now()/1000);
+    if(this.layers.roads)this.videoScreens?.update(performance.now()/1000,eye);
     if(this.layers.roads)this.updateCityFixtures?.(eye,trafficTime);
     const dx=target[0]-eye[0],dy=target[1]-eye[1],dz=target[2]-eye[2],len=Math.hypot(dx,dy,dz)||1;
     const groundVisible=this.layers.terrain&&!this.layers.slope;
@@ -1805,6 +1809,13 @@ export class WorldRenderer {
       ];
     }
     const ads=cityAdvertising(world,walkGrid?.surveyed?walkFromGrid(walkGrid.surveyed,true,96):undefined,t);
+    const videoScreens=createCityVideoScreens(world,scene.getEngine().getDevice());
+    this.videoScreens=videoScreens;
+    if(videoScreens){
+      this.signTextures.push(videoScreens.texture);
+      const vsMesh=await batch(surfaceGeometry(videoScreens.mesh,false),"roads","#ffffff",undefined,undefined,true);
+      if(vsMesh){videoScreens.apply(vsMesh);videoScreens.setTime(this.time);}
+    }
     const panels=[...furniture.filter(isSignPanel),...citySignPanels(fixtures),...ads.panels];
     for(const page of signPages(panels,scene.getEngine().getDevice())){
       this.signTextures.push(page.texture);
@@ -1821,7 +1832,7 @@ export class WorldRenderer {
         }
       }
     }
-    const decoration: BuildingPart[] = [...furniture.filter(p=>!isSignPanel(p)&&!separateLenses.has(p)),...ads.frames];
+    const decoration: BuildingPart[] = [...furniture.filter(p=>!isSignPanel(p)&&!separateLenses.has(p)),...ads.frames,...(videoScreens?.frames??[])];
     for (const wall of world.retainingWalls) {
       const dx = wall.end[0] - wall.start[0],
         dz = wall.end[1] - wall.start[1];
@@ -2369,6 +2380,7 @@ export class WorldRenderer {
     this.motorwayTraffic=undefined;
     for(const texture of this.signTextures)texture.destroy();
     this.adSignMaterials=[];
+    this.videoScreens=undefined;
     this.streetLights?.destroy();for(const texture of this.spillMaps) texture.destroy();
     this.tunnelIllumination?.destroy();this.boreMaterials?.destroy();
     this.motorwayFence?.destroy();

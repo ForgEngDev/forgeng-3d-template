@@ -5,19 +5,22 @@ import {compileTownModel,type TownModel,type TownPart} from "./townArchitecture.
 import {sitePoint,type TownSite} from "./townPlan.ts";
 import {CAPE_WALK_LIFT} from "./cityPavement.ts";
 
-type Spec=[floors:number,form:"rectangle"|"u"|"l"|"stepped"];
+type Spec=[floors:number,form:"rectangle"|"u"|"l"|"stepped",glass?:boolean];
 const specs={
   tall:[44,"stepped"],high:[36,"u"],middle:[28,"rectangle"],inner:[22,"stepped"],low:[16,"rectangle"],
   ridge:[12,"l"],north:[10,"u"],neighborhood:[8,"rectangle"],east:[9,"rectangle"],town:[7,"l"],
   court:[5,"u"],coast:[4,"rectangle"],station:[3,"rectangle"],
+  glassTall:[44,"stepped",true],glassHigh:[36,"u",true],glassMid:[28,"rectangle",true],
+  glassInner:[22,"stepped",true],glassLow:[16,"l",true],glassRidge:[12,"u",true],
 } satisfies Record<string,Spec>;
 type ModelKey=keyof typeof specs;
 const designs:Record<string,ModelKey|ModelKey[]>={
-  C:["high","middle","tall","middle"],G:["tall","middle","high","middle"],
-  D:["inner","low","inner","low"],E:["inner","low","inner","low"],
-  H:"north",I:"neighborhood",J:"ridge",K:"north",
-  L:["east","town","east","town"],M:["court","station","court","coast"],
-  N:["east","town","east","town"],O:["court","coast","court","coast"],
+  C:["glassHigh","middle","tall","glassMid"],G:["glassTall","middle","high","glassMid"],
+  D:["glassInner","low","inner","glassLow"],E:["inner","glassLow","glassInner","low"],
+  H:["north","glassRidge","north","ridge"],I:["neighborhood","glassRidge","neighborhood","east"],
+  J:["glassRidge","ridge","glassLow","ridge"],K:["north","north","glassRidge","town"],
+  L:["east","town","glassRidge","town"],M:["court","station","court","coast"],
+  N:["glassRidge","town","east","town"],O:["court","coast","court","coast"],
   P:"neighborhood",Q:"town",R:"court",S:"court",
 };
 
@@ -30,14 +33,14 @@ export function capeCoreModelKey(id:string){
 export function capeCoreModel(id:string){
   const key=capeCoreModelKey(id);
   if(!key)return undefined;
-  const [floors,form]=specs[key];
-  return capeCoreCatalogModel(floors,form);
+  const [floors,form,glass]=specs[key];
+  return capeCoreCatalogModel(floors,form,"",Boolean(glass));
 }
 
-export function capeCoreCatalogModel(floors:number,form:Spec[1],facadeTint=""){
-  const catalog=getBuildingsApi().generateCatalog("large",921,{family:floors>=12?"tower":"office",floors,form,urbanGrid:"6x4",
+export function capeCoreCatalogModel(floors:number,form:Spec[1],facadeTint="",glass=false){
+  const catalog=getBuildingsApi().generateCatalog("large",921,{family:glass||floors>=12?"tower":"office",floors,form,urbanGrid:"6x4",
     slope:0,clearance:350,basement:true,basementFloors:2,attic:false,yard:false});
-  const model=compileTownModel(catalog,"plain",{includeFoundation:true,includeBasement:true,catalogFacade:true,facadeTint});
+  const model=compileTownModel(catalog,glass?"vhjldck":"plain",{includeFoundation:true,includeBasement:true,catalogFacade:!glass,facadeTint});
   const halfW=model.width/2,halfD=model.depth/2;
   model.envelope!.plates=[[[-halfW,-halfD],[halfW,-halfD],[halfW,halfD],[-halfW,halfD]]];
   // Keep the visible basement face in every LOD. The cladding wraps the

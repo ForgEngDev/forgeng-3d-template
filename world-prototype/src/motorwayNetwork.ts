@@ -214,7 +214,7 @@ export function furnishMotorway(roads:Road[],cities:Settlement[],terrain:Terrain
       codesByNode.set(node,codes);
     }
   }
-  const labels:Record<string,string>={cape:"RT",terraces:"TERASE",gardens:"VRTOVI",south:"JUŽNA LUKA",east:"ISTOČNI GRAD",bay:"ZALIV",north:"SEVERNI BREG"};
+  const labels:Record<string,string>={cape:"CAPE",terraces:"TERRACES",gardens:"GARDENS",south:"SOUTH HARBOR",east:"EAST TOWN",bay:"BAY",north:"NORTH RIDGE"};
   const signs:BuildingPart[]=[];
   const roadEdge=corridorDistance(roads.map(r=>({points:r.points,width:r.width+(r.motorway&&!r.motorwayCode?7.5:0)})),20);
   function groundSign(x:number,z:number,y:number,dx:number,dz:number,face:SignFace,id:string){
@@ -413,7 +413,7 @@ export function furnishMotorway(roads:Road[],cities:Settlement[],terrain:Terrain
       if(!ramps.length)continue;
       const station=dir===1?length:0,f=line.frame(station);
       const lateral=(r:Road)=>{const p=r.points[0];return dir*((p[2]-f.p[2])*f.dx-(p[0]-f.p[0])*f.dz);};
-      const destinations=ramps.sort((a,b)=>lateral(a)-lateral(b)).map(r=>r.id.includes("-north-")?"A1  SEVER":"A1  OBALA");
+      const destinations=ramps.sort((a,b)=>lateral(a)-lateral(b)).map(r=>r.id.includes("-north-")?"A1  NORTH":"A1  COAST");
       for(const distance of [1000,500,150,0]){
         if(distance>=length)continue;
         const face:SignFace={kind:"fork",distance,route:"A4",destinations};

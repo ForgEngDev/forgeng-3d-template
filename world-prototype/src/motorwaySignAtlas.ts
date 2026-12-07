@@ -40,18 +40,18 @@ function paintAd(ctx:CanvasRenderingContext2D,face:Extract<SignFace,{kind:"billb
   };
   if(face.kind==="billboard"){
     const specs:[string,string,string,string,string,string][]=[
-      ["#0e3b6e","#1ea3d8","#ffffff","OBALA AIR","Direktni letovi · Mediteran & Evropa","#ffd166"],
-      ["#0b1628","#123f63","#47f0ff","SOLAR EV","100% Električni · 680 km domet","#ffffff"],
-      ["#b83227","#f28c28","#fff7e6","JADRAN JAZZ","Letnji festival · Riva 20:00","#ffd966"],
-      ["#f3efe6","#e6dfd0","#1d2126","MUZEJ MODERNE","Savremena arhitektura · Izložba","#d63b2f"],
-      ["#0d3d2f","#1b7a56","#ffffff","CAPE ARENA","Veliki derbi · Subota 19:00","#a8ff60"],
-      ["#321259","#a31d7b","#ffffff","ADRIA 5G+","Najbrža optička & mobilna mreža","#5ce1e6"],
-      ["#0a5c6b","#2ab7ca","#ffffff","MARINA LUX","Jahte, jedrenje & vezovi · Centar","#f6d365"],
-      ["#361d14","#6b3c26","#fff3e0","CAFFÈ RIVIERA","Pravi jutarnji espresso na obali","#f4a261"],
-      ["#15171c","#2a2e38","#f2d28b","ATELJE MODA","Nova kolekcija · Jesen / Zima","#ffffff"],
-      ["#0f3542","#1e6478","#ffffff","OBALA BANK","Pametno bankarstvo bez granica","#72efdd"],
-      ["#2d523c","#6b9c6e","#f8f5ec","BOTANIKA SPA","Wellness & termalni bazeni","#f2e8cf"],
-      ["#101935","#273b7a","#ffc857","GRAND CINEMA","Premijere u IMAX formatu","#ffffff"],
+      ["#0e3b6e","#1ea3d8","#ffffff","OBALA AIR","Direct Flights · Europe & Med","#ffd166"],
+      ["#0b1628","#123f63","#47f0ff","SOLAR EV","100% Electric · 680 km Range","#ffffff"],
+      ["#b83227","#f28c28","#fff7e6","HARBOR JAZZ","Summer Festival · Pier 8 PM","#ffd966"],
+      ["#f3efe6","#e6dfd0","#1d2126","MODERN MUSEUM","Contemporary Art · Exhibition","#d63b2f"],
+      ["#0d3d2f","#1b7a56","#ffffff","CAPE ARENA","Championship · Saturday 7 PM","#a8ff60"],
+      ["#321259","#a31d7b","#ffffff","COAST 5G+","Ultra-Fast Fiber & Mobile","#5ce1e6"],
+      ["#0a5c6b","#2ab7ca","#ffffff","MARINA LUX","Yachts, Sailing & Berths","#f6d365"],
+      ["#361d14","#6b3c26","#fff3e0","RIVIERA COFFEE","Artisan Morning Espresso","#f4a261"],
+      ["#15171c","#2a2e38","#f2d28b","SOL ATELIER","New Collection · Fall / Winter","#ffffff"],
+      ["#0f3542","#1e6478","#ffffff","CAPE BANK","Smart Banking Everywhere","#72efdd"],
+      ["#2d523c","#6b9c6e","#f8f5ec","BOTANICA SPA","Wellness & Thermal Pools","#f2e8cf"],
+      ["#101935","#273b7a","#ffc857","GRAND CINEMA","Now Playing in IMAX","#ffffff"],
     ];
     const [c0,c1,fg,title,sub,accent]=specs[((face.id%specs.length)+specs.length)%specs.length];
     const g=ctx.createLinearGradient(0,0,cellW,cellH);
@@ -71,18 +71,18 @@ function paintAd(ctx:CanvasRenderingContext2D,face:Extract<SignFace,{kind:"billb
     ctx.globalAlpha=1;
   }else if(face.kind==="shopSign"){
     const specs:[string,string,string,string][]=[
-      ["#182738","#f7efe0","#e8a84a","CAFFÈ MARINA"],
-      ["#f5f1e8","#1c2229","#c93b2b","GALERIJA OBALA"],
-      ["#7a2224","#fff6ea","#f2c166","BISTRO ADRIA"],
-      ["#c97b36","#fff9ee","#3b2110","PEKARA ZORA"],
-      ["#16695a","#ffffff","#7ce8c2","APOTEKA CENTAR"],
-      ["#1e2736","#ffffff","#4ecdc4","OPTIKA VIZURA"],
-      ["#264059","#f8f1e5","#e9b44c","KNJIŽARA LUKA"],
-      ["#1b1c20","#f0d591","#f0d591","ATELJE SOL"],
-      ["#4f1d2e","#f9efe6","#d9a05b","VINOTEKA RT"],
-      ["#2a333d","#ffffff","#ff6b4a","STUDIO FORMA"],
-      ["#10455b","#ffffff","#56cfe1","BANKA JADRAN"],
-      ["#1c2e28","#f3e4c3","#d4af37","HOTEL RIVIERA"],
+      ["#182738","#f7efe0","#e8a84a","MARINA COFFEE"],
+      ["#f5f1e8","#1c2229","#c93b2b","COASTAL GALLERY"],
+      ["#7a2224","#fff6ea","#f2c166","ADRIA BISTRO"],
+      ["#c97b36","#fff9ee","#3b2110","SUNRISE BAKERY"],
+      ["#16695a","#ffffff","#7ce8c2","CENTRAL PHARMACY"],
+      ["#1e2736","#ffffff","#4ecdc4","VISION OPTICS"],
+      ["#264059","#f8f1e5","#e9b44c","HARBOR BOOKS"],
+      ["#1b1c20","#f0d591","#f0d591","SOL ATELIER"],
+      ["#4f1d2e","#f9efe6","#d9a05b","CAPE WINE BAR"],
+      ["#2a333d","#ffffff","#ff6b4a","FORMA STUDIO"],
+      ["#10455b","#ffffff","#56cfe1","PACIFIC BANK"],
+      ["#1c2e28","#f3e4c3","#d4af37","RIVIERA HOTEL"],
     ];
     const [bg,fg,accent,name]=specs[((face.id%specs.length)+specs.length)%specs.length];
     ctx.fillStyle=bg;ctx.fillRect(0,0,cellW,cellH);
@@ -92,14 +92,14 @@ function paintAd(ctx:CanvasRenderingContext2D,face:Extract<SignFace,{kind:"billb
     label(name,136,66,30,204,"center");
   }else{
     const specs:[string,string,string,string,string,string][]=[
-      ["#152238","#26466d","#ffffff","TEATAR","OBALA · 20:00","#f4b942"],
-      ["#7b1e2b","#b83b3b","#fff8ee","FILHARMONIJA","KONCERT · PETAK","#ffd166"],
-      ["#0e5c52","#1c9c87","#ffffff","METRO M1","CENTAR · LUKA","#a8f9ff"],
-      ["#f4efe6","#e3dac9","#1b2028","EXPO 2026","DIZAJN & MORE","#d93829"],
-      ["#1b242c","#2c3a47","#f2d28b","HOTEL GRAND","ROOFTOP BAR","#ffffff"],
-      ["#2d1647","#64258c","#ffffff","KINO CENTAR","PREMIJERE","#ff6b9d"],
-      ["#0b4f6c","#1985a1","#ffffff","FESTIVAL","MORA · RIVA","#ffe066"],
-      ["#243b2e","#467355","#f7f4ea","GALERIJA","ULAZ SLOBODAN","#d4e09b"],
+      ["#152238","#26466d","#ffffff","THEATRE","TONIGHT · 8:00 PM","#f4b942"],
+      ["#7b1e2b","#b83b3b","#fff8ee","PHILHARMONIC","FRIDAY CONCERT","#ffd166"],
+      ["#0e5c52","#1c9c87","#ffffff","METRO M1","CENTER · HARBOR","#a8f9ff"],
+      ["#f4efe6","#e3dac9","#1b2028","EXPO 2026","DESIGN & COAST","#d93829"],
+      ["#1b242c","#2c3a47","#f2d28b","GRAND HOTEL","ROOFTOP BAR","#ffffff"],
+      ["#2d1647","#64258c","#ffffff","CITY CINEMA","NOW PLAYING","#ff6b9d"],
+      ["#0b4f6c","#1985a1","#ffffff","SEA FESTIVAL","WATERFRONT","#ffe066"],
+      ["#243b2e","#467355","#f7f4ea","ART GALLERY","FREE ENTRY","#d4e09b"],
     ];
     const [c0,c1,fg,top,bot,accent]=specs[((face.id%specs.length)+specs.length)%specs.length];
     const g=ctx.createLinearGradient(0,0,0,cellH);
@@ -204,7 +204,7 @@ function paint(ctx:CanvasRenderingContext2D,face:SignFace){
     }
     ctx.fillRect(27,44,202,9);ctx.fillRect(51,50,8,15);ctx.fillRect(197,50,8,15);
   }else if(face.kind==="remaining"){
-    label("Još",128,34,32,205);label(face.distance+" m",128,86,44,216);
+    label("Next",128,34,32,205);label(face.distance+" m",128,86,44,216);
   }else if(face.kind==="tunnel"){
     // White tunnel silhouette with the road converging through its dark opening.
     ctx.fillRect(28,15,200,72);ctx.fillStyle="#232a2e";
