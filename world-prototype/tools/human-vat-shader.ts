@@ -43,11 +43,22 @@ export function humanVatShader(source: string): string {
     }
   `.replace(/\s+/g, " ").trim();
   const sigReplacement = "fn vs_main(input:VertexInput,@builtin(instance_index)instanceIndex:u32,@builtin(vertex_index)vertexIndex:u32)->VertexOutput{";
-  return (
+  let out = (
     source.slice(0, si) +
     sigReplacement +
     source.slice(si + sig.length, fi) +
     vatBlock +
     source.slice(fi + fallback.length)
   );
+  // Prevent VAT's surfaceMode=7 from triggering ForgeNG's triplanar slope projection
+  // or anti-tiling sampleSurfaceMap in standard-instanced.main.wgsl's fs_main.
+  const triplanar = "if(inst.surfaceGridEnable>1.5){";
+  const blendCall = "makeSurfaceBlend(uv,inst.surfaceGridEnable,surfaceLod)";
+  if (out.split(triplanar).length !== 2 || out.split(blendCall).length !== 2) {
+    throw new Error("ForgeNG instanced fragment surfaceGridEnable layout changed for VAT");
+  }
+  out = out
+    .replace(triplanar, "if(inst.surfaceGridEnable>1.5&&inst.surfaceGridEnable<6.5){")
+    .replace(blendCall, "makeSurfaceBlend(uv,select(inst.surfaceGridEnable,0.0,inst.surfaceGridEnable>6.5&&inst.surfaceGridEnable<7.5),surfaceLod)");
+  return out;
 }

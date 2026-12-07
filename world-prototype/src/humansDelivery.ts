@@ -9,9 +9,9 @@ import {humanFaceUvs,humanFinish,strandUvs,type EyeReference} from "./humanSurfa
 
 export const HUMANS_API_RELEASE="2.7.0";
 export const HUMANS_API_PATH=`humans-api/${HUMANS_API_RELEASE}/`;
-export const HUMAN_DETAIL_DISTANCE=14;
-const humanDetailPreloadDistance=20;
-const humanDetailCapacity=6;
+export const HUMAN_DETAIL_DISTANCE=22;
+const humanDetailPreloadDistance=30;
+const humanDetailCapacity=10;
 const white=[1,1,1,1];
 type Part=HumansApi.HumanPart|HumansApi.GroomingPart;
 type Color=readonly number[];
