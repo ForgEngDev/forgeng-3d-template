@@ -108,9 +108,9 @@ export class ForestLod {
   update(eye:ArrayLike<number>,fx:number,fy:number,fz:number,focal:number,outsideSphere:OutsideSphere,shadowReach:number){
     const {near,middle,far}=this.levels;
     const counts=[near.count,middle.count,far.count];
-    // Fade in screen space so the hero keeps its shape while the camera leaves the crown.
-    const nearStart=this.detailedCrown?112:64,nearFull=this.detailedCrown?205:112;
-    const middleStart=this.detailedCrown?22:15,middleFull=this.detailedCrown?48:38;
+    // Fade in screen space across a wide band so crown swaps dissolve smoothly without popping.
+    const nearStart=this.detailedCrown?88:52,nearFull=this.detailedCrown?235:132;
+    const middleStart=this.detailedCrown?16:12,middleFull=this.detailedCrown?58:46;
     for(const cell of this.cells){
       const x=cell.x-eye[0],y=cell.y-eye[1],z=cell.z-eye[2],depth=x*fx+y*fy+z*fz;
       const r=cell.radius+cell.height*shadowReach+4;

@@ -201,7 +201,8 @@ export async function townRenderer<T extends TownBatch>(region:Region,
     const radius=Math.hypot(halfX,halfZ),midY=(top+low)/2;
     return {low,top,midY,halfX,halfZ,radius,sphere:Math.hypot((top-low)/2,radius)};
   });
-  const cellSize=160,nearDistance=65,nearExit=76,middleDistance=162,middleExit=185;
+  const cellSize=160,nearFadeStart=54,nearFadeEnd=72,middleFadeStart=142,middleFadeEnd=168;
+  const nearExit=nearFadeEnd+4,middleExit=middleFadeEnd+6;
   function neighbourhood(radius:number){
     const cells=new Map<string,number[]>();
     for(const [id,site] of sites.entries()){
@@ -229,7 +230,7 @@ export async function townRenderer<T extends TownBatch>(region:Region,
   for(const shape of shapes){
     const counts=usage.map(m=>({near:m.near.get(shape)??0,far:m.far.get(shape)??0,sky:m.skyline.get(shape)??0}));
     function extra(cells:typeof close,tier:"near"|"far"){
-      const gains=counts.map((n,v)=>({v,gain:n[tier]-n.sky})).filter(n=>n.gain>0);
+      const gains=counts.map((n,v)=>({v,gain:n[tier]})).filter(n=>n.gain>0);
       if(gains.length<2)return gains.length?gains[0].gain*cells.peaks[gains[0].v]:0;
       let maximum=0;
       for(const cell of cells.counts){
@@ -246,14 +247,21 @@ export async function townRenderer<T extends TownBatch>(region:Region,
     const b=await create(geometry,finish,capacity,skins.get(geometry));
     if(b) batches.set(shape,b);
   }
-  const active=sites.map(()=>({tier:-1,slots:new Int32Array(0),doors:undefined as Float32Array|undefined}));
-  const reverse=new Map<T,{site:Int32Array;part:Int32Array}>();
+  const active=sites.map(()=>({
+    tier:-1,slots:new Int32Array(0),
+    blendTier:-1,blendSlots:new Int32Array(0),
+    fade:0,doors:undefined as Float32Array|undefined,
+  }));
+  const reverse=new Map<T,{site:Int32Array;part:Int32Array;blend:Uint8Array}>();
   const matrix=new Float32Array(16),rotation=sites.map(s=>[Math.cos(s.yaw),Math.sin(s.yaw)]);
   const parts=(id:number,tier:number)=>{
     const index=sites[id].model,name=tier===3?"inside":tier===2?"near":tier===1?"far":"skyline";
     return templates[index][name]??=prepare(renderModels[index][name],models[index].facade);
   };
-  function write(b:T,slot:number,id:number,p:ReturnType<typeof parts>[number]){
+  const primaryAlpha=(id:number)=>active[id].blendTier>=0?-(1+active[id].fade/16):1;
+  const blendAlpha=(id:number)=>-(3+active[id].fade/16);
+  const rgba=[1,1,1,1];
+  function write(b:T,slot:number,id:number,p:ReturnType<typeof parts>[number],alpha=1){
     let [c,s]=rotation[id];
     const site=sites[id],origin=site.origin;
     let translateX=origin[0],translateZ=origin[2];
@@ -271,38 +279,80 @@ export async function townRenderer<T extends TownBatch>(region:Region,
     }
     matrix[12]+=translateX;matrix[13]+=origin[1];matrix[14]+=translateZ;
     const finish=finishes[id];
-    setInstance(b.mesh,slot,matrix,p.flatRoof?finish.roof:p.paint?finish.tint:p.color);
+    const col=p.flatRoof?finish.roof:p.paint?finish.tint:p.color;
+    rgba[0]=col[0];rgba[1]=col[1];rgba[2]=col[2];rgba[3]=alpha;
+    setInstance(b.mesh,slot,matrix,rgba);
   }
   const touched=new Set<T>();
-  function remove(id:number){
-    const state=active[id];
-    if(state.tier<0)return;
-    const old=parts(id,state.tier);
+  function removeTier(id:number,tier:number,slots:Int32Array){
+    if(tier<0)return;
+    const old=parts(id,tier);
     for(let j=old.length-1;j>=0;j--){
       const b=batches.get(variants[siteVariants[id]].keys.get(old[j].shape)!);if(!b)continue;
-      const ref=reverse.get(b)!,slot=state.slots[j],tail=--b.count;
+      const ref=reverse.get(b)!,slot=slots[j],tail=--b.count;
       if(slot!==tail){
-        const owner=ref.site[tail],part=ref.part[tail];
-        ref.site[slot]=owner;ref.part[slot]=part;active[owner].slots[part]=slot;
-        write(b,slot,owner,parts(owner,active[owner].tier)[part]);
+        const owner=ref.site[tail],part=ref.part[tail],isBlend=ref.blend[tail];
+        ref.site[slot]=owner;ref.part[slot]=part;ref.blend[slot]=isBlend;
+        if(isBlend){
+          active[owner].blendSlots[part]=slot;
+          write(b,slot,owner,parts(owner,active[owner].blendTier)[part],blendAlpha(owner));
+        }else{
+          active[owner].slots[part]=slot;
+          write(b,slot,owner,parts(owner,active[owner].tier)[part],primaryAlpha(owner));
+        }
       }
       touched.add(b);
     }
   }
-  function add(id:number,tier:number){
-    const list=parts(id,tier),state=active[id];state.tier=tier;
-    if(state.slots.length!==list.length)state.slots=new Int32Array(list.length);
+  function remove(id:number){
+    const state=active[id];
+    if(state.blendTier>=0)removeTier(id,state.blendTier,state.blendSlots);
+    if(state.tier>=0)removeTier(id,state.tier,state.slots);
+    state.tier=-1;state.blendTier=-1;state.fade=0;
+  }
+  function addTier(id:number,tier:number,isBlend:boolean,alpha:number){
+    const list=parts(id,tier),state=active[id];
+    let slots=isBlend?state.blendSlots:state.slots;
+    if(slots.length!==list.length){
+      slots=new Int32Array(list.length);
+      if(isBlend)state.blendSlots=slots;else state.slots=slots;
+    }
     list.forEach((p,j)=>{
       const b=batches.get(variants[siteVariants[id]].keys.get(p.shape)!);if(!b)return;
       let ref=reverse.get(b);
       if(!ref || b.count>=ref.site.length){
-        const count=Math.max(256,2*(ref?.site.length??0)),site=new Int32Array(count),part=new Int32Array(count);
-        if(ref){site.set(ref.site);part.set(ref.part);}
-        ref={site,part};reverse.set(b,ref);
+        const count=Math.max(256,2*(ref?.site.length??0)),site=new Int32Array(count),part=new Int32Array(count),blend=new Uint8Array(count);
+        if(ref){site.set(ref.site);part.set(ref.part);blend.set(ref.blend);}
+        ref={site,part,blend};reverse.set(b,ref);
       }
-      const slot=b.count++;ref.site[slot]=id;ref.part[slot]=j;state.slots[j]=slot;
-      write(b,slot,id,p);touched.add(b);
+      const slot=b.count++;ref.site[slot]=id;ref.part[slot]=j;ref.blend[slot]=isBlend?1:0;slots[j]=slot;
+      write(b,slot,id,p,alpha);touched.add(b);
     });
+  }
+  function add(id:number,tier:number,blendTier:number,fade:number){
+    const state=active[id];
+    state.tier=tier;state.blendTier=blendTier;state.fade=fade;
+    addTier(id,tier,false,primaryAlpha(id));
+    if(blendTier>=0)addTier(id,blendTier,true,blendAlpha(id));
+  }
+  function refreshFade(id:number,fade:number){
+    const state=active[id];
+    state.fade=fade;
+    const pAlpha=primaryAlpha(id),bAlpha=blendAlpha(id);
+    if(state.tier>=0){
+      const list=parts(id,state.tier);
+      for(let j=0;j<list.length;j++){
+        const b=batches.get(variants[siteVariants[id]].keys.get(list[j].shape)!);
+        if(b){write(b,state.slots[j],id,list[j],pAlpha);touched.add(b);}
+      }
+    }
+    if(state.blendTier>=0){
+      const list=parts(id,state.blendTier);
+      for(let j=0;j<list.length;j++){
+        const b=batches.get(variants[siteVariants[id]].keys.get(list[j].shape)!);
+        if(b){write(b,state.blendSlots[j],id,list[j],bAlpha);touched.add(b);}
+      }
+    }
   }
   const districts=new Map<string,number[]>();
   sites.forEach(({origin:[x,,z]},id)=>{
@@ -327,10 +377,16 @@ export async function townRenderer<T extends TownBatch>(region:Region,
     return {ids,x,y,z,radius,keep,top};
   });
   const tiers=new Int8Array(sites.length);
+  const blendTiers=new Int8Array(sites.length);
+  const fades=new Uint8Array(sites.length);
   const nearbyDoors=new Set<number>();
+  function fadeStep(distance:number,lo:number,hi:number){
+    const t=Math.max(0,Math.min(1,(distance-lo)/(hi-lo)));
+    return Math.round(16*t*t*(3-2*t));
+  }
   return (eye:ArrayLike<number>,outside?:(x:number,y:number,z:number,r:number)=>boolean,shadowReach=2.5,walking=false,visitor?:{id:number;position:ArrayLike<number>})=>{
     const doorChanges=new Set<number>(),departed=new Set(nearbyDoors);
-    tiers.fill(-1);
+    tiers.fill(-1);blendTiers.fill(-1);fades.fill(0);
     function classify(i:number){
       const [x,y,z]=sites[i].origin,b=bounds[sites[i].model],dx=x-eye[0],dz=z-eye[2];
       const groundDistanceSq=dx*dx+dz*dz;
@@ -338,7 +394,7 @@ export async function townRenderer<T extends TownBatch>(region:Region,
       const margin=active[i].tier<0?12:28;
       if(outside && groundDistanceSq>(b.radius+b.top*shadowReach+nearExit)**2 &&
         outside(x,y+b.midY,z,b.sphere+b.top*shadowReach+margin))return;
-      const [c,s]=rotation[i],model=models[sites[i].model],prior=active[i].tier;
+      const [c,s]=rotation[i],model=models[sites[i].model];
       const u=-dx*c-dz*s,v=dx*s-dz*c,h=eye[1]-y;
       const distance=Math.hypot(Math.max(0,Math.abs(u)-b.halfX),Math.max(0,Math.abs(v)-b.halfZ),
         Math.max(0,b.low-h,h-b.top));
@@ -348,7 +404,27 @@ export async function townRenderer<T extends TownBatch>(region:Region,
       // and beyond the directional shadow cascade reach (460 m) they cannot cast visible shadows.
       const offscreenShadowOnly=!enclosed && !!outside && distance>16 && outside(x,y+b.midY,z,b.sphere+margin);
       if(offscreenShadowOnly && groundDistanceSq>460**2)return;
-      tiers[i]=enclosed?3:offscreenShadowOnly?0:distance<=(prior>=2?nearExit:nearDistance)?2:distance<=(prior>=1?middleExit:middleDistance)?1:0;
+      if(enclosed){
+        tiers[i]=3;
+      }else if(offscreenShadowOnly){
+        tiers[i]=0;
+      }else if(distance<=nearFadeStart){
+        tiers[i]=2;
+      }else if(distance<nearFadeEnd){
+        const step=fadeStep(distance,nearFadeStart,nearFadeEnd);
+        if(step<=0)tiers[i]=2;
+        else if(step>=16)tiers[i]=1;
+        else{tiers[i]=2;blendTiers[i]=1;fades[i]=step;}
+      }else if(distance<=middleFadeStart){
+        tiers[i]=1;
+      }else if(distance<middleFadeEnd){
+        const step=fadeStep(distance,middleFadeStart,middleFadeEnd);
+        if(step<=0)tiers[i]=1;
+        else if(step>=16)tiers[i]=0;
+        else{tiers[i]=1;blendTiers[i]=0;fades[i]=step;}
+      }else{
+        tiers[i]=0;
+      }
       const arrival=visitor?.id===i?visitor.position:undefined;
       if((walking && distance<4.4 || arrival) && model.entries?.length){
         departed.delete(i);
@@ -381,17 +457,25 @@ export async function townRenderer<T extends TownBatch>(region:Region,
     }
     // Retire all outgoing slots before allocating the new neighbourhood.
     const changed:number[]=[];
-    tiers.forEach((tier,id)=>{if(tier!==active[id].tier){remove(id);changed.push(id);}});
+    tiers.forEach((tier,id)=>{
+      const state=active[id];
+      if(tier!==state.tier || blendTiers[id]!==state.blendTier){
+        remove(id);changed.push(id);
+      }else if(fades[id]!==state.fade){
+        refreshFade(id,fades[id]);
+      }
+    });
     for(const id of changed){
       doorChanges.delete(id);
-      if(tiers[id]<0)active[id].tier=-1;else add(id,tiers[id]);
+      if(tiers[id]>=0)add(id,tiers[id],blendTiers[id],fades[id]);
     }
     for(const id of doorChanges){
       if(active[id].tier<0)continue;
+      const pAlpha=primaryAlpha(id);
       for(const [j,p] of parts(id,active[id].tier).entries()){
         if(p.entry===undefined)continue;
         const b=batches.get(variants[siteVariants[id]].keys.get(p.shape)!);
-        if(b)write(b,active[id].slots[j],id,p);
+        if(b)write(b,active[id].slots[j],id,p,pAlpha);
       }
     }
     if(changed.length && showGlass)showGlass(sites.flatMap(({model},id)=>

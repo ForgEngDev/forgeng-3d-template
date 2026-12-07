@@ -29,11 +29,12 @@ export function clipCascadeCasters<T extends ShadowBatch>(
   let changed=false;
   for(const batch of full){
     const {mesh,instanceCount,instanceOffset}=batch;
-    if(mesh.frustumCulled===false||!mesh.getWorldBounds||
-      (mesh.getAuthoritativeAlphaCutoff?.()??mesh.getAlphaCutoff?.()??0)>0){result.push(batch);continue;}
+    if(mesh.frustumCulled===false||!mesh.getWorldBounds){result.push(batch);continue;}
+    const masked=(mesh.getAuthoritativeAlphaCutoff?.()??mesh.getAlphaCutoff?.()??0)>0;
+    const margin=masked?2.5:.5;
     const bounds=mesh.getWorldBounds();
     const [x,y,z,radius]=[bounds[0],bounds[1],bounds[2],bounds[3]];
-    if(radius>0 && [x,y,z,radius].every(Number.isFinite) && outsideSphere(x,y,z,radius+.5)){
+    if(radius>0 && [x,y,z,radius].every(Number.isFinite) && outsideSphere(x,y,z,radius+margin)){
       changed=true;continue;
     }
     if(batch.indexed!==true||instanceCount===undefined||instanceOffset===undefined){result.push(batch);continue;}
