@@ -105,7 +105,7 @@ fn reflectedMesh(q:vec3f,v:vec3f,h:vec3f,kind:i32,limit:f32)->vec2f {
   let id=kind-2;
   let start=select(vec2i(128*(id%8),1160+27*(id/8)),vec2i(0,1592+64*(kind-130)),tree);
   let width=select(128,1024,tree);
-  for(var i=0;i<193;i++){
+  for(var i=0;i<36;i++){
     if(t>=end || any(cell<vec3i(0)) || any(cell>=vec3i(resolution))){break;}
     let address=cell.x+resolution*(cell.y+resolution*cell.z);
     let texel=textureLoad(emissiveTexture,start+vec2i((address/4)%width,(address/4)/width),0);
@@ -137,7 +137,7 @@ fn localReflection(ray:vec3f,p:vec3f,limit:f32)->vec4f {
   let stride=16.*abs(inverse);
   var hit=end;
   var color=vec3f(0.);
-  for(var i=0;i<14;i++){
+  for(var i=0;i<8;i++){
     if(t>=hit || any(cell<vec2i(0)) || any(cell>=vec2i(12))){break;}
     let bucket=localReflectionPair(2+cell.x+12*cell.y);
     for(var j=0;j<bucket.y;j+=2){
@@ -252,7 +252,7 @@ fn cityLight(ray:vec3f,p:vec3f,host:vec2f,foot:f32,spread:f32,reflectActors:bool
       hit=ground.x;surface=i32(ground.y);
     }
   }
-  for(var iter=0;iter<30;iter++){
+  for(var iter=0;iter<18;iter++){
     if(any(cell<vec2i(0)) || any(cell>=vec2i(grid)) || begin>=min(990.,hit)){break;}
     let end=min(min(edge.x,edge.y),990.);
     let bucket=cityRecord(cell.x+grid*cell.y);

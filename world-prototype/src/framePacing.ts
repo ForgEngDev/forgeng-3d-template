@@ -77,7 +77,7 @@ export class FramePacing {
     this.steady=!uneven&&mean<budget*1.035?this.steady+1:0;
     if((this.slow>=3 || this.uneven>=2) && this.scale>.80){
       this.scale=Math.max(.80,Math.round(this.scale*100-10)/100);
-      this.slow=0;this.uneven=0;this.steady=0;this.retryAfter=Math.min(90,this.retryAfter*2);
+      this.slow=0;this.uneven=0;this.steady=0;this.retryAfter=Math.min(24,this.retryAfter*2);
     }else if(this.steady>=this.retryAfter && this.scale<this.maxScale){
       this.scale=Math.min(this.maxScale,Math.round(this.scale*100+10)/100);
       this.steady=0;

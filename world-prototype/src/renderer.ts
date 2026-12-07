@@ -283,7 +283,7 @@ export class WorldRenderer {
   private lastViewProjection=new Float32Array(16);
   private lastEye = [Infinity, Infinity, Infinity];
   readonly streetVisibility=new StreetVisibility();
-  private readonly trimShadowInstances=new URLSearchParams(location.search).get("shadowInstances")==="1";
+  private readonly trimShadowInstances=new URLSearchParams(location.search).get("shadowInstances")!=="0";
   updateVegetation(camera:SceneCamera, walking:boolean, viewportHeight:number,shadowExtent=144,rider?:MotorwayVehicle,showRider=false,drivingPosition?:XZ,treeViewportHeight=viewportHeight) {
     const {position:eye,target,viewProjectionMatrix,projectionMatrix}=camera;
     pavementTrial?.setEye(eye,this.terrain);
@@ -812,10 +812,11 @@ export class WorldRenderer {
         }
         bucket.cars.push(car);
       });
-      const sharedRoadBatches=new Map<string,VehicleModelBatch>();
       if(motorway){
         this.motorwayTraffic=motorway;
-        const capacity=48;
+        const nearCapacity=16;
+        const farCapacity=48;
+        const nearDistSq=75**2;
         const colors=TRAFFIC_PAINT_PALETTE.map(color=>vehicles.paintRgba(color));
         const trailerColors=["#e3e1d9","#d5d8dc","#c7d1d6","#d9cfc2","#cbd4cf","#e0ded5","#b8c0c4","#d4c8b4"].map(color=>vehicles.paintRgba(color));
         const motorwaySpecs:{kind:VehicleKind;seed:number;part:"body"|"tractor"|"trailer"}[]=[];
@@ -824,16 +825,26 @@ export class WorldRenderer {
           motorwaySpecs.push({kind,seed,part:"body"});
         for(const seed of VEHICLE_SEEDS.tractor)motorwaySpecs.push({kind:"tractor",seed,part:"tractor"});
         for(const seed of VEHICLE_SEEDS.trailer)motorwaySpecs.push({kind:"trailer",seed,part:"trailer"});
-        type MotorwayBatch={batch:VehicleModelBatch;part:"body"|"tractor"|"trailer";cityCount:number;slot:number;owners:MotorwayVehicle[]};
+        type MotorwayBatch={
+          batch:VehicleModelBatch;
+          farBatch?:VehicleModelBatch;
+          part:"body"|"tractor"|"trailer";
+          slot:number;
+          farSlot:number;
+          owners:MotorwayVehicle[];
+          farOwners:MotorwayVehicle[];
+        };
         const streams=new Map<string,MotorwayBatch>();
         for(const spec of motorwaySpecs){
-          const key=`${spec.kind}:${spec.seed}`,cityCount=grouped.get(key)?.cars.length??0;
+          const key=`${spec.kind}:${spec.seed}`;
           const group=await vehicles.createModelBatch(spec.kind,spec.seed,{
-            capacity:cityCount+capacity,glassCapacity:capacity,trafficLights:true,animateWheels:true,
+            capacity:nearCapacity,glassCapacity:nearCapacity,trafficLights:true,animateWheels:true,lod:"near",
           });
           if(!group)continue;
-          streams.set(key,{batch:group,part:spec.part,cityCount,slot:0,owners:[]});
-          if(cityCount)sharedRoadBatches.set(key,group);
+          const farGroup=await vehicles.createModelBatch(spec.kind,spec.seed,{
+            capacity:farCapacity,castShadows:false,trafficLights:true,animateWheels:false,lod:"far",
+          });
+          streams.set(key,{batch:group,farBatch:farGroup,part:spec.part,slot:0,farSlot:0,owners:[],farOwners:[]});
         }
         const assignments=new WeakMap<MotorwayVehicle,{bodyKey?:string;tractorKey?:string;trailerKey?:string}>();
         let nextVariant=0;
@@ -863,26 +874,35 @@ export class WorldRenderer {
           for(const car of motorway.cars){
             if(car===rider?!showRider:!car.active)continue;
             const [x,y,z]=motorway.point(car),distance=(x-eye[0])**2+(y-eye[1])**2+(z-eye[2])**2;
-            // Leave room for near vehicle shadows at the edge of frame.
-            const renderRange=retained.has(car)?2850:2500;
-            if(distance<=renderRange**2&&(distance<=120**2||!outside(x,y+1,z,30)))visible.push({car,distance});
+            const renderRange=retained.has(car)?2400:2100;
+            if(distance<=renderRange**2&&(distance<=90**2||!outside(x,y+1,z,24)))visible.push({car,distance});
           }
           retained.clear();
           for(const {car} of visible)retained.add(car);
           visible.sort((a,b)=>Number(b.car===rider)-Number(a.car===rider)||a.distance-b.distance);
           const now=performance.now()/1000;
-          for(const s of streams.values())s.slot=0;
-          const place=(s:MotorwayBatch,car:MotorwayVehicle,paint:readonly number[],direction:TurnSignal|undefined)=>{
-            if(s.slot>=capacity)return;
-            // City vehicles fill a fixed prefix in the opaque batch. The motorway's glass has independent slots.
-            const slot=s.slot++,index=s.cityCount+slot,pose=motorway.matrix(car,s.part),motion=motorway.wheelMotion(car,s.part);
-            this.gatherReflections?.vehicle(pose,s.batch.asset,paint);
-            if(s.owners[slot]===car){
-              vehicles.setInstancePose(s.batch,index,pose,undefined,motion,slot);
-              vehicles.setTrafficLamps(s.batch,index,car.braking,direction);
-            }else{
-              vehicles.writeDynamicSlot(s.batch,index,pose,paint,motion,car.braking,direction,slot);
-              s.owners[slot]=car;
+          for(const s of streams.values()){s.slot=0;s.farSlot=0;}
+          const place=(s:MotorwayBatch,car:MotorwayVehicle,distance:number,paint:readonly number[],direction:TurnSignal|undefined)=>{
+            const pose=motorway.matrix(car,s.part);
+            if(distance<=nearDistSq&&s.slot<nearCapacity){
+              const slot=s.slot++,motion=motorway.wheelMotion(car,s.part);
+              this.gatherReflections?.vehicle(pose,s.batch.asset,paint);
+              if(s.owners[slot]===car){
+                vehicles.setInstancePose(s.batch,slot,pose,undefined,motion,slot);
+                vehicles.setTrafficLamps(s.batch,slot,car.braking,direction);
+              }else{
+                vehicles.writeDynamicSlot(s.batch,slot,pose,paint,motion,car.braking,direction,slot);
+                s.owners[slot]=car;
+              }
+            }else if(s.farBatch&&s.farSlot<farCapacity){
+              const slot=s.farSlot++;
+              if(s.farOwners[slot]===car){
+                vehicles.setInstancePose(s.farBatch,slot,pose);
+                vehicles.setTrafficLamps(s.farBatch,slot,car.braking,direction);
+              }else{
+                vehicles.writeDynamicSlot(s.farBatch,slot,pose,paint,undefined,car.braking,direction);
+                s.farOwners[slot]=car;
+              }
             }
           };
           for(const {car,distance} of visible){
@@ -891,15 +911,18 @@ export class WorldRenderer {
             const paint=colors[car.tint%colors.length];
             if(assigned.bodyKey){
               const s=streams.get(assigned.bodyKey);
-              if(s)place(s,car,paint,direction);
+              if(s)place(s,car,distance,paint,direction);
             }else{
               const tractor=assigned.tractorKey?streams.get(assigned.tractorKey):undefined;
-              if(tractor)place(tractor,car,paint,direction);
+              if(tractor)place(tractor,car,distance,paint,direction);
               const trailer=assigned.trailerKey?streams.get(assigned.trailerKey):undefined;
-              if(trailer)place(trailer,car,trailerColors[car.tint%trailerColors.length],direction);
+              if(trailer)place(trailer,car,distance,trailerColors[car.tint%trailerColors.length],direction);
             }
           }
-          for(const s of streams.values())resizeVehicleBatch(s.batch,s.cityCount+s.slot,s.slot);
+          for(const s of streams.values()){
+            resizeVehicleBatch(s.batch,s.slot,s.slot);
+            if(s.farBatch)resizeVehicleBatch(s.farBatch,s.farSlot);
+          }
         };
         this.headlampSources.push((eye,outside,out,rider)=>{
           const maxDistSq=vehicleBeamVisibilityDistance**2;
@@ -919,27 +942,47 @@ export class WorldRenderer {
       }
       if(traffic){
         this.capeTraffic=traffic;
-        const streams:{kind:VehicleKind;batch:VehicleModelBatch;cars:typeof traffic.cars;
-          poses:Float32Array[];paints:number[][];changed:{edge:number;d:number;turning:boolean}[]}[]=[];
-        for(const [key,{kind,seed,paintable,cars}] of grouped){
+        const cityNearDistSq=65**2;
+        const cityMaxDistSq=950**2;
+        const streams:{
+          kind:VehicleKind;
+          batch:VehicleModelBatch;
+          farBatch?:VehicleModelBatch;
+          cars:typeof traffic.cars;
+          poses:Float32Array[];
+          paints:[number,number,number,number][];
+          changed:{edge:number;d:number;turning:boolean}[];
+          nearOwners:(typeof traffic.cars[number]|undefined)[];
+          farOwners:(typeof traffic.cars[number]|undefined)[];
+        }[]=[];
+        for(const [, {kind,seed,paintable,cars}] of grouped){
           const poses=cars.map(traffic.matrix);
-          const shared=sharedRoadBatches.get(key);
-          const group=shared?{...shared,glass:await vehicles.createGlassBatch(shared.asset,poses)}:await vehicles.createModelBatch(kind,seed,{
-            matrices:poses,
-            paints:paintable?cars.map(c=>c.paint):undefined,
+          const group=await vehicles.createModelBatch(kind,seed,{
+            capacity:cars.length,
             trafficLights:true,
             animateWheels:true,
+            lod:"near",
           });
           if(!group)continue;
-          if(shared){
-            const defaultPaint=vehicles.paintRgba(shared.asset.defaultPaint);
-            cars.forEach((car,index)=>vehicles.writeDynamicSlot(group,index,poses[index],paintable?vehicles.paintRgba(car.paint):defaultPaint));
-            resizeVehicleBatch(group,cars.length);
-            sharedVariants++;
-            sharedMeshes+=1+Number(!!shared.paint)+shared.wheels.reduce((count,wheel)=>count+1+Number(!!wheel.caliper),0);
-          }
-          streams.push({kind,batch:group,cars,poses,paints:cars.map(car=>rgb(paintable?car.paint:group.asset.defaultPaint)),
-            changed:cars.map(()=>({edge:-1,d:-Infinity,turning:false}))});
+          const farGroup=await vehicles.createModelBatch(kind,seed,{
+            capacity:cars.length,
+            castShadows:false,
+            trafficLights:true,
+            animateWheels:false,
+            lod:"far",
+          });
+          const defaultRgba=vehicles.paintRgba(group.asset.defaultPaint);
+          streams.push({
+            kind,
+            batch:group,
+            farBatch:farGroup,
+            cars,
+            poses,
+            paints:cars.map(car=>paintable?vehicles.paintRgba(car.paint):defaultRgba),
+            changed:cars.map(()=>({edge:-1,d:-Infinity,turning:false})),
+            nearOwners:[],
+            farOwners:[],
+          });
         }
         const walkers=traffic.pedestrians;
         const taxi=cab=hotel&&walkers?await quayCab(vehicles,hotel.taxiPose):undefined;
@@ -1033,20 +1076,46 @@ export class WorldRenderer {
             figures.end();
             if(atHotel){updateCase?.();contacts?.update();}
           }
-          for(const {batch:group,cars,poses,paints,changed} of streams){
-            cars.forEach((car,i)=>{
+          for(const s of streams){
+            const {batch:group,farBatch,cars,poses,paints,changed,nearOwners,farOwners}=s;
+            let nearSlot=0,farSlot=0;
+            for(let i=0;i<cars.length;i++){
+              const car=cars[i];
               const old=changed[i];
               if(old.edge!==car.edge||old.turning!==car.turning||Math.abs(old.d-car.d)>=.018){
                 old.edge=car.edge;old.turning=car.turning;old.d=car.d;
                 poses[i]=traffic.matrix(car);
-                vehicles.setInstancePose(group,i,poses[i],undefined,traffic.wheelMotion(car));
               }
               const pose=poses[i];
-              this.gatherReflections?.vehicle(pose,group.asset,paints[i]);
-              const near=(pose[12]-eye[0])**2+(pose[13]-eye[1])**2+(pose[14]-eye[2])**2<=230**2;
-              const direction=near?signals.visible(car,traffic.turnSignal(car),now):undefined;
-              vehicles.setTrafficLamps(group,i,car.braking,direction);
-            });
+              const dx=pose[12]-eye[0],dy=pose[13]-eye[1],dz=pose[14]-eye[2];
+              const distSq=dx*dx+dy*dy+dz*dz;
+              if(distSq>cityMaxDistSq)continue;
+              if(distSq>45**2&&outside(pose[12],pose[13]+1,pose[14],18))continue;
+              const direction=distSq<=230**2?signals.visible(car,traffic.turnSignal(car),now):undefined;
+              if(distSq<=cityNearDistSq||!farBatch){
+                const slot=nearSlot++;
+                const motion=traffic.wheelMotion(car);
+                this.gatherReflections?.vehicle(pose,group.asset,paints[i]);
+                if(nearOwners[slot]===car){
+                  vehicles.setInstancePose(group,slot,pose,undefined,motion,slot);
+                  vehicles.setTrafficLamps(group,slot,car.braking,direction);
+                }else{
+                  vehicles.writeDynamicSlot(group,slot,pose,paints[i],motion,car.braking,direction,slot);
+                  nearOwners[slot]=car;
+                }
+              }else{
+                const slot=farSlot++;
+                if(farOwners[slot]===car){
+                  vehicles.setInstancePose(farBatch,slot,pose);
+                  vehicles.setTrafficLamps(farBatch,slot,car.braking,direction);
+                }else{
+                  vehicles.writeDynamicSlot(farBatch,slot,pose,paints[i],undefined,car.braking,direction);
+                  farOwners[slot]=car;
+                }
+              }
+            }
+            resizeVehicleBatch(group,nearSlot,nearSlot);
+            if(farBatch)resizeVehicleBatch(farBatch,farSlot);
           }
         };
         this.headlampSources.push((eye,outside,out)=>{
@@ -1545,8 +1614,8 @@ export class WorldRenderer {
       await surfaceBatches("tunnelDividers","#bab3a1",mesh=>{mineral(mesh);finish.apply(mesh,false);},"roads",true);
       await surfaceBatches("tunnelAsphalt","#ffffff",mesh=>{this.motorwaySurface!.apply(mesh,true);finish.apply(mesh,false);});
     }
-    await surfaceBatches("safetyRail","#ffffff",mesh=>applySurface(mesh,{color:"#9ca5aa",metallic:.58,roughness:.38}),"roads",true);
-    await surfaceBatches("sidewalkGuards","#ffffff",mesh=>applySurface(mesh,{color:sidewalkGuardColor,metallic:.38,roughness:.55}),"roads",true);
+    await surfaceBatches("safetyRail","#ffffff",mesh=>applySurface(mesh,{color:"#9ca5aa",metallic:.58,roughness:.38}),"roads",false);
+    await surfaceBatches("sidewalkGuards","#ffffff",mesh=>applySurface(mesh,{color:sidewalkGuardColor,metallic:.38,roughness:.55}),"roads",false);
     if(surfaces.boundaryFence.length){
       this.motorwayFence=motorwayFenceMaterial(scene.getEngine().getDevice());
       await surfaceBatches("boundaryFence","#ffffff",mesh=>this.motorwayFence!.apply(mesh));
@@ -1746,8 +1815,9 @@ export class WorldRenderer {
         // balcony contact in its vertices. Apply the field to plain skins too.
         const bakedSurface=geometry&&!shape.startsWith("contact-box-");
         const finishedGeometry=bakedSurface&&finish===proceduralFacadeFinish&&!("tangents" in geometry)?facadeWeathering(geometry):geometry;
+        const castsShadow=finish!=="door-glazing"&&finish!=="window-sashes"&&finish!=="interior-lining";
         const mesh=await batch(finishedGeometry??(shape==="cube"?"cube":prismGeometry(shape as NonNullable<BuildingPart["shape"]>)),
-          "buildings","#ffffff",[],undefined,finish!=="door-glazing",true,capacity);
+          "buildings","#ffffff",[],undefined,castsShadow,true,capacity);
         if(!mesh)return;
         facadeGlassTrial?.track(mesh,finish);
         if(finish==="skyline-bays"){

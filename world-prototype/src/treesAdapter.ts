@@ -222,7 +222,7 @@ function pushAssetSurfaces(
   ];
   for (const [packed, texture, treesFinish] of layers) {
     if (!packed || packed.indices.length === 0) continue;
-    const crown = tier === "middle" && texture === "trees-foliage" && detailedCrowns.some(value => value === kind)
+    const crown = tier === "middle" && texture === "trees-foliage" && hasDetailedTreeCrown(kind)
       ? simplifyForestCrown(packed, asset.obalaScale, kind === "fir" || kind === "pine" ? 3 : 6)
       : packed;
     let mesh:GeometryData=toNativeUnits(crown, asset.obalaScale, crown.skipTangentGeneration);

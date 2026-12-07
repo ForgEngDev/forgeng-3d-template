@@ -7,7 +7,7 @@ import { rgb } from "../../src/scene/materials.ts";
 import {roadBeamProfile,roadBeamSlope,type RoadLightSolids} from "./headlampOcclusion.ts";
 import type {V3} from "./contracts.ts";
 
-export const VEHICLES_API_VERSION = "1.4.0";
+export const VEHICLES_API_VERSION = "1.5.0";
 
 export type VehicleCategory = "Passenger" | "Commercial" | "Maritime" | "Aviation";
 export type VehicleKind =
@@ -37,6 +37,7 @@ export type VehicleKind =
   | "airliner";
 
 export type VehicleAssetMode = "traffic" | "hero";
+export type VehicleLod = "near" | "mid" | "far";
 
 export interface PackedVehicleMesh {
   readonly positions: Float32Array;
@@ -109,7 +110,7 @@ export interface VehiclesApiModule {
   readonly VEHICLE_CATALOG: readonly VehicleCatalogEntry[];
   listVehicles(filter?: { category?: VehicleCategory; brand?: string; kind?: VehicleKind }): readonly VehicleCatalogEntry[];
   getVehicleSpec(kind: VehicleKind): VehicleCatalogEntry;
-  getVehicleAsset(kind: VehicleKind, seed?: number, options?: { mode?: VehicleAssetMode; animateWheels?: boolean }): VehicleAsset;
+  getVehicleAsset(kind: VehicleKind, seed?: number, options?: { mode?: VehicleAssetMode; animateWheels?: boolean; lod?: VehicleLod }): VehicleAsset;
   createVehicleMaterials(device: GPUDevice): VehicleMaterialController;
   rgb(hex: string): [number, number, number];
   vehicleFinishUv(finish: "brakeLamp" | "turnSignalLeft" | "turnSignalRight"): number;
@@ -306,8 +307,8 @@ export class ObalaVehicleAdapter {
     return cached;
   }
 
-  getAsset(kind: VehicleKind, seed: number, animateWheels = false): VehicleAsset {
-    return this.api.getVehicleAsset(kind, seed, { mode: "traffic", animateWheels });
+  getAsset(kind: VehicleKind, seed: number, animateWheels = false, lod: VehicleLod = "near"): VehicleAsset {
+    return this.api.getVehicleAsset(kind, seed, { mode: "traffic", animateWheels, lod });
   }
 
   get modelPreparationMs(){return this.assetPreparationMs;}
@@ -342,11 +343,13 @@ export class ObalaVehicleAdapter {
       castShadows?: boolean;
       trafficLights?: boolean;
       animateWheels?: boolean;
+      lod?: VehicleLod;
       asset?: VehicleAsset;
     } = {},
   ): Promise<VehicleModelBatch | undefined> {
     const started=performance.now();
-    const asset = options.asset ?? this.getAsset(kind, seed, options.animateWheels);
+    const lod = options.lod ?? "near";
+    const asset = options.asset ?? this.getAsset(kind, seed, lod === "near" && !!options.animateWheels, lod);
     this.assetPreparationMs+=performance.now()-started;
     const castShadows = options.castShadows ?? true;
     const deferred = options.capacity !== undefined;
@@ -408,7 +411,7 @@ export class ObalaVehicleAdapter {
       const mountMatrices = (subset: readonly WheelMount[]) => matrices?.flatMap((body) =>
         subset.map(({ pivot }) => wheelMatrix(new Float32Array(16), body, pivot, 0, 0)));
       const tyres = await this.registerMesh(rotating as unknown as GeometryData, mountMatrices(mounts),
-        undefined, castShadows, deferred, capacity * mounts.length);
+        undefined, false, deferred, capacity * mounts.length);
       if (!tyres) return undefined;
       this.materials.apply(tyres.mesh, false, false);
       const frontCaliper = caliper && steered.length

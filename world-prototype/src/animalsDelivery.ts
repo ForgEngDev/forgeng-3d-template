@@ -408,7 +408,11 @@ export async function createForestWildlife(
 
         // Only upload GPU matrices & animated vertices when within 240m & inside camera frustum
         const visible = distEyeSq <= 240 * 240 && !outside(a.x, y + 0.8, a.z, 2.2);
-        if (!visible) continue;
+        if (!visible) {
+          if (a.mesh.getInstanceCount() !== 0) a.mesh.setInstanceCount(0);
+          continue;
+        }
+        if (a.mesh.getInstanceCount() !== 1) a.mesh.setInstanceCount(1);
 
         const fy = terrain.surface(a.x, a.z);
         const fwdY = terrain.surface(a.x + Math.cos(a.yaw) * 0.6, a.z - Math.sin(a.yaw) * 0.6);
