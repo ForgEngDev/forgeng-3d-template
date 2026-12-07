@@ -162,7 +162,7 @@ export function landscapeWind(source:string) {
     const region=/@vertex fn vs_shadow_masked\([^}]+?let worldNormal=normalize\(normalMatrix\*input.normal\);let worldPos4=inst.worldMatrix\*vec4<f32>\(input.position,1\.0\);/;
     if(!camera || !region.test(code))throw Error("ForgeNG masked shadow layout changed");
     code=code.replace(region,pass=>camera+pass.replace("let worldNormal=","var worldNormal=").replace("let worldPos4=","var worldPos4=")+
-      "if(material.advanced1.z>1.5){"+deformation("input.position","let normalBefore=worldNormal;worldNormal="+tiltedNormal+";","worldPos4")+"}");
+      "if(material.advanced1.z>1.5 && distance(inst.worldMatrix[3].xyz,camera.position)<60.){"+deformation("input.position","let normalBefore=worldNormal;worldNormal="+tiltedNormal+";","worldPos4")+"}");
   }
   return {code,map:null};
 }

@@ -27,9 +27,9 @@ export function facadeReflections(code:string,expectedInstanced?:number){
         if(abs(in.uv.x-${vehicleFinishUv("glass")})<.001){
           let upward=normalize(vec3f(ray.x,abs(ray.y)+.06,ray.z));
           var glow=citySky(upward,1.85)*mix(vec3f(.42,.48,.52),vec3f(1.),smoothstep(-.35,.12,ray.y));
-          if(distToCamera<160. && foot<1.){
+          if(distToCamera<95. && foot<1.){
             let probe=cityLight(ray,in.worldPos+paneN*.08,vec2f(1e6),foot,spread,false);
-            glow=mix(glow,probe,.72*(1.-smoothstep(90.,160.,distToCamera)));
+            glow=mix(glow,probe,.72*(1.-smoothstep(55.,95.,distToCamera)));
           }
           let faceOn=clamp(dot(V,paneN),0.,1.);
           let reflectance=mix(.38,.92,pow(1.-faceOn,3.));

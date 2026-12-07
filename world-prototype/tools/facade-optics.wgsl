@@ -52,8 +52,7 @@ fn palmSurface(o:vec3f,d:vec3f,near:f32,far:f32,count:u32)->vec2f {
   let triangles=palmWord(1u);let vertices=palmWord(2u);let mask=palmWord(3u);
   let inv=1./citySafe(d);
   var best=vec2f(far,0.);var node=0u;
-  loop{
-    if(node>=count){break;}
+  for(var step=0u;step<48u&&node<count;step++){
     let at=4u+5u*node;
     let x=palmPair(palmWord(at));let y=palmPair(palmWord(at+1u));let z=palmPair(palmWord(at+2u));
     let a=(2.*vec3f(x.x,y.x,z.x)-1.00006-o)*inv;
@@ -196,8 +195,8 @@ fn reflectedGround(p:vec3f,ray:vec3f,limit:f32)->vec2f {
   let start=reflectedGroundCell(p.xz);
   if(start.z==0.){return vec2f(1000.,-1.);}
   var previous=.12;
-  for(var i=0;i<16;i++){
-    let t=min(limit,previous+6.);
+  for(var i=0;i<12;i++){
+    let t=min(limit,previous+8.);
     let point=p+ray*t;
     let cell=reflectedGroundCell(point.xz);
     if(cell.z==0.){break;}
@@ -205,7 +204,7 @@ fn reflectedGround(p:vec3f,ray:vec3f,limit:f32)->vec2f {
       var left=previous;
       var right=t;
       var surface=cell.y;
-      for(var j=0;j<5;j++){
+      for(var j=0;j<3;j++){
         let mid=(left+right)*.5;
         let sample=p+ray*mid;
         let ground=reflectedGroundCell(sample.xz);
