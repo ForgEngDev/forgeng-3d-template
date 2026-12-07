@@ -511,7 +511,7 @@ export class WorldRenderer {
     let lastYield = performance.now();
     const scheduler=(globalThis as typeof globalThis & {scheduler?:{yield():Promise<void>}}).scheduler;
     const yieldFrame = async () => {
-      if (performance.now() - lastYield > 4) {
+      if (performance.now() - lastYield > 24) {
         if(scheduler?.yield)await scheduler.yield();
         else await new Promise((resolve) => setTimeout(resolve, 0));
         lastYield = performance.now();
@@ -577,7 +577,7 @@ export class WorldRenderer {
         const common=rgb(color);
         for(let i=0;i<matrices.length;i++){
           setInstance(mesh,i,matrices[i],[...(colors?rgb(colors[i]):common),1]);
-          if((i & 255)===255)await yieldFrame();
+          if((i & 1023)===1023)await yieldFrame();
         }
       }
       await yieldFrame();
