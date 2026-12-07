@@ -1,7 +1,7 @@
 import {getBuildingsApi} from "./buildingsApiAdapter.ts";
 import {insideCapeCore,capeCoreLocal,capeCorePoint} from "./capeCoreStreets.ts";
 import {terraceGrade} from "./capeCoreTerraces.ts";
-import {cityWalkWidth,isCityStreet} from "./cityPavement.ts";
+import {CAPE_WALK_LIFT,cityWalkWidth,isCityStreet} from "./cityPavement.ts";
 import type {Road,V3,World,XZ} from "./contracts.ts";
 import {clamp,grade,inside,mix,polygonsOverlap,random,seedOf,segment} from "./math.ts";
 import type {PeninsulaBlock} from "./peninsulaPlan.ts";
@@ -175,25 +175,47 @@ export function applyCapeGardenHeights(world:World){
     if(clearance.some(c=>!limits(capeCoreLocal(c))||insideCapeCore(c))||
       occupied(clearance,corridors,1.6)||occupied(clearance,siteObstacles,2.6))return;
     const gradeSamples=[...pad,centre].map(([x,z])=>terrain.surface(x,z));
-    const floor=clamp(gradeSamples.at(-1)!,p[1]-.72,p[1]+1.12);
+    const floor=clamp(gradeSamples.at(-1)!,p[1]-.25,p[1]+1.12);
     if(gradeSamples.some(h=>Math.abs(floor-h)>5.6||h<world.settings.water+1.5))return;
-    site.origin[1]=floor;
+    site.origin[1]=floor-m.entryHeight;
     const entry=sitePoint(site,...m.entry),projection=segment(entry[0],entry[1],a,b),along=point(a,b,projection.t);
     const curb:XZ=[along[0]+nx*walkEdge,along[2]+nz*walkEdge];
-    const walk:V3[]=[[entry[0],floor+m.entryHeight,entry[1]],[curb[0],along[1]+.15,curb[1]]];
+    const curbY=along[1]+CAPE_WALK_LIFT;
+    const landingRun=Math.min(.85,Math.hypot(curb[0]-entry[0],curb[1]-entry[1])*.35);
+    const dirX=(curb[0]-entry[0])/(Math.hypot(curb[0]-entry[0],curb[1]-entry[1])||1);
+    const dirZ=(curb[1]-entry[1])/(Math.hypot(curb[0]-entry[0],curb[1]-entry[1])||1);
+    const landingPt:V3=[entry[0]+dirX*landingRun,floor,entry[1]+dirZ*landingRun];
+    const walk:V3[]=landingRun>.25?[[entry[0],floor,entry[1]],landingPt,[curb[0],curbY,curb[1]]]:[[entry[0],floor,entry[1]],[curb[0],curbY,curb[1]]];
+    const walkWidth=house?1.75:2.05;
+    if(!road.surveyedSidewalk)site.frontage={points:walk,width:walkWidth};
     r.sites.push(site);r.walks.push(walk);
     const reserved=obstacle(clearance);
     siteObstacles.push(reserved);newPads.push(reserved);
     const {w,e,n,s}=bounds(pad);
-    world.earthworks.push({id,kind:"pad",points:[[centre[0],floor,centre[1]]],footprint:pad,
+    world.earthworks.push({id,kind:"pad",points:[[centre[0],floor-.075,centre[1]]],footprint:pad,
       halfWidth:Math.max(centre[0]-w,e-centre[0]),halfDepth:Math.max(centre[1]-n,s-centre[1]),
       blend:3.7,surfaceStep:1,operation:"cut-fill"});
     if(road.surveyedSidewalk){
       const sideOf=([x,y,z]:V3,k:number):V3=>[x+dx*k,y,z+dz*k];
-      const apron=[sideOf(walk[1],-.92),sideOf(walk[1],.92),sideOf(walk[0],.92),sideOf(walk[0],-.92)];
-      (r.capeCoreAprons??=[]).push(apron);
-      world.earthworks.push(terraceGrade(id+"-walk-0",apron[0],apron[1],apron[2],.7),
-        terraceGrade(id+"-walk-1",apron[0],apron[2],apron[3],.7));
+      const doorEnd=walk[0],landEnd=walk.length===3?walk[1]:walk[0],curbEnd=walk.at(-1)!;
+      if(walk.length===3){
+        const flat=[sideOf(doorEnd,-.92),sideOf(doorEnd,.92),sideOf(landEnd,.92),sideOf(landEnd,-.92)];
+        const ramp=[sideOf(curbEnd,-.92),sideOf(curbEnd,.92),sideOf(landEnd,.92),sideOf(landEnd,-.92)];
+        (r.capeCoreAprons??=[]).push(flat,ramp);
+        world.earthworks.push(terraceGrade(id+"-walk-f0",flat[0],flat[1],flat[2],.7),
+          terraceGrade(id+"-walk-f1",flat[0],flat[2],flat[3],.7),
+          terraceGrade(id+"-walk-0",ramp[0],ramp[1],ramp[2],.7),
+          terraceGrade(id+"-walk-1",ramp[0],ramp[2],ramp[3],.7));
+      }else{
+        const apron=[sideOf(curbEnd,-.92),sideOf(curbEnd,.92),sideOf(doorEnd,.92),sideOf(doorEnd,-.92)];
+        (r.capeCoreAprons??=[]).push(apron);
+        world.earthworks.push(terraceGrade(id+"-walk-0",apron[0],apron[1],apron[2],.7),
+          terraceGrade(id+"-walk-1",apron[0],apron[2],apron[3],.7));
+      }
+    }else{
+      world.earthworks.push({id:id+"-walk",kind:"access",
+        points:walk.map(([x,y,z],idx):V3=>[x,idx===walk.length-1?along[1]:y-.075,z]),
+        halfWidth:walkWidth/2+.60,blend:1.9,operation:"cut-fill"});
     }
     const yard=box(site,m.width/2+(house?4.3:3.2),m.depth/2+(house?5.8:3.6));
     blocks.push({district:gardenHeightsId,use:house?"garden":"residential",polygon:yard});

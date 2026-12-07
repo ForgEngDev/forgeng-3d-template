@@ -6,7 +6,7 @@ import {metroTrack,type TransitBlock} from "./urbanTransit.ts";
 /** Distances in metres from the original civic landmark on this scale of island. */
 export const metroRadii={core:460,urban:2450};
 export function metroCentre(region:Region):XZ|undefined{
-  const site=region.sites.find(s=>s.frontStreet?.startsWith("cape-")&&region.models[s.model].family==="supertall");
+  const site=region.sites.find(s=>s.frontStreet?.startsWith("cape-")&&region.models[s.model]?.family==="supertall");
   const p=site?.origin??region.settlements?.find(c=>c.id==="cape")?.focus;
   if(p)return [p[0],p[2]];
 }

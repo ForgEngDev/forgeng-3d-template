@@ -10,7 +10,7 @@ import {prepareSetbackCourts} from "./setbackCourt.ts";
 import {prepareUrbanBlockGrades} from "./urbanBlockGrade.ts";
 import {urbanFoundationWalls} from "./urbanFoundations.ts";
 import {fitUrbanBuildLines} from "./urbanBuildLines.ts";
-import {hasCivicInfrastructure} from "./civicInfrastructure.ts";
+import {capeCoreWalkPatches,hasCivicInfrastructure} from "./civicInfrastructure.ts";
 import {Terrain} from "./terrain.ts";
 import type {TownModel} from "./townArchitecture.ts";
 import {localPoint,sitePoint,type TownSite} from "./townPlan.ts";
@@ -276,27 +276,75 @@ export function applyUrbanFrontages(world:World,terrain?:Terrain){
     site.yaw=yaw;
     unfitted.push(index);
   }
+  // Retire stale pre-existing lot pads/entries for regraded sites so an earlier
+  // survey pad at a different height cannot fight the new urban-frontage pad.
+  const regradedSites=joins.filter(j=>edits.includes(j.pad)||Math.abs(j.threshold[1]-j.original)>.04);
+  if(regradedSites.length){
+    const padBins=cells<{origin:XZ;entry:XZ;pad:Earthwork}>();
+    for(const j of regradedSites){
+      const o=xz(j.site.origin),e=xz(j.threshold);
+      padBins.insert({origin:o,entry:e,pad:j.pad},Math.min(o[0],e[0])-2,Math.min(o[1],e[1])-2,Math.max(o[0],e[0])+2,Math.max(o[1],e[1])+2);
+    }
+    const ensurePads=new Set<Earthwork>();
+    world.earthworks=world.earthworks.filter(e=>{
+      if(e.id.startsWith("urban-frontage-"))return true;
+      const p=e.points[0];
+      if(!p)return true;
+      const nearby=padBins.at(p[0],p[2]);
+      if(!nearby.length)return true;
+      if(e.kind==="pad"&&e.id.includes("-pad-")){
+        const hit=nearby.find(r=>Math.hypot(p[0]-r.origin[0],p[2]-r.origin[1])<.75);
+        if(hit){ensurePads.add(hit.pad);return false;}
+      }
+      if(e.kind==="access"&&e.id.includes("-entry-")){
+        const hit=nearby.find(r=>Math.hypot(p[0]-r.entry[0],p[2]-r.entry[1])<2.2);
+        if(hit)return false;
+      }
+      return true;
+    });
+    for(const pad of ensurePads)if(!edits.includes(pad))edits.push(pad);
+  }
   world.earthworks.push(...edits);
-  prepareSetbackCourts(world);
   // The base mesh interpolates across a native terrain cell, whose vertices
   // may also have contributions from another address in the same block.
   // Resample the assembled sidewalk before fastening each private threshold.
+  const refreshPaved=(t:Terrain)=>{
+    const nextCity=hasCivicInfrastructure(world)?cityPavement(region,planBlockGround(region).alleys,(x,z)=>t.surface(x,z)):undefined;
+    return nextCity?walkFromGrid(packCityWalk(nextCity.surfaces.filter(p=>p.continuous)),true):()=>0;
+  };
   const realized=new Terrain(world.settings,world.earthworks).enableCache();
-  const city=hasCivicInfrastructure(world)?cityPavement(region,planBlockGround(region).alleys,(x,z)=>realized.surface(x,z)):undefined;
-  const paved=city?walkFromGrid(packCityWalk(city.surfaces.filter(p=>p.continuous)),true):()=>0;
+  let paved=refreshPaved(realized);
   const curbLevel=(curb:V3,lift:number,terrain:Terrain)=>paved(curb[0],curb[2])||terrain.surface(curb[0],curb[2])+lift;
   const surveyed=joins.map(({curb,lift})=>curbLevel(curb,lift,realized));
   for(const [i,{site,threshold,curb,original,reach,lift,walk,pad}] of joins.entries()){
     const y=surveyed[i];
     const level=clamp(original,y-reach*approachGrade,y+reach*approachGrade);
     const movement=level-threshold[1];
-    if(Math.abs(movement)>.10&&!edits.includes(pad))world.earthworks.push(pad);
+    if(Math.abs(movement)>.08&&!edits.includes(pad))world.earthworks.push(pad);
     curb[1]=y;
     threshold[1]=level;
     site.origin[1]+=movement;
     walk.points[0][1]=pad.points[0][1]=level-.075;
     walk.points.at(-1)![1]=y-lift;
   }
+  // Prepare setback courts AFTER thresholds match the surveyed sidewalks, and
+  // keep a map by site so later landing/correction shifts update each court pad.
+  const courtsBefore=world.earthworks.length;
+  prepareSetbackCourts(world);
+  const courtBySite=new Map<TownSite,Earthwork>();
+  for(let k=courtsBefore;k<world.earthworks.length;k++){
+    const ew=world.earthworks[k],match=/^urban-entry-court-(\d+)$/.exec(ew.id);
+    if(match){const site=region.sites[Number(match[1])];if(site)courtBySite.set(site,ew);}
+  }
+  const syncCourt=(site:TownSite)=>{
+    const court=courtBySite.get(site),path=site.frontage;
+    if(!court||!path||path.points.length<2)return;
+    const [door,curb]=path.points,dx=curb[0]-door[0],dz=curb[2]-door[2],len=Math.hypot(dx,dz);
+    if(len<.01)return;
+    const slope=(curb[1]-door[1])/len,finish=len-2.4;
+    court.points[0][1]=door[1]+slope*finish/2-.075;
+    court.gradient=[dx/len*slope,dz/len*slope];
+  };
   // Renumber neither the world addresses nor their companion walks during the
   // survey. The declined lots become planted recesses once grading is final.
   const retiredCentres=new Set<string>(),retiredBlocks=new Set<PeninsulaBlock>();
@@ -392,6 +440,7 @@ export function applyUrbanFrontages(world:World,terrain?:Terrain){
       j.curb[1]=height;
       j.walk.points[0][1]=j.pad.points[0][1]=level-.075;
       j.walk.points.at(-1)![1]=height-j.lift;
+      syncCourt(j.site);
       if(!committed.has(j.pad)){world.earthworks.push(j.pad);committed.add(j.pad);}
     }
     if(revised.length)finished=new Terrain(world.settings,world.earthworks).enableCache();
@@ -411,6 +460,9 @@ export function applyUrbanFrontages(world:World,terrain?:Terrain){
     }
     finished=new Terrain(world.settings,world.earthworks).enableCache();
   }
+  // Refresh the assembled sidewalk grid on the finished terrain BEFORE tying
+  // final thresholds, pads, and skewed frontage seams to the rendered sidewalk.
+  paved=refreshPaved(finished);
   // A fine survey can shift the measured back of a narrow sidewalk. Tie the
   // finished floor AND its supporting pad to that elevation before furnishing
   // the facade. Otherwise the earlier pad can project through the final sill.
@@ -422,29 +474,262 @@ export function applyUrbanFrontages(world:World,terrain?:Terrain){
       return Math.abs(support-j.pad.points[0][1])>.012?[{j,support}]:[];
     });
     if(!corrections.length)break;
-    for(const {j,support} of corrections)j.pad.points[0][1]=j.walk.points[0][1]=support;
+    for(const {j,support} of corrections){
+      j.pad.points[0][1]=j.walk.points[0][1]=support;
+      syncCourt(j.site);
+    }
     finished=new Terrain(world.settings,world.earthworks).enableCache();
+    paved=refreshPaved(finished);
   }
-  for(const {site,threshold,curb,original,reach,lift,pad} of joins){
+  for(const {site,threshold,curb,original,reach,lift} of joins){
     const y=curbLevel(curb,lift,finished);
     const level=clamp(original,y-reach*approachGrade,y+reach*approachGrade);
     curb[1]=y;
     site.origin[1]+=level-threshold[1];
     threshold[1]=level;
+    syncCourt(site);
     const road=site.frontStreet&&roadById.get(site.frontStreet);
     if(road)setFrontageSeam(site,road,{surface:(x,z)=>{
       const height=paved(x,z);
       return height?height-lift:finished.surface(x,z);
     }},lift);
-    const stems=urbanFoundationWalls(site,region.models[site.model],finished,pad.id);
-    if(stems.length)(world.retainingWalls??=[]).push(...stems);
   }
   if(joins.length||retiredCentres.size){
     invalidatePeninsulaPlan(region);
     invalidateBlockGround(region);
     surveyBlockGround(region,finished);
+    // Grade approved block alleys smoothly to match the exact back-of-sidewalk
+    // elevation (minus CAPE_WALK_LIFT, which geometry.ts adds back at the curb).
+    const alleyEdits:Earthwork[]=[];
+    for(const alley of region.blockAlleys??[]){
+      const pFrom=paved(alley.from[0],alley.from[1]);
+      const pTo=alley.through?paved(alley.to[0],alley.to[1]):0;
+      const tFrom=finished.surface(alley.from[0],alley.from[1]);
+      const tTo=finished.surface(alley.to[0],alley.to[1]);
+      const yFrom=pFrom?pFrom-CAPE_WALK_LIFT:tFrom;
+      const yTo=alley.through?(pTo?pTo-CAPE_WALK_LIFT:tTo):tTo;
+      const stepFrom=Math.abs(yFrom-tFrom),stepTo=alley.through?Math.abs(yTo-tTo):0;
+      if(stepFrom<=.035&&stepTo<=.035)continue;
+      const dx=alley.to[0]-alley.from[0],dz=alley.to[1]-alley.from[1],len=Math.hypot(dx,dz);
+      if(len<1)continue;
+      const ux=dx/len,uz=dz/len,hw=alley.width/2+.35;
+      const count=Math.max(2,Math.ceil(len/5));
+      const pts:V3[]=[];
+      for(let s=0;s<=count;s++){
+        const f=s/count,x=alley.from[0]+dx*f,z=alley.from[1]+dz*f;
+        const linear=yFrom+(yTo-yFrom)*f;
+        const nat=finished.surface(x,z);
+        // Pin exact sidewalk level at the street end(s), blending smoothly into
+        // the interior terrain over ~8 m so cross-block slopes stay natural.
+        const endWeight=Math.max(Math.max(0,1-(f*len)/8),alley.through?Math.max(0,1-((1-f)*len)/8):0);
+        const y=linear*endWeight+clamp(nat,linear-.22,linear+.22)*(1-endWeight);
+        pts.push([x,y,z]);
+      }
+      alleyEdits.push({id:"block-alley-grade-"+alley.block,kind:"access",points:pts,
+        halfWidth:hw,blend:1.35,surfaceStep:1,operation:"cut-fill"});
+      // Where a road earthwork shoulder overlaps the alley mouth, a surveyed pad
+      // with an explicit footprint takes precedence over the road shoulder.
+      const addMouthPad=(tag:string,pt:XZ,dirX:number,dirZ:number,yEnd:number,yInner:number)=>{
+        const span=3.2,mx=pt[0]+dirX*(span*.5),mz=pt[1]+dirZ*(span*.5);
+        const nx=-dirZ*hw,nz=dirX*hw;
+        const outline:XZ[]=[
+          [pt[0]+nx,pt[1]+nz],[pt[0]+dirX*span+nx,pt[1]+dirZ*span+nz],
+          [pt[0]+dirX*span-nx,pt[1]+dirZ*span-nz],[pt[0]-nx,pt[1]-nz],
+        ];
+        const slope=(yInner-yEnd)/span;
+        alleyEdits.push({id:`block-alley-mouth-${alley.block}-${tag}`,kind:"pad",
+          points:[[mx,(yEnd+yInner)*.5,mz]],halfWidth:span*.5,halfDepth:hw,
+          yaw:-Math.atan2(dirZ,dirX),gradient:[dirX*slope,dirZ*slope],
+          footprint:outline,blend:1.15,surfaceStep:1,operation:"cut-fill"});
+      };
+      if(stepFrom>.05){
+        const innerY=yFrom+(yTo-yFrom)*Math.min(1,3.2/len);
+        addMouthPad("start",alley.from,ux,uz,yFrom,innerY);
+      }
+      if(alley.through&&stepTo>.05){
+        const innerY=yTo+(yFrom-yTo)*Math.min(1,3.2/len);
+        addMouthPad("end",alley.to,-ux,-uz,yTo,innerY);
+      }
+    }
+    if(alleyEdits.length)world.earthworks.push(...alleyEdits);
   }
   return {fitted,examined:eligible.length,withheld:unfitted.length};
+}
+
+interface DoorProbe {x:number;z:number;outX:number;outZ:number;sillY:number;primary:boolean}
+
+function groundFloorDoors(site:TownSite,model:TownModel):DoorProbe[]{
+  const sillY=site.origin[1]+model.entryHeight;
+  const c=Math.cos(site.yaw),s=Math.sin(site.yaw);
+  const toWorldDir=(lx:number,lz:number):XZ=>{
+    const wx=c*lx-s*lz,wz=s*lx+c*lz,len=Math.hypot(wx,wz)||1;
+    return [wx/len,wz/len];
+  };
+  const doors:DoorProbe[]=[];
+  const [pex,pez]=sitePoint(site,model.entry[0],model.entry[1]);
+  const [pox,poz]=toWorldDir(model.exit[0],model.exit[1]);
+  doors.push({x:pex,z:pez,outX:pox,outZ:poz,sillY,primary:true});
+  const seen:XZ[]=[[model.entry[0],model.entry[1]]];
+  for(const leaf of model.entries??[]){
+    const trig=leaf.trigger;
+    if(!trig)continue;
+    const leafY=leaf.pivot?leaf.pivot[1]:model.entryHeight;
+    if(Math.abs(leafY-model.entryHeight)>.8)continue;
+    const lx=trig[0],lz=trig[2];
+    if(seen.some(([px,pz])=>Math.hypot(lx-px,lz-pz)<1.5))continue;
+    seen.push([lx,lz]);
+    const dxEdge=Math.abs(Math.abs(lx)-model.width/2);
+    const dzEdge=Math.abs(Math.abs(lz)-model.depth/2);
+    const [lox,loz]=dxEdge<dzEdge?[Math.sign(lx)||1,0]:[0,Math.sign(lz)||1];
+    const [ox,oz]=toWorldDir(lox,loz);
+    const [wx,wz]=sitePoint(site,lx,lz);
+    doors.push({x:wx,z:wz,outX:ox,outZ:oz,sillY:site.origin[1]+leafY,primary:false});
+  }
+  return doors;
+}
+
+/** Final unified grading pass executed AFTER all regional & civic modules:
+ * 1. Cuts any terrain still encroaching above a ground-floor door threshold.
+ * 2. Generates gap-free concrete foundation stem walls (threshold 4 cm) on the
+ *    true final terrain for every site without a built-in deep foundation.
+ * 3. Adds concrete entrance landings & steps (> 8% grade) or smooth aprons for
+ *    floating ground-floor doors, batched into region.furniture (kind: "stairs"). */
+export function finalizeSiteGrading(world:World){
+  const region=world.region;
+  if(!region?.models.length)return;
+  let terrain=new Terrain(world.settings,world.earthworks).enableCache();
+  const frontageWalk=urbanFrontageFloor(region.sites);
+  const apronWalk=region.capeCoreAprons?.length?walkFromGrid(packCityWalk(capeCoreWalkPatches(region.capeCoreAprons)),true):()=>0;
+  const driveWalk=region.capeCourtDrives?.length?walkFromGrid(packCityWalk(capeCoreWalkPatches(region.capeCourtDrives)),true):()=>0;
+  const city=hasCivicInfrastructure(world)?cityPavement(region,planBlockGround(region).alleys,(x,z)=>terrain.surface(x,z)):undefined;
+  let pavedWalk=city?walkFromGrid(packCityWalk(city.surfaces.filter(p=>p.continuous)),true):()=>0;
+
+  // Build spatial index of all building footprints and roads to prevent door steps
+  // from colliding with adjacent buildings or street carriageways.
+  const siteExtents=region.models.map(buildingExtent);
+  const buildingBins=cells<{site:TownSite;size:XZ}>();
+  for(const site of region.sites){
+    const size=siteExtents[site.model],r=Math.hypot(size[0],size[1]);
+    buildingBins.insert({site,size},site.origin[0]-r,site.origin[2]-r,site.origin[0]+r,site.origin[2]+r);
+  }
+  const roadBins=cells<RoadEdge>();
+  for(const road of region.roads){
+    if(road.motorway||road.motorwayRamp)continue;
+    for(let i=1;i<road.points.length;i++){
+      const a=road.points[i-1],b=road.points[i],len=run(xz(a),xz(b));
+      if(len<.01||road.bridges?.some(([lo,hi])=>i>lo&&i<=hi)||road.tunnels?.some(([lo,hi])=>i>lo&&i<=hi))continue;
+      const pad=road.width/2+6;
+      roadBins.insert({road,a,b,index:i,length:len},Math.min(a[0],b[0])-pad,Math.min(a[2],b[2])-pad,Math.max(a[0],b[0])+pad,Math.max(a[2],b[2])+pad);
+    }
+  }
+  const blockedSpot=(owner:TownSite,x:number,z:number,margin=.25)=>{
+    for(const other of buildingBins.at(x,z)){
+      if(other.site===owner)continue;
+      const p=localPoint(other.site,x,z);
+      if(Math.abs(p[0])<other.size[0]+margin&&Math.abs(p[1])<other.size[1]+margin)return true;
+    }
+    for(const {road,a,b} of roadBins.at(x,z)){
+      if(segment(x,z,a,b).distance<road.width/2+.25)return true;
+    }
+    return false;
+  };
+
+  // Pass 1: Cut any remaining terrain mound encroaching above a ground-floor doorway.
+  const doorCuts:Earthwork[]=[];
+  for(const [i,site] of region.sites.entries()){
+    const model=region.models[site.model];
+    for(const [dIdx,door] of groundFloorDoors(site,model).entries()){
+      const probe=door.primary?.45:.85;
+      const px=door.x+door.outX*probe,pz=door.z+door.outZ*probe;
+      // Skip if a surveyed civic apron/drive owns this doorway surface.
+      if(apronWalk(px,pz)||driveWalk(px,pz))continue;
+      const groundY=terrain.surface(px,pz);
+      if(groundY>door.sillY+.025){
+        const cx=px,cz=pz;
+        const yaw=Math.atan2(door.outZ,door.outX);
+        const pCells:[number,number,.5][]=[];
+        for(let gz=4*Math.floor((cz-2)/4);gz<=cz+2;gz+=4)
+          for(let gx=4*Math.floor((cx-2)/4);gx<=cx+2;gx+=4)pCells.push([gx,gz,.5]);
+        doorCuts.push({id:`final-door-cut-${i}-${dIdx}`,kind:"pad",
+          points:[[cx,door.sillY-.085,cz]],halfWidth:1.75,halfDepth:1.75,yaw:-yaw,
+          blend:1.35,surfaceStep:1,plinthCells:pCells,pavementCeiling:true,operation:"cut-fill"});
+      }
+    }
+  }
+  if(doorCuts.length){
+    world.earthworks.push(...doorCuts);
+    terrain=new Terrain(world.settings,world.earthworks).enableCache();
+    const nextCity=hasCivicInfrastructure(world)?cityPavement(region,planBlockGround(region).alleys,(x,z)=>terrain.surface(x,z)):undefined;
+    pavedWalk=nextCity?walkFromGrid(packCityWalk(nextCity.surfaces.filter(p=>p.continuous)),true):()=>0;
+  }
+
+  // Pass 2: Rebuild all building foundation stem walls on the true final terrain
+  // (removing any stale pre-cape stems first so there are zero duplicates).
+  world.retainingWalls=(world.retainingWalls??[]).filter(w=>!w.id.includes("-stem-"));
+  for(const [i,site] of region.sites.entries()){
+    const model=region.models[site.model];
+    const id=site.civicParcel?`civic-site-${i}`:`urban-frontage-pad-${i}`;
+    const stems=urbanFoundationWalls(site,model,terrain,id);
+    if(stems.length)world.retainingWalls.push(...stems);
+  }
+
+  // Pass 3: Generate concrete entrance landings & steps for floating ground-floor
+  // doors (grade > 8% -> landing + steps; <= 8% gentle step/apron) batched into
+  // region.furniture (kind: "stairs", zero extra draw calls, walkable in camera.ts).
+  region.furniture=(region.furniture??[]).filter(p=>!p.id.startsWith("door-landing-")&&!p.id.startsWith("door-step-"));
+  const sampleTop=(x:number,z:number)=>{
+    const f=frontageWalk(x,z)||0,a=apronWalk(x,z)||0,d=driveWalk(x,z)||0,p=pavedWalk(x,z)||0,t=terrain.surface(x,z);
+    return Math.max(f||-1e9,a||-1e9,d||-1e9,p||-1e9,t);
+  };
+  for(const [i,site] of region.sites.entries()){
+    const model=region.models[site.model];
+    for(const [dIdx,door] of groundFloorDoors(site,model).entries()){
+      const probe=door.primary?.45:.85;
+      const px=door.x+door.outX*probe,pz=door.z+door.outZ*probe;
+      const groundY=sampleTop(px,pz);
+      const drop=door.sillY-groundY;
+      if(drop<=.15||drop>2.4)continue;
+      // Do not build steps if there is an existing civic drive/apron flush or
+      // if the immediate landing collides with another building or carriageway.
+      if(blockedSpot(site,door.x+door.outX*.55,door.z+door.outZ*.55,.55))continue;
+      const yaw=Math.atan2(door.outZ,door.outX);
+      const width=1.85;
+      // 1) Top concrete landing right outside the sill (0.05..0.95 m outward)
+      const landingDepth=.90;
+      const lx=door.x+door.outX*(landingDepth*.5),lz=door.z+door.outZ*(landingDepth*.5);
+      const landTop=door.sillY-.012;
+      const landBot=Math.min(terrain.surface(lx,lz),groundY)-.35;
+      region.furniture.push({
+        id:`door-landing-${i}-${dIdx}`,kind:"stairs",variant:0,tint:"#b5b2a8",
+        center:[lx,(landTop+landBot)/2,lz],
+        size:[landingDepth,Math.max(.08,landTop-landBot),width],
+        yaw,
+      });
+      // 2) Descending steps from landing edge outward (riser <= 17 cm, tread 34 cm)
+      const stepStart=landingDepth;
+      const tread=.34;
+      let curTop=landTop;
+      for(let s=1;s<=10;s++){
+        const dist=stepStart+(s-.5)*tread;
+        const sx=door.x+door.outX*dist,sz=door.z+door.outZ*dist;
+        if(blockedSpot(site,sx,sz,.55))break;
+        const localGround=sampleTop(sx,sz);
+        const remaining=curTop-localGround;
+        if(remaining<=.11)break;
+        const risersLeft=Math.max(1,Math.ceil(remaining/.17));
+        const stepDrop=Math.min(.17,remaining/risersLeft);
+        curTop-=stepDrop;
+        if(curTop<=localGround+.03)break;
+        const stepBot=Math.min(terrain.surface(sx,sz),localGround)-.30;
+        region.furniture.push({
+          id:`door-step-${i}-${dIdx}-${s}`,kind:"stairs",variant:0,tint:"#adaba1",
+          center:[sx,(curTop+stepBot)/2,sz],
+          size:[tread+.03,Math.max(.06,curTop-stepBot),width],
+          yaw,
+        });
+      }
+    }
+  }
 }
 
 export function urbanFrontagePatches(sites:TownSite[]):FrontagePlane[]{

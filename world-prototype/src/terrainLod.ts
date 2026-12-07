@@ -8,7 +8,7 @@ export interface TerrainLodBatch {
   overview:null|{
     error:number;
     vertices:Uint8Array;
-    extra:Float64Array;
+    extra:Float64Array|Float32Array;
     indices:Uint8Array;
   };
 }
@@ -24,7 +24,7 @@ export function restoreTerrainLod(batch:TerrainLodBatch|undefined,tile:RenderTil
   const saved=batch.overview;
   if(saved===null)return;
   if(!saved || !Number.isFinite(saved.error) || saved.error<0 ||
-    !(saved.extra instanceof Float64Array) || saved.extra.length%8)
+    !(saved.extra instanceof Float64Array || saved.extra instanceof Float32Array) || saved.extra.length%8)
     throw Error("Invalid island terrain LOD");
   const vertices=decodeWords(saved.vertices,1),indices=decodeWords(saved.indices,1);
   if(indices.length%3 || indices.some(index=>index>=vertices.length))throw Error("Invalid island terrain LOD indices");

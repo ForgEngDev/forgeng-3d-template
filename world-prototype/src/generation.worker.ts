@@ -16,7 +16,7 @@ import {readIslandPreset} from "./islandPreset.ts";
 import {applyCivicInfrastructure} from "./civicInfrastructure.ts";
 import {applyCivicFacilities} from "./civicFacilities.ts";
 import {applyCivicBuildings} from "./civicBuildings.ts";
-import {applyUrbanFrontages} from "./urbanFrontageFinish.ts";
+import {applyUrbanFrontages,finalizeSiteGrading} from "./urbanFrontageFinish.ts";
 import {applyCapeCorePreview} from "./capeCorePreview.ts";
 import {applyCapeCentralPark} from "./capeCentralPark.ts";
 import {applyCapeSportsDistrict} from "./capeSportsDistrict.ts";
@@ -98,6 +98,7 @@ self.onmessage = async (e: MessageEvent) => {
       applyCapeWaterfrontHomes(world);
       applyCapeGardenHeights(world);
       applyCapeGardenPublicRealm(world);
+      finalizeSiteGrading(world);
     }
     applyCapeTraffic(world);
     if(!fromPreset)report({task:"plan",done:true,detail:"Generisan na uređaju"});

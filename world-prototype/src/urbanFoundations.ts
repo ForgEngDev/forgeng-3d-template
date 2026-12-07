@@ -6,7 +6,14 @@ import {sitePoint,type TownSite} from "./townPlan.ts";
 
 /** Where a transport cut or the downhill neighbour limits filling, carry the
  * ground floor on a concrete stem seated into the finished ground. */
+export function hasBuiltInDeepFoundation(model:TownModel){
+  return (model.near??[]).some(p=>
+    (p.kind==="foundation"||p.group==="foundation"||p.id?.startsWith("plinth-"))&&
+    p.center[1]-p.size[1]*.5<model.entryHeight-2.0);
+}
+
 export function urbanFoundationWalls(site:TownSite,model:TownModel,ground:Pick<Terrain,"surface">,id:string){
+  if(hasBuiltInDeepFoundation(model))return [];
   const w=model.width/2,d=model.depth/2,floor=site.origin[1]+model.entryHeight;
   const plates=model.envelope?.plates??[[[-w,-d],[w,-d],[w,d],[-w,d]] as XZ[]];
   const walls:RetainingWall[]=[];
@@ -21,7 +28,7 @@ export function urbanFoundationWalls(site:TownSite,model:TownModel,ground:Pick<T
       const close=(end:number)=>{
         if(first<0)return;
         walls.push({id:id+"-stem-"+walls.length,parcelId:id,start:point(first/segments,-.145),
-          end:point(end/segments,-.145),bottom:bottom-.25,top:floor-.015,thickness:.28});
+          end:point(end/segments,-.145),bottom:bottom-.35,top:floor-.015,thickness:.28});
         first=-1;bottom=Infinity;
       };
       let last=ground.surface(...point(0,.14));
@@ -29,7 +36,7 @@ export function urbanFoundationWalls(site:TownSite,model:TownModel,ground:Pick<T
         const f=(k+.5)/segments,u=ax+dx*f+.12*nx,v=az+dz*f+.12*nz;
         const next=ground.surface(...point((k+1)/segments,.14)),mid=ground.surface(...point(f,.14));
         const deepest=Math.min(last,mid,next);
-        if(deepest<floor-.29&&!plates.some(other=>other!==plate&&inside([u,v],other))){
+        if(deepest<floor-.04&&!plates.some(other=>other!==plate&&inside([u,v],other))){
           if(first<0)first=k;
           bottom=Math.min(bottom,deepest);
         }else close(k);

@@ -12,7 +12,7 @@ import {bakeOpening} from "./bake-opening.mjs";
 import {applyCivicInfrastructure} from "../src/civicInfrastructure.ts";
 import {applyCivicFacilities} from "../src/civicFacilities.ts";
 import {applyCivicBuildings} from "../src/civicBuildings.ts";
-import {applyUrbanFrontages} from "../src/urbanFrontageFinish.ts";
+import {applyUrbanFrontages,finalizeSiteGrading} from "../src/urbanFrontageFinish.ts";
 import {applyCapeCorePreview} from "../src/capeCorePreview.ts";
 import {applyCapeCentralPark} from "../src/capeCentralPark.ts";
 import {applyCapeSportsDistrict} from "../src/capeSportsDistrict.ts";
@@ -60,6 +60,7 @@ applyCapeWaterfront(world);
 applyCapeWaterfrontHomes(world);
 applyCapeGardenHeights(world);
 applyCapeGardenPublicRealm(world);
+finalizeSiteGrading(world);
 applyCapeTraffic(world);
 // MessagePack encodes -0 as an integer. Keep its IEEE sign, including in
 // shared transforms, without converting all the other coordinates to strings.
@@ -99,7 +100,6 @@ for(const model of world.region.models){
 }
 const {cover,geology,sectorManifest,plants,reflectionGroundUrl}=bakeIslandSectors(world,process.argv[2]);
 bakeOpening(world,join(process.argv[2],"island-overview.bin"),sectorManifest,plants,reflectionGroundUrl);
-world.region.models=[];
 world.timings={};
 {
   writeFileSync(join(process.argv[2],"island-soil.bin"),gzipSync(Buffer.concat([cover,geology])));
@@ -108,6 +108,7 @@ world.timings={};
   const packed=new Packr({structuredClone:true}).pack(chart);
   writeFileSync(join(process.argv[2],"island-chart.bin"),gzipSync(packed));
 }
+world.region.models=[];
 const bytes=new Packr({structuredClone:true}).pack({format:1,modelCount,world,signedZeros:signedZeroFields(world),sectorManifest});
 if(process.env.VERIFY_PLAN==="1"){
   const restored=new Unpackr().unpack(bytes);
