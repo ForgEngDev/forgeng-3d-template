@@ -1,4 +1,4 @@
-import {doorAngle,streetJoinery,streetWindowProxies,wallLining} from "./townJoinery.ts";
+import {doorAngle,streetJoinery,streetWindowProxies,wallLining,type TownEntryLeaf} from "./townJoinery.ts";
 import {townFacades,landmarkFacades,buildTownSkins,balconyScreens} from "./townFacades.ts";
 import {textureRole} from "../../src/scene/textures.ts";
 import {exteriorMaterials} from "./exteriorMaterials.ts";
@@ -10,10 +10,12 @@ import type {BuildingPart} from "../../src/scene/buildingData.ts";
 import type {SiteModel,SiteSettings} from "../../src/scene/siteData.ts";
 import type {XZ,V3} from "./contracts.ts";
 
-export interface TownPart extends BuildingPart { finish?:string; face?:number; liningFace?:number; collisionOnly?:boolean; windowOpening?:string; roomCode?:number; reveal?:{normal:number;depth:number}; curtainUV?:{bays:number;pitch:number;topBand:boolean}; glazedStorey?:[number,number] }
+export interface TownPart extends BuildingPart { finish?:string; face?:number; liningFace?:number; collisionOnly?:boolean; indoor?:boolean; windowOpening?:string; roomCode?:number; reveal?:{normal:number;depth:number}; curtainUV?:{bays:number;pitch:number;topBand:boolean}; glazedStorey?:[number,number]; contactMasks?:[outside:number,inside:number] }
 export interface TownModel {
   opaqueStreetGlazing?:boolean;
+  glassInMiddle?:boolean;
   envelope?:ReturnType<typeof townEnvelope>;
+  entries?:TownEntryLeaf[];
   skins:(ReturnType<typeof buildTownSkins>["skins"][number] & {middle?:ReturnType<typeof wallLining>})[];
   family:FamilyId; facade:string; floors:number; entry:XZ; entryHeight:number; exit:XZ;
   width:number; depth:number; near:TownPart[]; far:TownPart[]; skyline:TownPart[];
@@ -95,6 +97,7 @@ export function compileTownModel(model:SiteModel,facade:string,{includeFoundatio
     const {width,depth,groundElevation}=model, pitch=(model.profile?.pitch??3000)/1000;
     const walls=model.walls.filter(w=>w.exterior);
     const exterior=new Set(walls.map(w=>w.id));
+    const partitions=new Set(model.walls.filter(w=>!w.exterior).map(w=>w.id));
     const roofId=exteriorMaterials(model.seed).roof;
     const near:TownPart[]=[], far:TownPart[]=[];
     const both=(p:TownPart)=>{near.push(p);far.push(p);};
@@ -110,6 +113,7 @@ export function compileTownModel(model:SiteModel,facade:string,{includeFoundatio
       const skin=textureRole(part,exterior)==="facade";
       const roof=part.kind==="roofing" && part.group==="roof" && !part.roofFinish && !part.shape;
       const p:TownPart={...part};
+      if((p.kind==="wall"||p.kind==="frame")&&p.wallId&&partitions.has(p.wallId))p.indoor=true;
       if(roof && domesticRoof){p.finish="roof:"+roofId;p.tint="#ffffff";}
       if(skin){
         p.finish=facade;
@@ -122,7 +126,7 @@ export function compileTownModel(model:SiteModel,facade:string,{includeFoundatio
       near.push(p);
       // The exterior model uses complete roof bays in place of the individual
       // slab panels and joints. Keeping both produces two depth values per roof.
-      if(roofDeck)continue;
+      if(roofDeck||p.indoor)continue;
       if(p.group==="roof" || p.group==="terrace" && (p.kind==="floor" || p.id.includes(":rail1")) ||
         p.id.startsWith("institution:") || p.id.startsWith("civic-roof:") || p.id.includes(":balcony") && p.kind==="floor") far.push(p);
     }
@@ -206,6 +210,6 @@ export function compileTownModel(model:SiteModel,facade:string,{includeFoundatio
       const crown=towerCrown(model);
       near.push(...crown);far.push(...crown);skyline.push(...crown);
     }
-    return {skins,skyline,family,facade,floors,width:width/1000,depth:depth/1000,entry,entryHeight:groundElevation/1000,
+    return {skins,skyline,family,facade,floors,width:width/1000,depth:depth/1000,entry,entryHeight:groundElevation/1000,entries:join.entries,
       envelope:townEnvelope(model),exit,near,far};
 }

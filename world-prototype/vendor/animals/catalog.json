@@ -1,0 +1,22 @@
+{
+  "apiVersion": "2.0.0",
+  "moduleUrl": "animals.esm.js",
+  "lods": [
+    "lod0",
+    "lod1",
+    "lod2"
+  ],
+  "animations": [
+    "idle",
+    "walk",
+    "run",
+    "danger"
+  ],
+  "species": [
+    "wolf",
+    "fox",
+    "deer",
+    "bear",
+    "hare"
+  ]
+}

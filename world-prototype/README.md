@@ -44,6 +44,12 @@ npm test
 
 Koristi postojeći lokalni ForgeNG **3.4.2** runtime i njegove deklaracije. Nema WebGL zamene. Fontovi se učitavaju lokalno. Izlaz `dist/` sadrži samostalan browser build; izvorna integracija zahteva ovaj Buildings workspace.
 
+### Pešaci u centru
+
+White City dobija 200 odraslih muškaraca iz Humans Delivery API-ja. Svaki seed bira visinu, širinu, ten, kosu, bradu, brkove, kroj i boje svakodnevne odeće. Telo, animacije, delovi garderobe i dodaci se instanciraju iz zajedničkog paketa. Pešaci se kreću u oba smera po trotoarima i ulaze na zebru uz zeleno svetlo. Ciklus hoda prati pređene metre. Čekanje se animira do 35 m od kamere, a na većoj udaljenosti koristi statičnu pozu. Pogled **City Centre · Rear Street** prikazuje ih sa nivoa trotoara.
+
+Vite služi Humans Delivery API 2.2.0 iz `vendor/humans`. Osnovni paket se učitava na početnom ekranu. Detaljnija geometrija Human Studija i teksture garderobe stižu kad se vidljivi pešak približi na 20 m. Igra bira detaljan prikaz za najviše šest najbližih pešaka unutar 14 m. `VITE_HUMANS_MODULE_URL` može da postavi adresu druge kopije iste verzije API-ja. Parametar `?mode=fps` otvara obilazak u prvom licu na trotoaru u centru.
+
 ## Prva etapa
 
 1. Pregledani su [forgeng-api](https://github.com/ForgEngDev/forgeng-api), njegova uputstva i mapa javnog API-ja, [3D template](https://github.com/ForgEngDev/forgeng-3d-template) i lokalni generator. Javni API snapshot 3.4.5 ne zamenjuje potpise stvarnog lokalnog runtime-a.
@@ -139,3 +145,5 @@ U lokalnom Chrome-u provereni su pregled kvarta, izbor parcele i pogled na prila
 ### Stenovite padine
 
 Makroreljef koristi profil kamenoloma iz projekta Formula 3D. Za manje lomove generator uzorkuje mapu visine materijala [Rock Face 03, Poly Haven](https://polyhaven.com/a/rock_face_03) u istim koordinatama kao boju i normale. Iste komprimovane teksture koristi i sipar. Parametri `x` i `z` uz `?view=rock` biraju obližnju padinu za poređenje verzija.
+
+U lokalnom Vite prikazu sa pripremljenim paketom ostrva, `?tools&view=rock&quarryDetail=1` uključuje probnu mrežu na padini. Uzorkuje postojeće visinsko polje na 2 m unutar 96 × 96 m, sa obodom koji prati originalnu mrežu. Detaljnija mreža se prikazuje u bliskom pogledu iz leta. Za poređenje otvoriti `?tools&view=rock` u istom prozoru. Parametar `profile=desktop` meri vreme celog kadra i pojedinačnih GPU prolaza.

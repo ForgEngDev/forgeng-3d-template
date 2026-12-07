@@ -1,5 +1,5 @@
 import {sealedJoinery} from './joineryFit.ts';
-import { PROFILE, type PartGroup, type Vec3 } from "./buildingData.ts";
+import { PROFILE, type BuildingPart, type PartGroup, type Vec3 } from "./buildingData.ts";
 import type { SiteModel } from "./siteData.ts";
 
 export interface HingedLeaf {
@@ -63,14 +63,21 @@ export function visiblePaneSlice(d:OperableOpening,leaf:HingedLeaf,p:Pick<Joiner
 export function generateJoinery(model: SiteModel): { openings: OperableOpening[]; pieces: JoineryPiece[] } {
   if(model.customJoinery)return sealedJoinery(model.customJoinery);
   const openings: OperableOpening[] = [], pieces: JoineryPiece[] = [];
+  const walls=new Map(model.walls.map(w=>[w.id,w]));
+  const roomsById=new Map(model.rooms.map(r=>[r.id,r]));
+  const wallSolids=new Map<string,BuildingPart[]>();
+  for(const p of model.parts)if(p.kind==="wall"&&p.wallId&&!p.shape){
+    if(!wallSolids.has(p.wallId))wallSolids.set(p.wallId,[]);
+    wallSolids.get(p.wallId)!.push(p);
+  }
   for (const opening of model.openings) {
     if (opening.type === "passage") continue;
-    const wall=model.walls.find(w=>w.id===opening.wallId)!;
-    const solids=model.parts.filter(p=>p.kind==="wall"&&p.wallId===wall.id&&!p.shape);
+    const wall=walls.get(opening.wallId)!;
+    const solids=wallSolids.get(wall.id)??[];
     if(!solids.length && opening.baseY===undefined) throw new Error("Nedostaje zid otvora: "+opening.id);
     const group=solids[0]?.group ?? (opening.level!<0?"basement":opening.level===0?"ground":"upper");
     const floor=opening.baseY ?? Math.min(...solids.map(p=>p.center[1]-p.size[1]/2));
-    const rooms=wall.rooms.map(id=>model.rooms.find(r=>r.id===id)!);
+    const rooms=wall.rooms.map(id=>roomsById.get(id)!);
     const room=rooms.find(r=>opening.connects.includes(r.id)&&!r.corridor) ?? rooms.find(r=>!r.corridor) ?? rooms[0];
     const roomSide=(wall.axis==="x"?(room.z0+room.z1)/2:(room.x0+room.x1)/2)>wall.at?1:-1;
     const sign=roomSide;
@@ -81,7 +88,7 @@ export function generateJoinery(model: SiteModel): { openings: OperableOpening[]
     const clearWidth=(opening.width-2*PROFILE.frame)/1000;
     const height=(opening.height-PROFILE.frame*(opening.type==="door"?1:2))/1000-.012;
     const bottom=floor+(opening.sill+(opening.type==="window"?PROFILE.frame:0))/1000+.008;
-    const count=opening.fixed?Math.ceil(clearWidth/1.5):(opening.type==="window"&&clearWidth>1||opening.type==="door"&&clearWidth>1.6)?2:1, gap=.004;
+    const count=opening.fixed?Math.ceil(clearWidth/((opening.maxPaneWidth??1500)/1000)):(opening.type==="window"&&clearWidth>1||opening.type==="door"&&clearWidth>1.6)?2:1, gap=.004;
     const leafWidth=(clearWidth-gap*(count+1))/count;
     const levelLabel=opening.level!==undefined?(opening.level<0?"Po":opening.level===0?"P":`${opening.level}. sprat`):group==="ground"?"P":group==="upper"?"S":group==="basement"?"Po":"Pk";
     const sideLabel=wall.axis==="x"?(wall.at===model.depth?"prednji":"zadnji"):(wall.at===model.width?"desni":"levi");

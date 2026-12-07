@@ -44,6 +44,7 @@ export interface IslandSectorManifest {
   originZ: number;
   span: number;
   extrasUrl: string;
+  terrainLod?: {url:string;bytes:number};
   surfaceLayers: (keyof PackedSurfaces)[];
   sectors: IslandSectorEntry[];
 }
@@ -71,6 +72,11 @@ export async function readIslandSectorManifest(url: URL, signal: AbortSignal): P
     throw Error("Incompatible island sector manifest");
   }
   validateIslandLayers(manifest.surfaceLayers);
+  if(manifest.terrainLod!==undefined && (!manifest.terrainLod ||
+    !/^island-terrain-lod-[a-f0-9]{20}\.bin$/.test(manifest.terrainLod.url) ||
+    !Number.isSafeInteger(manifest.terrainLod.bytes) || manifest.terrainLod.bytes<=0)){
+    throw Error("Invalid island terrain LOD descriptor");
+  }
   const ids = new Set<string>();
   for (const entry of manifest.sectors) {
     if (!Number.isInteger(entry.col) || !Number.isInteger(entry.row) ||

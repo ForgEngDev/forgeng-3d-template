@@ -8,6 +8,7 @@ import {generateJoinery} from '../src/scene/joineryData.ts';
 import {generateCatalog} from '../src/scene/catalogData.ts';
 import {DEFAULT_SITE} from '../src/scene/siteData.ts';
 import {DEFAULT_GROUPS} from '../src/scene/houseData.ts';
+import {attachRenderStatistics} from '../src/scene/renderStatistics.ts';
 test('shadow cache invalidates on camera/caster/light revision, texture, scene and failed render',()=>{
  const c=new ShadowReuse(),texture={},scene={};let draws=0;const draw=()=>draws++;
  for(let i=0;i<100;i++)c.run('stationary',texture,scene,draw);
@@ -33,6 +34,10 @@ test('joinery allocates for actual pieces and only uploads moving leaves; select
  const view={finish:'warm',mode:'complete',groups:{...DEFAULT_GROUPS},separation:0,enabled:true,glass:true,level:null,selected:'',joineryMaterial:'plastic',textures:{selection:{},relief:1,active:()=>false,apply(){}}};
  renderer.render(j.openings,j.pieces,state,view);
  const opaque=mock.meshes.filter(m=>!m.destroyed&&m.capacity);assert.ok(opaque.reduce((n,m)=>n+m.capacity,0)<60000/10);
+ assert.deepEqual(opaque.filter(m=>m.count).map(m=>m.count),[
+  j.pieces.filter(p=>p.kind==='door'||p.kind==='sash').length,
+  j.pieces.filter(p=>p.kind==='hardware').length,
+ ]);
  const writes=()=>mock.meshes.reduce((n,m)=>n+m.writes,0),colors=()=>opaque.reduce((n,m)=>n+m.colors,0);
  const first=writes(),firstColors=colors();renderer.render(j.openings,j.pieces,state,view);assert.equal(writes(),first);
  const opening=j.openings.find(d=>!d.fixed);state.setAmount(opening.id,.5);renderer.render(j.openings,j.pieces,state,view);
@@ -40,5 +45,33 @@ test('joinery allocates for actual pieces and only uploads moving leaves; select
  // Compare every opaque instance against a fresh complete render at the same pose.
  const snapshot=opaque.map(m=>[...m.matrices]);renderer.render(j.openings,j.pieces,state,{...view,selected:'different'});assert.deepEqual(opaque.map(m=>[...m.matrices]),snapshot);
  renderer.render(j.openings,j.pieces,state,{...view,textures:{...view.textures,relief:.5}});assert.deepEqual(opaque.map(m=>[...m.matrices]),snapshot);assert.ok(colors()>firstColors);
+ renderer.render(j.openings,j.pieces,state,{...view,finish:'construction'});
+ assert.deepEqual(opaque.filter(m=>m.count).map(m=>m.count),['door','sash','hardware'].map(kind=>j.pieces.filter(p=>p.kind===kind).length));
  renderer.render(j.openings,j.pieces,state,{...view,enabled:false});assert.equal(renderer.visibleCount,0);renderer.destroy();assert.ok(mock.meshes.every(m=>m.destroyed));
+});
+
+test('model statistics retain the main scene counts when bloom resets the engine draw counter',t=>{
+ const original=globalThis.document;
+ t.after(()=>{if(original===undefined)delete globalThis.document;else globalThis.document=original;});
+ const nodes=new Map();let plan=false,now=0;
+ t.mock.method(performance,'now',()=>now);
+ globalThis.document={documentElement:{lang:'en'},getElementById(id){
+  if(!nodes.has(id))nodes.set(id,{textContent:'—',classList:{contains:()=>plan}});
+  return nodes.get(id);
+ }};
+ let counts;
+ const manager={render(_pass,stage){
+  counts=stage==='opaque'?{drawCalls:24,triangles:19610,vertices:34096}:{drawCalls:40,triangles:19642,vertices:34160};
+ }};
+ const engine={getSceneManager:()=>manager,getSceneRenderCounters:()=>({...counts}),getCanvas:()=>({width:537,height:422}),render(){
+  manager.render(null,'opaque');manager.render(null,'transparent');
+  counts={drawCalls:2,triangles:19906,vertices:34688};
+ }};
+ attachRenderStatistics(engine);
+ engine.render(0,0);
+ assert.equal(nodes.get('render-draw-calls').textContent,'40');
+ assert.equal(nodes.get('render-triangles').textContent,'19,642');
+ assert.equal(engine.getSceneRenderCounters().drawCalls,2);
+ plan=true;now=400;engine.render(0,0);
+ assert.equal(nodes.get('render-draw-calls').textContent,'—');
 });

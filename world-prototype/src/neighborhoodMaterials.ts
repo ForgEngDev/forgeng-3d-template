@@ -6,6 +6,7 @@ import type { PlantSurface } from "./plantModels.ts";
 import { applyTreeFinish } from "./treeMaterials.ts";
 import { isTreesTextureRole, treesMaterialRole, type BotanicalMaterialController, type ObalaTreeFinish } from "./treesAdapter.ts";
 import type { Scene, StandardMesh } from "forgeng";
+import {isAssetNetworkError,retryAsset} from "./assetRetry.ts";
 import {
   BuildingTextures,
   DEFAULT_TEXTURES,
@@ -50,17 +51,18 @@ async function load(scene: Scene) {
     query: "?url",
     import: "default",
   });
-  function landscapeMap(name: string, srgb: boolean) {
-    return manager.load(
-      new URL(urls["./assets/landscape/" + name + ".webp"], location.href).href,
-      { srgb, generateMipmaps: true },
-    );
-  }
+  const loadMap=(url:string,srgb:boolean)=>retryAsset(()=>manager.load(
+    new URL(url,location.href).href,{srgb,generateMipmaps:true},
+  ));
+  const landscapeMap=(name:string,srgb:boolean)=>loadMap(urls["./assets/landscape/"+name+".webp"],srgb);
   async function maskedAtlas(name:string,tiles:number) {
     const suffix="./assets/landscape/"+name+"-mips.webp";
-    const [map,response]=await Promise.all([landscapeMap(name,true),fetch(urls[suffix])]);
-    if(!response.ok)throw Error("Mip nivoi vegetacije: "+response.status);
-    const sheet=await createImageBitmap(await response.blob(),{premultiplyAlpha:"none",colorSpaceConversion:"none"});
+    const [map,blob]=await Promise.all([landscapeMap(name,true),retryAsset(async()=>{
+      const response=await fetch(urls[suffix]);
+      if(!response.ok)throw Error("Mip nivoi vegetacije: HTTP "+response.status);
+      return response.blob();
+    })]);
+    const sheet=await createImageBitmap(blob,{premultiplyAlpha:"none",colorSpaceConversion:"none"});
     try {
       const queue=scene.getEngine().getDevice().queue;
       let y=0;
@@ -82,12 +84,7 @@ async function load(scene: Scene) {
   ]);
   const [asphalt, grass, sand, bark, boxwood, hornbeamBark, canopy, flower, outcrop, crowns, botanical, forestOverview, meadowCover] = await Promise.all([
     Promise.all(
-      [colorUrl, normalUrl, ormUrl].map((url, i) =>
-        manager.load(new URL(url, location.href).href, {
-          srgb: i === 0,
-          generateMipmaps: true,
-        }),
-      ),
+      [colorUrl, normalUrl, ormUrl].map((url,i)=>loadMap(url,i===0)),
     ),
     groundMaps("grass"),
     groundMaps("sand"),
@@ -101,10 +98,10 @@ async function load(scene: Scene) {
     maskedAtlas("botanical",8),
     forestMaps("-overview"),
     landscapeMap("meadow-cover",false),
-    finishes.prepare({ floor: DEFAULT_TEXTURES.floor, facade: "", roof: "" }),
-    finishes.prepareTimber(),
-    finishes.prepareTerrace(),
-    finishes.prepareInterior(),
+    retryAsset(()=>finishes.prepare({ floor: DEFAULT_TEXTURES.floor, facade: "", roof: "" })),
+    retryAsset(()=>finishes.prepareTimber()),
+    retryAsset(()=>finishes.prepareTerrace()),
+    retryAsset(()=>finishes.prepareInterior()),
   ]);
   const exterior = new Map<string, Promise<BuildingTextures>>();
   return {
@@ -116,10 +113,13 @@ async function load(scene: Scene) {
       if (!entry) {
         const textures = new BuildingTextures("continuous");
         textures.initialize(scene);
-        entry = textures
-          .prepare({ facade: "", floor: "", roof: "", [role]: id })
+        entry = retryAsset(()=>textures.prepare({ facade: "", floor: "", roof: "", [role]: id }))
           .then(() => textures)
           .catch((error) => {
+            if(isAssetNetworkError(error)){
+              console.warn("Spoljna tekstura nije učitana, koristi se osnovni materijal",key,error);
+              return textures;
+            }
             exterior.delete(key);
             throw error;
           });

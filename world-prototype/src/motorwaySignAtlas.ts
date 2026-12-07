@@ -4,7 +4,38 @@ import type {SignFace,SignPanel} from "./motorwaySign.ts";
 
 const cellW=256,cellH=128,margin=4;
 const blue="#125198",white="#fffef5",metal="#849092";
+
+const numberPatterns:Record<string,string[]>={
+  "0":[".###.","##.##","##.##","##.##","##.##","##.##",".###."],
+  "1":["..#..",".##..","..#..","..#..","..#..","..#..",".###."],
+  "2":[".###.","#...#","....#","...#.","..#..",".#...","#####"],
+  "3":["####.","....#","....#",".###.","....#","....#","####."],
+  "4":["...#.","..##.",".#.#.","#..#.","#####","...#.","...#."],
+  "5":["#####","#....","#....","####.","....#","....#","####."],
+  "6":[".###.","#....","#....","####.","#...#","#...#",".###."],
+  "7":["#####","....#","...#.","...#.","..#..","..#..","..#.."],
+  "8":[".###.","#...#","#...#",".###.","#...#","#...#",".###."],
+  "9":[".###.","#...#","#...#",".####","....#","....#",".###."],
+};
+function leds(ctx:CanvasRenderingContext2D,value:number,emission=false){
+  ctx.fillStyle=emission?"#000000":"#14191c";
+  ctx.fillRect(0,0,cellW,cellH);
+  const dot=(x:number,y:number,r:number)=>{
+    ctx.beginPath();ctx.ellipse(x,y,r*2,r,0,0,Math.PI*2);ctx.fill();
+  };
+  ctx.fillStyle=emission?"#f02a21":"#ff5036";
+  for(const radius of [49,52.4])for(let i=0;i<88;i++){
+    const a=2*Math.PI*i/88;
+    dot(128+Math.cos(a)*radius*2,64+Math.sin(a)*radius,1.65);
+  }
+  ctx.fillStyle=emission?"#dfefe7":"#f0fff9";
+  const text=String(value),pitch=text.length===3?4.1:5.2,xs=(text.length*6-1)*pitch;
+  for(const [i,d] of [...text].entries())for(const [row,line] of numberPatterns[d].entries())
+    for(const [col,bit] of [...line].entries())if(bit==="#")
+      dot(128-xs+(i*6+col)*pitch*2,64+(row-3)*6.8,1.95);
+}
 function paint(ctx:CanvasRenderingContext2D,face:SignFace){
+  if(face.kind==="ledSpeed"){leds(ctx,face.value);return;}
   const label=(s:string,x:number,y:number,h:number,max:number,align:CanvasTextAlign="center")=>{
     ctx.font="bold "+h+"px Arial, sans-serif";ctx.textBaseline="middle";ctx.textAlign=align;ctx.fillText(s,x,y,max);
   };
@@ -21,9 +52,39 @@ function paint(ctx:CanvasRenderingContext2D,face:SignFace){
     }
     return;
   }
-  if(face.kind==="yield"){
-    ctx.fillStyle="#c22937";ctx.fillRect(0,0,cellW,cellH);
-    ctx.fillStyle=white;ctx.beginPath();ctx.moveTo(30,14);ctx.lineTo(226,14);ctx.lineTo(128,105);ctx.closePath();ctx.fill();
+  if(face.kind==="yield"||face.kind==="stopControl"||face.kind==="priority"||face.kind==="pedCrossing"){
+    // Each coloured area is ink in the same texture, including lettering and pictograms.
+    const outline=(points:number[][],color:string)=>{
+      ctx.fillStyle=color;ctx.beginPath();
+      points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));
+      ctx.closePath();ctx.fill();
+    };
+    if(face.kind==="yield"){
+      ctx.fillStyle="#c73339";ctx.fillRect(0,0,cellW,cellH);
+      outline([[36,12],[220,12],[128,101]],white);
+    }else if(face.kind==="stopControl"){
+      ctx.fillStyle=white;ctx.fillRect(0,0,cellW,cellH);
+      const points=Array.from({length:8},(_,i)=>{
+        const angle=(i+.5)*Math.PI/4;
+        return [128+119*Math.cos(angle),64+59.5*Math.sin(angle)];
+      });
+      outline(points,"#bd252e");
+      ctx.fillStyle=white;label("STOP",128,67,48,184);
+    }else if(face.kind==="priority"){
+      ctx.fillStyle=white;ctx.fillRect(0,0,cellW,cellH);
+      outline([[128,8],[238,64],[128,120],[18,64]],"#273038");
+      outline([[128,13],[230,64],[128,115],[26,64]],"#efc343");
+    }else{
+      ctx.fillStyle="#2358a1";ctx.fillRect(0,0,cellW,cellH);
+      outline([[128,11],[228,110],[28,110]],white);
+      ctx.fillStyle="#202830";
+      ctx.beginPath();ctx.ellipse(130,39,9.5,5,0,0,Math.PI*2);ctx.fill();
+      ctx.strokeStyle="#202830";ctx.lineWidth=7;ctx.lineCap="round";
+      for(const path of [[[132,49],[126,70],[109,87]],[[126,70],[146,83],[154,90]],[[129,52],[111,62],[99,61]],[[130,51],[145,59],[157,64]]]){
+        ctx.beginPath();path.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.stroke();
+      }
+      for(const x of [71,98,125,152,179])outline([[x,103],[x+17,103],[x+25,96],[x+6,96]],"#202830");
+    }
     return;
   }
   if(face.kind==="speed"||face.kind==="endSpeed"){
@@ -67,13 +128,17 @@ function paint(ctx:CanvasRenderingContext2D,face:SignFace){
     if(face.name)label(face.name,128,94,17,222);
     label(face.length+" m",128,face.name?113:105,face.name?16:23,204);
   }else if(face.kind==="exit"){
-    if(face.route==="M2"){
-      label("M2",92,42,43,145);label(face.destinations[0],92,89,24,155);
-    }else label("Izlaz",100,64,54,145);
-    label("→",205,60,65,65);
+    label(face.route,18,26,22,80,"left");
+    const count=Math.max(1,face.destinations.length),pitch=Math.min(32,75/count);
+    face.destinations.forEach((s,i)=>label(s,18,54+pitch*i,Math.min(29,pitch),172,"left"));
+    label("↗",219,73,53,58);
   }else if(face.kind==="fork"){
-    face.destinations.forEach((s,i)=>{label(i===0?"↖":"↗",30,36+54*i,34,39);label(s,64,36+54*i,28,171,"left");});
-    if(face.distance){label(face.distance+" m",222,112,13,57);}
+    const pitch=Math.min(49,93/Math.max(1,face.destinations.length));
+    face.destinations.forEach((s,i)=>{
+      const y=30+pitch*i;
+      label(i===0?"↖":"↗",31,y,39,49);label(s,69,y,30,169,"left");
+    });
+    if(face.distance)label(face.distance+" m",221,113,16,65);
   }else if(face.kind==="advance"){
     label(face.route,18,23,21,75,"left");
     label(face.distance+" m",235,23,20,110,"right");
@@ -83,54 +148,81 @@ function paint(ctx:CanvasRenderingContext2D,face:SignFace){
   }
 }
 
-export function signPages(panels:SignPanel[],device:GPUDevice){
+type SignMaterial={
+  setAlbedoTexture(v:GPUTextureView):void;setTextureSampler(s:GPUSampler):void;setRoughness(n:number):void;
+  setEmissiveTexture(v:GPUTextureView):void;setEmissive(n:number):void;
+};
+type SignPage={texture:GPUTexture;emission?:GPUTexture;mesh:GeometryData;apply(object:InstancedMesh):void};
+export function signPages(panels:SignPanel[],device:GPUDevice):SignPage[]{
+  return [false,true].flatMap(digital=>atlasPages(panels.filter(p=>(p.signFace.kind==="ledSpeed")===digital),device,digital));
+}
+function atlasPages(panels:SignPanel[],device:GPUDevice,digital:boolean):SignPage[]{
   const designs=[...new Map(panels.map(p=>[JSON.stringify(p.signFace),p.signFace])).entries()];
   const perRow=4,perPage=32,pages=[];
   for(let first=0;first<designs.length;first+=perPage){
     const entries=designs.slice(first,first+perPage),slots=new Map(entries.map(([k],i)=>[k,i]));
     const canvas=document.createElement("canvas");
     canvas.width=perRow*cellW;canvas.height=cellH*2**Math.ceil(Math.log2(Math.ceil(entries.length/perRow)));
-    const ctx=canvas.getContext("2d",{willReadFrequently:true})!;
-    ctx.fillStyle=metal;ctx.fillRect(0,0,canvas.width,canvas.height);
-    entries.forEach(([,face],i)=>{
-      ctx.save();ctx.translate((i%perRow)*cellW+margin,Math.floor(i/perRow)*cellH+margin);
-      ctx.scale((cellW-2*margin)/cellW,(cellH-2*margin)/cellH);paint(ctx,face);ctx.restore();
-    });
-    const levels=6,texture=device.createTexture({label:"Motorway sign faces",size:[canvas.width,canvas.height],format:"rgba8unorm-srgb",mipLevelCount:levels,usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST});
-    let mip=canvas;
-    for(let i=0;i<levels;i++){
-      const {data}=mip.getContext("2d")!.getImageData(0,0,mip.width,mip.height);
-      device.queue.writeTexture({texture,mipLevel:i},data,{bytesPerRow:mip.width*4},[mip.width,mip.height]);
-      if(i+1<levels){
-        const next=document.createElement("canvas");next.width=mip.width/2;next.height=mip.height/2;
-        next.getContext("2d")!.drawImage(mip,0,0,next.width,next.height);mip=next;
+    function pageAtlas(glow:boolean){
+      const ctx=canvas.getContext("2d",{willReadFrequently:true})!;
+      ctx.fillStyle=glow?"#000000":metal;ctx.fillRect(0,0,canvas.width,canvas.height);
+      entries.forEach(([,face],i)=>{
+        ctx.save();ctx.translate((i%perRow)*cellW+margin,Math.floor(i/perRow)*cellH+margin);
+        ctx.scale((cellW-2*margin)/cellW,(cellH-2*margin)/cellH);
+        if(glow&&face.kind==="ledSpeed")leds(ctx,face.value,true);else paint(ctx,face);
+        ctx.restore();
+      });
+      const levels=6,texture=device.createTexture({label:glow?"Speed display LEDs":"Traffic sign faces",size:[canvas.width,canvas.height],
+        format:"rgba8unorm-srgb",mipLevelCount:levels,usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST});
+      let mip=canvas;
+      for(let i=0;i<levels;i++){
+        const {data}=mip.getContext("2d")!.getImageData(0,0,mip.width,mip.height);
+        device.queue.writeTexture({texture,mipLevel:i},data,{bytesPerRow:mip.width*4},[mip.width,mip.height]);
+        if(i+1<levels){
+          const next=document.createElement("canvas");next.width=mip.width/2;next.height=mip.height/2;
+          next.getContext("2d")!.drawImage(mip,0,0,next.width,next.height);mip=next;
+        }
       }
+      return texture;
     }
+    const texture=pageAtlas(false),emission=digital?pageAtlas(true):undefined;
     const positions:number[]=[],normals:number[]=[],uvs:number[]=[],indices:number[]=[];
     for(const p of panels){
       const slot=slots.get(JSON.stringify(p.signFace));if(slot===undefined)continue;
       const [w,h,depth]=p.size,rx=Math.cos(p.yaw!),rz=Math.sin(p.yaw!);
       const round=p.signFace.kind==="speed"||p.signFace.kind==="endSpeed"||p.signFace.kind==="noEntry";
       const rim=round?Array.from({length:32},(_,k)=>[Math.cos(k*Math.PI/16)/2,Math.sin(k*Math.PI/16)/2])
-        :p.signFace.kind==="yield"?[[0,-.5],[.5,.5],[-.5,.5]]:[[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]];
+        :p.signFace.kind==="stopControl"?Array.from({length:8},(_,k)=>[Math.cos((k+.5)*Math.PI/4)/2,Math.sin((k+.5)*Math.PI/4)/2])
+        :p.signFace.kind==="yield"?[[0,-.5],[.5,.5],[-.5,.5]]:
+          p.signFace.kind==="priority"?[[.5,0],[0,.5],[-.5,0],[0,-.5]]:[[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]];
+      const vertex=(u:number,v:number,side:number,nx:number,ny:number,nz:number,printed=false)=>{
+        positions.push(p.center[0]+rx*u*w-rz*depth*.5*side,p.center[1]+v*h,p.center[2]+rz*u*w+rx*depth*.5*side);
+        normals.push(nx,ny,nz);
+        uvs.push(printed?((slot%perRow)*cellW+margin+1+(u+.5)*(cellW-2*margin-2))/canvas.width:1/canvas.width,
+          printed?(Math.floor(slot/perRow)*cellH+margin+1+(.5-v)*(cellH-2*margin-2))/canvas.height:1/canvas.height);
+      };
       for(const front of [1,-1]){
         const start=positions.length/3;
-        for(const [u,v] of [[0,0],...rim]){
-          positions.push(p.center[0]+rx*u*w-rz*depth*.5*front,p.center[1]+v*h,p.center[2]+rz*u*w+rx*depth*.5*front);
-          normals.push(-rz*front,0,rx*front);
-          uvs.push(front>0?((slot%perRow)*cellW+margin+1+(u+.5)*(cellW-2*margin-2))/canvas.width:1/canvas.width,
-            front>0?(Math.floor(slot/perRow)*cellH+margin+1+(.5-v)*(cellH-2*margin-2))/canvas.height:1/canvas.height);
-        }
+        for(const [u,v] of [[0,0],...rim])vertex(u,v,front,-rz*front,0,rx*front,front>0);
         for(let i=0;i<rim.length;i++){
           const a=start+1+i,b=start+1+(i+1)%rim.length;
           indices.push(start,front>0?a:b,front>0?b:a);
         }
       }
+      for(let i=0;i<rim.length;i++){
+        const [u,v]=rim[i],[a,b]=rim[(i+1)%rim.length],dx=(a-u)*w,dy=(b-v)*h;
+        const length=Math.hypot(dx,dy),nx=rx*dy/length,ny=-dx/length,nz=rz*dy/length;
+        const start=positions.length/3;
+        vertex(u,v,1,nx,ny,nz);vertex(u,v,-1,nx,ny,nz);
+        vertex(a,b,-1,nx,ny,nz);vertex(a,b,1,nx,ny,nz);
+        indices.push(start,start+1,start+2,start,start+2,start+3);
+      }
     }
     const mesh:GeometryData={positions:Float32Array.from(positions),normals:Float32Array.from(normals),uvs:Float32Array.from(uvs),indices:Uint32Array.from(indices)};
-    pages.push({texture,mesh,apply(object:InstancedMesh){
-      const mat=object.getMaterial() as {setAlbedoTexture(v:GPUTextureView):void;setTextureSampler(s:GPUSampler):void;setRoughness(n:number):void};
-      mat.setAlbedoTexture(texture.createView());mat.setRoughness(.6);
+    pages.push({texture,emission,mesh,apply(object:InstancedMesh){
+      const mat=object.getMaterial() as SignMaterial;
+      mat.setAlbedoTexture(texture.createView());mat.setRoughness(.68);
+      if(emission){mat.setEmissiveTexture(emission.createView());mat.setEmissive(1.05);}
       mat.setTextureSampler(device.createSampler({minFilter:"linear",magFilter:"linear",mipmapFilter:"linear",maxAnisotropy:4}));
       (object as InstancedMesh&{refreshMaterialBindings():void}).refreshMaterialBindings();
     }});

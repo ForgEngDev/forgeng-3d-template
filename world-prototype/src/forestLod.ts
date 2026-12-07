@@ -4,6 +4,8 @@ import type {OutsideSphere} from "./cameraFrustum.ts";
 export type TreeTier = "near" | "middle" | "far";
 // Use a stable viewport budget so adaptive rendering cannot bounce between tree tiers.
 export const treeLodViewportScale=.80;
+export const treeWidthScale=(yaw:number,x:number)=>.89+.11*Math.sin(yaw*4.3+x*.018);
+export const treeDepthScale=(yaw:number,z:number)=>.93+.07*Math.cos(yaw*6.7-z*.011);
 export interface TreeSlot {
   write(slot:number,matrix:Float32Array,alpha:number,id:number):void;
   tint(slot:number,alpha:number,id:number):void;
@@ -75,11 +77,11 @@ export class ForestLod {
       this.tones[3*i+2]=(.76+.17*(1-warm)+.08*stand)*(1-.20*dryness);
     });
     this.levels={near:new TreeList(trees.length),middle:new TreeList(trees.length),far:new TreeList(trees.length)};
-    this.matrices=trees.map(({origin:[x,y,z],scale,yaw})=>{
-      const c=Math.cos(yaw)*scale,s=Math.sin(yaw)*scale;
+    this.matrices=trees.map(({origin:[x,y,z],scale,yaw,widthFactor=1})=>{
+      const c=Math.cos(yaw)*scale*widthFactor,s=Math.sin(yaw)*scale*widthFactor;
       // A narrow and a spreading crown use the same proportions across all three LODs.
-      const width=.89+.11*Math.sin(yaw*4.3+x*.018);
-      const depth=.93+.07*Math.cos(yaw*6.7-z*.011);
+      const width=treeWidthScale(yaw,x);
+      const depth=treeDepthScale(yaw,z);
       return new Float32Array([c*width,0,-s*width,0,0,scale,0,0,s*depth,0,c*depth,0,x,y,z,1]);
     });
     const grid=new Map<string,number[]>();

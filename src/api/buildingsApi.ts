@@ -1,4 +1,5 @@
 import { generateCatalog } from "../scene/catalogData.ts";
+import { ARCHITECTURAL_FAMILIES, isArchitecturalFamily } from "../scene/architecturalFamilies.ts";
 import { generateJoinery, leafMatrix, visiblePaneSlice, type JoineryData } from "../scene/joineryData.ts";
 import { partMatrix, type BuildingPart, type Vec3 } from "../scene/buildingData.ts";
 import { DEFAULT_SITE, type SiteModel, type SiteSettings } from "../scene/siteData.ts";
@@ -93,6 +94,8 @@ export interface BuildingAsset {
 }
 
 function categoryOf(id: FamilyId): BuildingCategory {
+  const architectural = ARCHITECTURAL_FAMILIES.find(profile=>profile.id===id);
+  if (architectural) return architectural.category;
   if (isDomestic(id)) return "Domestic";
   if (isCivic(id)) return "Civic";
   if (isAuxiliary(id)) return "Auxiliary";
@@ -101,8 +104,11 @@ function categoryOf(id: FamilyId): BuildingCategory {
 }
 
 function formsFor(id: FamilyId): readonly BuildingForm[] {
+  if (isArchitecturalFamily(id)) return ["rectangle"];
   if (isCivic(id)) return ["auto", "rectangle", "u", "wide", "oval", "rotunda"];
-  if (id === "industrial" || id === "supertall" || isAuxiliary(id)) return ["rectangle"];
+  if (id === "supertall") return ["stepped", "cross", "ring"];
+  if (id === "industrial" || isAuxiliary(id)) return ["rectangle"];
+  if (id === "tower") return ["auto", "rectangle", "l", "u", "cross", "ring", "wide", "stepped"];
   return ["auto", "rectangle", "l", "u", "wide", "stepped"];
 }
 
@@ -158,7 +164,7 @@ export function getBuildingAsset(
     floors,
     basement: basementFloors > 0,
     basementFloors,
-    form: options.form ?? (isCivic(family) ? "auto" : "rectangle"),
+    form: options.form ?? (family==="supertall"?"stepped":isCivic(family)?"auto":"rectangle"),
     institutionStyle: isCivic(family) ? (options.institutionStyle ?? "auto") : undefined,
     storefronts: options.storefronts,
     attic: options.attic ?? false,

@@ -101,19 +101,25 @@ export class GroundDetail {
     }
     if (this.failed || this.busy) return;
     let nearest: Tile | undefined, best=Infinity,tier:"walk"|"orbit"="orbit";
+    const walkDetail=close&&this.forest;
     for (const tile of this.tiles) {
+      const orbitDetail=tile.urban&&urbanRadius>0;
+      if(!tile.detail&&!walkDetail&&!orbitDetail)continue;
       const [x,z,span] = tile.origin;
-      const distance=Math.hypot(Math.max(x-eye[0],0,eye[0]-x-span),Math.max(z-eye[2],0,eye[2]-z-span));
+      const dx=Math.max(x-eye[0],0,eye[0]-x-span),dz=Math.max(z-eye[2],0,eye[2]-z-span);
+      const distanceSquared=dx*dx+dz*dz;
       const current=tile===this.currentDriveTile, upcoming=tile===this.nextDriveTile;
-      const target=close&&this.forest&&(current||upcoming||distance<(tile.tier==="walk"?29:20))?"walk":
-        tile.urban&&urbanRadius>0&&distance<urbanRadius+(tile.tier==="orbit"?12:0)?"orbit":undefined;
+      const target=walkDetail&&(current||upcoming||distanceSquared<(tile.tier==="walk"?29:20)**2)?"walk":
+        orbitDetail&&distanceSquared<(urbanRadius+(tile.tier==="orbit"?12:0))**2?"orbit":undefined;
       if (tile.detail && !target) {
         this.bind(tile,this.overview);
         tile.detail.destroy();
         tile.detail=undefined;tile.tier=undefined;
       }
-      const score=current?-2:upcoming?-1:distance+(target==="orbit"?1000:0);
-      if (target && target!==tile.tier && score<best) { nearest=tile;best=score;tier=target; }
+      if(target&&target!==tile.tier){
+        const score=current?-2:upcoming?-1:Math.sqrt(distanceSquared)+(target==="orbit"?1000:0);
+        if(score<best){nearest=tile;best=score;tier=target;}
+      }
     }
     if (!nearest) return;
     this.busy = true;

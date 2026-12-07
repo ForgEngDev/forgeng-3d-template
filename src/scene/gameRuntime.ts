@@ -11,7 +11,7 @@ import {leafMatrix} from './joineryData.ts';
 import {DEFAULT_GROUPS} from './houseData.ts';
 import {DEFAULT_LAYERS,isPartVisible,type Vec3} from './buildingData.ts';
 import {PartRenderer} from './partRenderer.ts';
-import {cityBlocks,visibleCity,proxyParts,type CityBlock} from './lod.ts';
+import {buildingLodForView,cityBlocks,visibleCity,proxyParts,type CityBlock} from './lod.ts';
 import {exportGLB,exportRecipe,saveDownload} from './exporter.ts';
 import type {Finish,JoineryMaterial} from './materials.ts';
 import {nearbyRoomSwitch} from './roomLighting.ts';
@@ -115,7 +115,7 @@ export class GameRuntime {
  }
  start(){if(!this.model)this.rebuild();if(!this.walking)this.savedView={groups:{...this.building.groups},layers:{...this.building.layers},mode:this.building.mode,selectedLevel:this.building.selectedLevel,separation:this.building.separation,soilSection:this.building.soilSection,joineryEnabled:this.building.joineryEnabled,glassEnabled:this.building.glassEnabled};this.building.onBeginWalk?.();this.walking=true;this.controls.enabled=false;this.keys.clear();this.pitch=0;this.yaw=Math.PI/2;this.walker.spawn(spawnPoint(this.building.model,Number(el<HTMLSelectElement>('spawn-floor').value)));
   Object.assign(this.building.groups,DEFAULT_GROUPS);Object.assign(this.building.layers,DEFAULT_LAYERS);this.building.mode='complete';this.building.selectedLevel=null;this.building.separation=0;this.building.soilSection=false;this.building.joineryEnabled=true;this.building.glassEnabled=true;this.building.lod=0;
-  el('plan-view').hidden=true;el('viewport').classList.remove('is-plan');el('viewport').classList.add('is-walking');el('walk-hud').hidden=false;el('walk-toggle').textContent='Exit walkthrough';el<HTMLCanvasElement>('game').focus();this.dirty=true;
+  el('plan-view').hidden=true;el('viewport').classList.remove('is-plan');el('viewport').classList.add('is-walking');el('walk-hud').hidden=false;el('walk-toggle').textContent='Exit walkthrough';el<HTMLCanvasElement>('game').focus({preventScroll:true});this.dirty=true;
  }
  stop(){if(this.savedView){const {groups,layers,...values}=this.savedView;Object.assign(this.building.groups,groups);Object.assign(this.building.layers,layers);Object.assign(this.building,values);this.savedView=null;}this.walking=false;this.controls.enabled=true;this.keys.clear();this.building.walkingLevel=null;this.building.walkingPosition=null;el('viewport').classList.remove('is-walking');el('walk-hud').hidden=true;el('walk-toggle').textContent='Walk through building';this.dirty=true;}
  private dynamic():Solid[]{const y=this.walker.position[1],out:Solid[]=[];
@@ -151,14 +151,19 @@ export class GameRuntime {
   }
   this.tick+=delta;
   if(this.tick>.15||this.dirty){this.tick=0;
-   const select=el<HTMLSelectElement>('detail-mode').value,extent=Math.max(this.building.model.width,this.building.model.depth)/1000,requested=this.walking||!this.building.canSimplify?0:select==='full'?0:select==='shell'?1:(this.building.model.floorCount??2)<30&&this.orbit.distance<Math.max(250,extent*10)?0:this.orbit.distance>Math.max(300,extent*25)?2:this.orbit.distance>Math.max(120,extent*6)?1:0;
-   if(requested!==this.building.lod){this.building.lod=requested as 0|1|2;this.dirty=true;}
+   const select=el<HTMLSelectElement>('detail-mode').value;
+   const requested=buildingLodForView(this.building.model,this.camera.position,this.building.lod,
+    select,!this.walking&&this.building.canSimplify);
+   if(requested!==this.building.lod){this.building.lod=requested;this.dirty=true;}
    if(this.dirty){this.building.refresh();this.dirty=false;}
    const cityParts=this.city?visibleCity(this.blocks,this.camera.position,this.camera.target):[],cityKey=cityParts.map(p=>p.id).join(',')+this.building.finish;if(cityKey!==this.lastCity){this.cityRenderer.render(cityParts,this.building.finish,true);this.lastCity=cityKey;}
-   el('runtime-metrics').textContent=`${this.walking?'Walkthrough':this.building.lod===0?'Full geometry':'LOD '+this.building.lod} · ${this.building.visibleCount+this.cityRenderer.count+this.liftRenderer.count} elements · ${this.city?48:0} neighboring buildings`;
+   const visibleCount=String(this.building.visibleCount+this.cityRenderer.count+this.liftRenderer.count);
+   const metrics=`${this.walking?'Walkthrough':this.building.lod===0?'Full geometry':'LOD '+this.building.lod} · ${visibleCount} elements · ${this.city?48:0} neighboring buildings`;
+   const report=el('runtime-metrics'),visible=el('visible-count');
+   if(report.textContent!==metrics)report.textContent=metrics;
+   if(visible.textContent!==visibleCount)visible.textContent=visibleCount;
    const state=this.lifts.states.find(s=>s.id===el<HTMLSelectElement>('lift-select').value),d=this.selectedLift();if(state&&d)el('lift-status').textContent=`${englishLabel(d.name)} · ${state.phase==='moving'?'Moving to '+levelName(state.target):levelName(state.level)+' · '+({open:'open',closed:'closed',opening:'opening',closing:'closing'} as Record<string,string>)[state.phase]} · doors ${Math.round(state.door*100)}%`;
    if(this.walking){el('walk-position').textContent=`${levelName(this.building.walkingLevel!)} · ${this.walker.position.map(v=>v.toFixed(2)).join(' / ')} m`;const nearby=this.nearby(),s=this.nearbySwitch(),action=s?(this.building.roomLights.isOn(s.roomId)?'Turn off':'Turn on')+' light · '+englishLabel(s.name):'';el('walk-light').hidden=!s;el('walk-light').textContent=action;el('walk-interact').textContent=s?'E · Light':'E · Open';el('walk-prompt').textContent=s?'E · '+action:this.nearbyLift()?'E · Open / call lift · select a destination in the panel':nearby?'E · '+nearby.label:'WASD · drag to look · E near a switch/door/lift · Esc to exit';}
-   el('visible-count').textContent=String(this.building.visibleCount+this.cityRenderer.count+this.liftRenderer.count);
   }
   const liftLevel=this.walking?this.building.walkingLevel:this.building.selectedLevel;
   const liftKey=[this.lifts.renderKey,liftLevel,this.walking,this.building.lod,this.building.mode,this.building.selectedLevel,this.building.separation,this.building.finish,...Object.values(this.building.layers),...Object.values(this.building.groups)].join('|');

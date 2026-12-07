@@ -18,7 +18,7 @@ test('actual building and joinery renderers keep doors and glass visible across 
   optimizeRendering:true,surface,rgb,joinerySurface,leafMatrix,visiblePaneSlice,applySurface(){},setInstance(mesh,i,matrix){mesh.matrices[i]=Array.from(matrix);},
  });
  const renderer=new Renderer,model=generateCatalog('compact',1,settings),joinery=generateJoinery(model);
- renderer.meshes=new Map(['door','sash','hardware'].map(kind=>[kind,{matrices:[],setInstanceCount(n){this.count=n;}}]));
+ renderer.meshes=new Map(['leaves','hardware'].map(group=>[group,{matrices:[],setInstanceCount(n){this.count=n;}}]));
  renderer.panes=joinery.pieces.filter(p=>p.kind==='glass').map(()=>({transform:{setPosition(){},setScale(){},setRotation(){}}}));
  const buildingSource=readFileSync(new URL('../src/scene/building.ts',import.meta.url),'utf8');
  const method=buildingSource.slice(buildingSource.indexOf('  refreshJoinery():void {'),buildingSource.indexOf('  update(dt:number):void {')).replace('refreshJoinery():void','refreshJoinery()');
@@ -29,10 +29,11 @@ test('actual building and joinery renderers keep doors and glass visible across 
  // are in the structural window, so their doors must remain in the same window.
  for(const walkingLevel of [-1,0,1,0,-1]){
   b.walkingLevel=walkingLevel;b.refreshJoinery();
-  const door=renderer.meshes.get('door');frames.push({count:renderer.visibleCount,doors:door.matrices.slice(0,door.count),glass:renderer.panes.filter(p=>p.renderInMainPass).length});
+  const leaves=renderer.meshes.get('leaves');frames.push({count:renderer.visibleCount,leaves:leaves.matrices.slice(0,leaves.count),glass:renderer.panes.filter(p=>p.renderInMainPass).length});
  }
  for(const frame of frames)assert.deepEqual(frame,frames[0]);
  assert.equal(frames[0].count,joinery.pieces.length);
+ assert.equal(frames[0].leaves.length,joinery.pieces.filter(p=>p.kind==='door'||p.kind==='sash').length);
  b.walkingLevel=null;b.selectedLevel=1;b.refreshJoinery();assert.ok(renderer.visibleCount<frames[0].count,'manual floor inspection still filters');
 });
 

@@ -1,5 +1,6 @@
 import type {SiteModel} from './siteData.ts';
-import type {Vec3,Rect,PartGroup} from './buildingData.ts';
+import type {Vec3,Rect,PartGroup,BuildingPart,Wall} from './buildingData.ts';
+import {isYTower} from './families.ts';
 import {interiorLampPlan,roomLevel} from './interiorData.ts';
 import {towerSwitchPlan,insideTowerRoom} from './superTallInterior.ts';
 
@@ -9,19 +10,38 @@ export interface RoomSwitch {
  yaw?:number;polygon?:[number,number][];
 }
 export function roomSwitchPlan(model:SiteModel):RoomSwitch[]{
- if(model.family==='supertall')return towerSwitchPlan(model);
+ if(isYTower(model))return towerSwitchPlan(model);
  const result:RoomSwitch[]=[];
+ const rooms=new Map(model.rooms.map(r=>[r.id,r]));
+ const wallsByRoom=new Map<string,Wall[]>();
+ for(const w of model.walls)for(const id of w.rooms){
+  if(!wallsByRoom.has(id))wallsByRoom.set(id,[]);
+  wallsByRoom.get(id)!.push(w);
+ }
+ const solids=new Map<string,BuildingPart[]>(),liftFronts=new Map<number,BuildingPart[]>();
+ for(const p of model.parts){
+  if(p.kind!=='wall'||p.shape)continue;
+  if(p.wallId){
+   if(!solids.has(p.wallId))solids.set(p.wallId,[]);
+   solids.get(p.wallId)!.push(p);
+  }
+  const level=p.id.match(/^L(-?\d+):lift\d+:front/)?.[1];
+  if(level!==undefined){
+   if(!liftFronts.has(Number(level)))liftFronts.set(Number(level),[]);
+   liftFronts.get(Number(level))!.push(p);
+  }
+ }
  for(const lamp of interiorLampPlan(model)){
-  const room=model.rooms.find(r=>r.id===lamp.id)!;
+  const room=rooms.get(lamp.id)!;
   const level=roomLevel(room.id,model),floorY=(model.groundElevation+level*(model.profile?.pitch??3000))/1000;
-  const walls=model.walls.filter(w=>w.rooms.includes(room.id));
+  const walls=wallsByRoom.get(room.id)??[];
   const choices=walls.flatMap(w=>{
    const entry=w.openings.filter(o=>o.type==='door'||o.type==='passage');
    // The free edge of a single door is at its end; prefer that side of the frame.
    const offsets=entry.flatMap(o=>[o.offset+o.width+200,o.offset-200]);
    if(!offsets.length)offsets.push(w.axis==='x'?(room.clear.x0+room.clear.x1)/2:(room.clear.z0+room.clear.z1)/2);
    const preferred=offsets.map((along,i)=>({w,along,rank:(entry.length?0:100)+i+(w.exterior?10:0)}));
-   const fallback=model.parts.filter(p=>p.kind==='wall'&&p.wallId===w.id&&!p.shape).map(p=>({w,along:p.center[w.axis==='x'?0:2]*1000+(w.axis==='x'?model.width:model.depth)/2,rank:200}));
+   const fallback=(solids.get(w.id)??[]).map(p=>({w,along:p.center[w.axis==='x'?0:2]*1000+(w.axis==='x'?model.width:model.depth)/2,rank:200}));
    return [...preferred,...fallback];
   }).sort((a,b)=>a.rank-b.rank);
   for(const {w,along} of choices){
@@ -31,15 +51,15 @@ export function roomSwitchPlan(model:SiteModel):RoomSwitch[]{
    const sign=(w.axis==='x'?(room.z0+room.z1)/2:(room.x0+room.x1)/2)>w.at?1:-1;
    const across=w.at+sign*(w.thickness/2+9);
    const position:Vec3=[((w.axis==='x'?along:across)-model.width/2)/1000,floorY+1.10,((w.axis==='x'?across:along)-model.depth/2)/1000];
-   const support=model.parts.find(p=>p.kind==='wall'&&p.wallId===w.id&&!p.shape&&position[1]>p.center[1]-p.size[1]/2+.06&&position[1]<p.center[1]+p.size[1]/2-.06&&Math.abs(position[w.axis==='x'?0:2]-p.center[w.axis==='x'?0:2])<p.size[w.axis==='x'?0:2]/2-.05);
+   const support=solids.get(w.id)?.find(p=>position[1]>p.center[1]-p.size[1]/2+.06&&position[1]<p.center[1]+p.size[1]/2-.06&&Math.abs(position[w.axis==='x'?0:2]-p.center[w.axis==='x'?0:2])<p.size[w.axis==='x'?0:2]/2-.05);
    if(!support)continue;
    result.push({id:'room-switch:'+room.id,roomId:room.id,name:room.name,level,floorY,wallId:w.id,position,normal:w.axis==='x'?[0,0,sign]:[sign,0,0],axis:w.axis,bounds:{x0:(room.clear.x0-model.width/2)/1000,x1:(room.clear.x1-model.width/2)/1000,z0:(room.clear.z0-model.depth/2)/1000,z1:(room.clear.z1-model.depth/2)/1000},group:level<0?'basement':level===0?'ground':'upper',cutawayHidden:!!support.cutawayHidden});
    break;
   }
-  if(!result.some(s=>s.roomId===room.id)){
+  if(result.at(-1)?.roomId!==room.id){
    // Glass stair halls have no solid facade strip at switch height. Use the
    // corridor-facing solid of their lift shaft, outside the shaft itself.
-   const support=model.parts.find(p=>p.kind==='wall'&&p.id.startsWith(`L${level}:lift`)&&p.id.includes(':front')&&
+   const support=liftFronts.get(level)?.find(p=>
     p.size[0]>.15&&floorY+1.10>p.center[1]-p.size[1]/2+.06&&floorY+1.10<p.center[1]+p.size[1]/2-.06&&
     p.center[0]*1000+model.width/2>room.clear.x0&&p.center[0]*1000+model.width/2<room.clear.x1&&
     p.center[2]*1000+model.depth/2>room.clear.z0&&p.center[2]*1000+model.depth/2<room.clear.z1);

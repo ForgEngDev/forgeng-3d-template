@@ -1,6 +1,6 @@
 import type {Room,Vec3} from './buildingData.ts';
 import type {SiteModel} from './siteData.ts';
-import {isDomestic,isUrban,isAuxiliary} from './families.ts';
+import {isDomestic,isUrban,isAuxiliary,isYTower} from './families.ts';
 import {towerLampPlan} from './superTallInterior.ts';
 export type InteriorFloor='floor'|'wetFloor'|'utilityFloor';
 export function roomFloor(room:Room):InteriorFloor {
@@ -14,14 +14,15 @@ export function roomLevel(id:string,model:SiteModel):number {
  return Number(id.match(/^L(-?\d+):/)?.[1]??0);
 }
 export function interiorLampPlan(model:SiteModel){
- if(model.family==='supertall')return towerLampPlan(model);
- if(!isDomestic(model.family??'')&&!isUrban(model.family??'')&&!isAuxiliary(model.family??''))return [];
+ if(isYTower(model))return towerLampPlan(model);
+ const rectangular=isUrban(model.family??'')||isAuxiliary(model.family??'')||model.family==='supertall';
+ if(!isDomestic(model.family??'')&&!rectangular)return [];
  return model.rooms.filter(r=>!r.id.startsWith('wing:')&&!r.id.startsWith('A:')).map(r=>{
   const level=roomLevel(r.id,model),pitch=(model.profile?.pitch??3000)/1000;
   // The foyer centre is a stair void; its lamp belongs over the landing.
   let x=r.id.endsWith(':foyer')?r.clear.x1-450:(r.clear.x0+r.clear.x1)/2;
   let z=r.id.endsWith(':foyer')?r.clear.z0+200:(r.clear.z0+r.clear.z1)/2;
-  if((isUrban(model.family??'')||isAuxiliary(model.family??''))&&(r.id.includes(':core')||r.id.endsWith(':hall'))){
+  if(rectangular&&(r.id.includes(':core')||r.corridor)){
    // Keep the fixture over solid circulation space, outside lift/stair voids.
    const holes=[...(model.stairOpenings??[]),...(model.shafts??[])];
    const candidates=[.5,.2,.8,.1,.9].flatMap(u=>[.5,.2,.8,.1,.9].map(v=>[r.clear.x0+u*(r.clear.x1-r.clear.x0),r.clear.z0+v*(r.clear.z1-r.clear.z0)]));

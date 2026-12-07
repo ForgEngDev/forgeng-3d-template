@@ -4,14 +4,16 @@ import {excavation} from "./excavationMesh.ts";
 import {ribbonPolygons} from "./roadRibbon.ts";
 import {Terrain} from "./terrain.ts";
 import {planBlockGround} from "./blockGround.ts";
-import {civicMeshes,hasCivicInfrastructure} from "./civicInfrastructure.ts";
+import {capeCoreWalkPatches,civicMeshes,hasCivicInfrastructure} from "./civicInfrastructure.ts";
+import {capeCoreFootprint} from "./capeCoreBuildings.ts";
 import {urbanFrontagePatches} from "./urbanFrontageFinish.ts";
 import {entranceBeds,tieFrontageToSidewalk} from "./frontageSeam.ts";
 import {capeStationAccessSurface,capeStationParkingAccess} from "./capeStationAccess.ts";
 import {capeParking} from "./capeStationParking.ts";
 import {capeWaterfrontParkRoad} from "./capeParkMotorwayLink.ts";
-import {capeCoreDoorApproaches} from "./capeCoreTerraces.ts";
+import {capeCoreDoorApproaches,isCapeSurveyedPlot} from "./capeCoreTerraces.ts";
 import {packCityWalk,walkFromGrid} from "./cityWalkGrid.ts";
+import {inside,mix,segment,smooth} from "./math.ts";
 
 // The same planar boundaries cut the terrain, the asphalt and adjoining paving.
 // Bridges and tunnels retain the independent surface above or below their deck.
@@ -49,12 +51,15 @@ export class StreetFootprints {
       if(ids)ids.push(id);else this.cells.set(key,[id]);
     }
   }
+  nearby(polygon:XZ[]){
+    const nearby=new Set<number>();
+    for(const key of this.keys(bounds(polygon)))for(const id of this.cells.get(key)??[])nearby.add(id);
+    return [...nearby].sort((a,b)=>a-b);
+  }
   outside(polygon:XZ[],intersections?:XZ[][]):XZ[][] {
     const b=bounds(polygon);
     let result=[polygon];
-    const nearby=new Set<number>();
-    for(const key of this.keys(b))for(const id of this.cells.get(key)??[])nearby.add(id);
-    for (const id of [...nearby].sort((a,b)=>a-b)) {
+    for (const id of this.nearby(polygon)) {
       const {polygon:hole,box}=this.areas[id];
       if (box.xmin>=b.xmax || box.xmax<=b.xmin || box.zmin>=b.zmax || box.zmax<=b.zmin) continue;
       result=result.flatMap(part=>subtract(part,hole,intersections));
@@ -62,6 +67,92 @@ export class StreetFootprints {
     }
     return result;
   }
+}
+
+const xz=([x,,z]:V3):XZ=>[x,z];
+
+function capeStreetAprons(world:World,backs:ReturnType<typeof cityPavement>["sidewalkBacks"],facades:StreetFootprints){
+  const region=world.region!,aprons=region.capeCoreAprons??[];
+  if(!aprons.length||!backs.length)return aprons;
+  const key=(p:XZ[])=>p.map(([x,z])=>Math.round(x*1e5)+","+Math.round(z*1e5)).join("/");
+  // The cut-and-fill slabs have matching outlines in the published plan.
+  // Door landings, garden flights and garage ramps keep their own grades.
+  const graded=new Set<string>(),courtFronts=new Set<string>();
+  for(const {id,footprint,pavementCeiling} of world.earthworks){
+    if(!footprint||pavementCeiling)continue;
+    if(id.startsWith("cape-core-terrace-")||/^cape-core-.*-bench-\d+-walk-\d+$/.test(id))graded.add(key(footprint));
+    if(/^cape-garden-courts-\d+-street-paving-/.test(id))courtFronts.add(key(footprint));
+  }
+  const cuts=new StreetFootprints(12),edgeByCut:typeof backs=[];
+  for(const back of backs){
+    if(!/^cape-core-(?!station-)/.test(back.road))continue;
+    const [a,b]=back.edge,[nx,nz]=back.towardLots;
+    if(Math.hypot(b[0]-a[0],b[2]-a[2])<.01)continue;
+    const across=(p:V3,d:number):XZ=>[p[0]+nx*d,p[2]+nz*d];
+    for(const [lo,hi] of [[0,2.6],[2.6,5.3],[5.3,8]]){
+      cuts.add([across(a,lo),across(b,lo),across(b,hi),across(a,hi)]);
+      edgeByCut.push(back);
+    }
+  }
+  const doors=new StreetFootprints(12),doorPoints:V3[]=[];
+  for(const [i,site] of region.sites.entries()){
+    const door=region.walks[i]?.[0];
+    if(!door||!site.civicParcel||!isCapeSurveyedPlot(site.civicParcel))continue;
+    const [x,,z]=door,reach=2.35;
+    doors.add([[x-reach,z-reach],[x+reach,z-reach],[x+reach,z+reach],[x-reach,z+reach]]);
+    doorPoints.push(door);
+  }
+  function level(x:number,z:number,original:number){
+    let distance=Infinity,street=original;
+    const at:XZ=[x,z],epsilon=.002;
+    const query:XZ[]=[[x-epsilon,z-epsilon],[x+epsilon,z+epsilon]];
+    for(const id of cuts.nearby(query)){
+      const {box,polygon}=cuts.areas[id];
+      if(x<box.xmin-epsilon||x>box.xmax+epsilon||z<box.zmin-epsilon||z>box.zmax+epsilon)continue;
+      const {edge:[a,b],towardLots:[nx,nz]}=edgeByCut[id];
+      const depth=(x-a[0])*nx+(z-a[2])*nz;
+      if(depth<-.016||depth>8+epsilon)continue;
+      // Include exact patch boundaries so the neighbouring triangle uses the same profile.
+      if(!inside(at,polygon)&&!polygon.some(([u,v],i)=>{
+        const [p,q]=polygon[(i+1)%polygon.length];
+        return segment(x,z,[u,0,v],[p,0,q]).distance<epsilon;
+      }))continue;
+      const sample=segment(x,z,a,b);
+      if(sample.distance>=distance)continue;
+      distance=sample.distance;street=sample.height;
+    }
+    if(distance>=8)return original;
+    let atDoor=1;
+    for(const id of doors.nearby(query)){
+      const [u,,v]=doorPoints[id];
+      atDoor=Math.min(atDoor,smooth((Math.hypot(x-u,z-v)-1.15)/1.2));
+    }
+    // The frontage meets the sidewalk at its edge and returns to the
+    // surveyed plinth grade at the foundation, on both sides of the street.
+    if(Math.abs(street-original)>.01){
+      for(const id of facades.nearby([[x-1.6,z-1.6],[x+1.6,z+1.6]])){
+        const {polygon}=facades.areas[id];
+        const wall=polygon.map(([u,v]):V3=>[u,0,v]);
+        const gap=Math.min(...wall.map((a,i)=>segment(x,z,a,wall[(i+1)%wall.length]).distance));
+        atDoor=Math.min(atDoor,smooth(gap/1.6));
+      }
+    }
+    const amount=(1-smooth((distance-2.6)/5.4))*mix(1,atDoor,smooth(distance/.85));
+    return mix(original,street,amount);
+  }
+  return aprons.flatMap(outline=>{
+    const survey=graded.has(key(outline.map(xz)));
+    const court=outline.length===4&&courtFronts.has(key(outline.slice(0,3).map(xz)));
+    if(!survey&&!court)return [outline];
+    return capeCoreWalkPatches([outline]).flatMap(patch=>{
+      const joined:XZ[][]=[];
+      const rest=cuts.outside(patch.polygon,joined);
+      return [...rest,...joined].map(polygon=>polygon.map(([x,z]):V3=>{
+        const original=patch.h+(x-patch.x)*patch.gx+(z-patch.z)*patch.gz;
+        return [x,level(x,z,original),z];
+      }));
+    });
+  });
 }
 
 // Merge adjacent ribbon quads only when both physical pavement edges remain
@@ -166,11 +257,22 @@ export function streetLayout(world:World,terrain?:Terrain) {
   const walk=walkFromGrid(packCityWalk(streetSurfaces?.filter(p=>p.continuous)??[]),true);
   let civic:ReturnType<typeof civicMeshes>|undefined;
   if(civicIsland){
-    const approaches=capeCoreDoorApproaches(world,walk),approachBounds=new StreetFootprints();
+    const facades=new StreetFootprints(24);
+    for(const site of region!.sites){
+      const model=region!.models[site.model];
+      if(model&&site.civicParcel&&isCapeSurveyedPlot(site.civicParcel))facades.add(capeCoreFootprint(site,model));
+    }
+    const aprons=capeStreetAprons(world,city?.sidewalkBacks??[],facades);
+    const apronHeight=walkFromGrid(packCityWalk(capeCoreWalkPatches(aprons)),true);
+    const approaches=capeCoreDoorApproaches(world,walk,apronHeight),approachBounds=new StreetFootprints();
     for(const outline of approaches)approachBounds.add(outline.map(([x,,z])=>[x,z]));
-    civic=civicMeshes(ground(),streetSurfaces,region?.capeCorePreview,region?.capeCoreAprons,city?.curbFaces,
+    const byFacade=(x:number,z:number,[nx,nz]:XZ)=>{
+      const probe=[.03,.15,.38].map((d):XZ=>[x-nx*d,z-nz*d]);
+      return facades.nearby(probe).some(i=>probe.some(p=>inside(p,facades.areas[i].polygon)));
+    };
+    civic=civicMeshes(ground(),streetSurfaces,region?.capeCorePreview,aprons,city?.curbFaces,
       publicWalks,streets,approaches,approachBounds,city?.curbDrops,city?.curbWallSides,
-      region?.capeCourtDrives,region?.capeCourtDriveEdges,region?.capeCourtMarkings);
+      region?.capeCourtDrives,region?.capeCourtDriveEdges,region?.capeCourtMarkings,city?.curbJoints,byFacade,region?.capeCoreAprons);
   }
   const roads=new Map(region?.roads.map(road=>[road.id,road]));
   const sites=(region?.sites??[]).map(site=>{

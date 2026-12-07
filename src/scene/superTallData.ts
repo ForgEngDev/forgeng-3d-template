@@ -5,7 +5,8 @@ import type {Storey} from "./houseData.ts";
 import type {JoineryData,OperableOpening,HingedLeaf} from "./joineryData.ts";
 import {CURTAIN_WALL} from './curtainWall.ts';
 
-const PITCH=4000,RING=.42,C=800,SLAB=C,ROOT=7200;
+const PITCH=4000,RING=.42,C=800,SLAB=C,ROOT=7200,ENTRY_HALF=1100,ENTRY_HEAD=2500,ENTRY_SLAB=300;
+const LOBBY_PIER_DEPTH=500,TRANSFER_DROP=250;
 const TAU=Math.PI*2;
 const tint:Partial<Record<PartKind,string>>={wall:"#a4b8c5",beam:"#8caabf",column:"#b0c4d0",floor:"#879ca9",roofing:"#a9bcc8",frame:"#b9ceda"};
 export function towerLengths(floors:number,level:number,base:number,seed:number):number[]{
@@ -51,8 +52,12 @@ export function generateSuperTall(preset:string,seed:number,settings:SiteSetting
     const leaf:HingedLeaf={id:id+":leaf",pivot:[x/1000,bottom/1000,z/1000],along:[direction[0],0,direction[1]],outward:[normal[0],0,normal[1]],width:length/1000,height:(top-bottom)/1000,thickness:fixed?.02:.045};
     const d:OperableOpening={id,type:fixed?"window":"door",fixed,glazing:fixed?'curtain':undefined,level:fixed?undefined:from,levelRange:fixed?[from,to]:undefined,floorBase:ground/1000,pitch:PITCH/1000,label:name,group:group(from),cutawayHidden:Math.cos(a)>.1,exterior:fixed,maxAngle:fixed?0:Math.PI/2,duration:.85,connects,leaves:[leaf]};
     joinery.openings.push(d);joinery.pieces.push({id:id+":panel",openingId:id,leafId:leaf.id,kind:fixed?"glass":"door",size:[leaf.width,leaf.height,leaf.thickness],local:[leaf.width/2,leaf.height/2,0]});
+    return d;
   };
   const rootHole={x0:1000,x1:1000+1200+11*280,z0:-w/2+1050,z1:-w/2+3450};
+  const perimeter=[-w/2+C/2,w/2-C/2];
+  const supportRows=[perimeter[0],-1500,1500,perimeter[1]];
+  const wingBays=(length:number)=>[C/2,ROOT,...Array.from({length:Math.max(0,Math.ceil((length-ROOT)/6000)-1)},(_,i)=>ROOT+(i+1)*6000).filter(u=>u<length-2*C),length-C/2];
   const room=(id:string,name:string,r:Rect,a:number,corridor:boolean,area?:number):Room=>({
     ...r,id,name,corridor,clear:{...r},color:corridor?"#d7b56d":"#8eb5c8",area:area??(r.x1-r.x0)*(r.z1-r.z0)/1e6,polygon:poly(r,a)});
   const deck=(n:number,lengths:number[],holes:boolean)=>{
@@ -60,11 +65,20 @@ export function generateSuperTall(preset:string,seed:number,settings:SiteSetting
     add(`L${n}:hub-deck`,n===floors?"roofing":"floor",[radius*2,SLAB,radius*2],[0,y-SLAB/2,0],0,{shape:n===floors?"hexSolid":"hexRing",group:g,cutawayHidden:n===floors});
     for(let wing=0;wing<3;wing++){
       const a=wing*TAU/3,L=lengths[wing],id=`L${n}:W${wing}:deck`;
-      const us=[C/2,ROOT,...Array.from({length:Math.max(0,Math.ceil((L-ROOT)/6000)-1)},(_,i)=>ROOT+(i+1)*6000).filter(u=>u<L-2*C),L-C/2];
-      const vs=[-w/2+C/2,-1500,1500,w/2-C/2];
+      const us=wingBays(L);
+      // Span between the facade piers at the lobby and transfer upper
+      // partition supports through the transverse beams above it.
+      const vs=n===0||n===1?perimeter:supportRows;
       for(let i=0;i<us.length;i++)for(let j=0;j<vs.length;j++)box(id+`:node${i}-${j}`,"joint",{x0:us[i]-C/2,x1:us[i]+C/2,z0:vs[j]-C/2,z1:vs[j]+C/2},y-C,y,a,{group:g});
       for(let i=0;i<us.length-1;i++)for(let j=0;j<vs.length;j++)box(id+`:radial${i}-${j}`,"beam",{x0:us[i]+C/2,x1:us[i+1]-C/2,z0:vs[j]-C/2,z1:vs[j]+C/2},y-C,y,a,{group:g});
-      for(let i=0;i<us.length;i++)for(let j=0;j<vs.length-1;j++)box(id+`:cross${i}-${j}`,"beam",{x0:us[i]-C/2,x1:us[i]+C/2,z0:vs[j]+C/2,z1:vs[j+1]-C/2},y-C,y,a,{group:g});
+      for(let i=0;i<us.length;i++)for(let j=0;j<vs.length-1;j++){
+        const cross={x0:us[i]-C/2,x1:us[i]+C/2,z0:vs[j]+C/2,z1:vs[j+1]-C/2};
+        box(id+`:cross${i}-${j}`,"beam",cross,y-C,y,a,{group:g});
+        if(n===1){
+          const inside={...cross,z0:-w/2+LOBBY_PIER_DEPTH,z1:w/2-LOBBY_PIER_DEPTH};
+          box(id+`:transfer${i}`,"beam",inside,y-C-TRANSFER_DROP,y-C,a,{group:g});
+        }
+      }
       for(let i=0;i<us.length-1;i++)for(let j=0;j<vs.length-1;j++){
         const r={x0:us[i]+C/2,x1:us[i+1]-C/2,z0:vs[j]+C/2,z1:vs[j+1]-C/2};
         wallCells(r.x0,r.x1,r.z1-r.z0,holes?[{u0:rootHole.x0,u1:rootHole.x1,v0:rootHole.z0-r.z0,v1:rootHole.z1-r.z0}]:[]).forEach((cell,k)=>box(id+`:panel${i}-${j}-${k}`,n===floors?"roofing":"floor",{x0:cell.u0,x1:cell.u1,z0:r.z0+cell.v0,z1:r.z0+cell.v1},y-SLAB,y,a,{group:g,cutawayHidden:n===floors}));
@@ -90,55 +104,44 @@ export function generateSuperTall(preset:string,seed:number,settings:SiteSetting
     }
     for(let wing=0;wing<3;wing++){
       const a=wing*TAU/3,L=lengths[wing],id=prefix+"W"+wing,foyer=id+":foyer",hall=id+":hall";
-      lr.push(room(foyer,`Krilo ${wing+1} · stepenišni hol`,{x0:0,x1:ROOT,z0:-w/2+C,z1:w/2-C},a,true));
-      lr.push(room(hall,`Krilo ${wing+1} · hodnik`,{x0:ROOT,x1:L-C,z0:-1100,z1:1100},a,true));
+      const foyerHalf=w/2-(n===0?LOBBY_PIER_DEPTH:C);
+      lr.push(room(foyer,`Krilo ${wing+1} · stepenišni hol`,{x0:0,x1:ROOT,z0:-foyerHalf,z1:foyerHalf},a,true));
+      const hallHalf=n===0?foyerHalf:1100;
+      lr.push(room(hall,n===0?`Krilo ${wing+1} · ulazni hol`:`Krilo ${wing+1} · hodnik`,
+        {x0:ROOT,x1:n===0?L:L-C,z0:-hallHalf,z1:hallHalf},a,true));
       circulation.push([prefix+"hub",foyer],[foyer,hall]);
-      if(n===0)circulation.push([foyer,"outside"]);
+      if(n===0)circulation.push([hall,"outside"]);
       if(n<floors-1)circulation.push([foyer,`L${n+1}:W${wing}:foyer`]);
-      for(const sign of [-1,1]){
-        const r={x0:ROOT+100,x1:L-C,z0:sign<0?-w/2+C:1900,z1:sign<0?-1900:w/2-C},rid=id+":room"+sign;
-        lr.push(room(rid,technical?`Instalacije · ${wing+1}/${sign<0?"A":"B"}`:`Krilo ${wing+1} · ${sign<0?"apartmani":"kancelarije"}`,r,a,false));
+      // The ground floor opens into a full-width lobby. Upper wings retain
+      // two large rooms, with a single shared restroom where the plan fits it.
+      if(n!==0)for(const sign of [-1,1]){
+        const r={x0:ROOT+C/2+200,x1:L-C,z0:sign<0?-w/2+C:1900,z1:sign<0?-1900:w/2-C},rid=id+":room"+sign;
+        const restroom=sign>0&&n>0&&!technical&&r.x1-r.x0>=9000;
+        const cut=r.x1-2500,suffix=sign<0?"A":"B";
+        const name=technical||n<0?`Tehnička prostorija · ${wing+1}/${suffix}`
+          :`Krilo ${wing+1} · ${sign<0?"salon":"otvoreni radni prostor"}`;
+        lr.push(room(rid,name,{...r,x1:restroom?cut-75:r.x1},a,false));
         circulation.push([hall,rid]);
         // Side partitions and cross wall terminate at structural faces.
         box(rid+":cross","wall",{x0:ROOT+C/2,x1:ROOT+C/2+200,z0:r.z0,z1:r.z1},y,y+PITCH-C,a);
         const doorStart=ROOT+C/2+500;
-        const columnCuts=Array.from({length:Math.max(0,Math.ceil((L-ROOT)/6000)-1)},(_,i)=>ROOT+(i+1)*6000).filter(u=>u<L-2*C).map(u=>({u0:u-C/2,u1:u+C/2,v0:0,v1:PITCH-C}));
+        const columnCuts=wingBays(L).slice(2,-1).map(u=>({u0:u-C/2,u1:u+C/2,v0:0,v1:PITCH-C}));
         wallCells(ROOT+C/2,L-C,PITCH-C,[{u0:doorStart,u1:doorStart+1100,v0:0,v1:2200},...columnCuts]).forEach((cell,j)=>box(rid+":wall"+j,"wall",{x0:cell.u0,x1:cell.u1,z0:sign*1500-C/2,z1:sign*1500+C/2},y+cell.v0,y+cell.v1,a));
-        opening(rid+":door",`${n<0?"Po":n===0?"P":n+". sprat"} · Krilo ${wing+1} · vrata ${sign<0?"A":"B"}`,n,n,sign>0?doorStart+10:doorStart+1090,sign*1925,a+(sign<0?Math.PI:0),1080,y+8,y+2188,true,false,[hall,rid]);
+        const door=opening(rid+":door",`${n<0?"Po":n+". sprat"} · Krilo ${wing+1} · vrata ${suffix}`,n,n,sign>0?doorStart+10:doorStart+1090,sign*1925,a+(sign<0?Math.PI:0),1080,y+8,y+2188,true,false,[hall,rid]);
         // Correct opposite hinge basis without rotating the world-space pivot.
-        if(sign<0){const leaf=joinery.openings.at(-1)!.leaves[0];const[x,z]=world(apothem+doorStart+1090,-1925,a);leaf.pivot=[x/1000,(y+8)/1000,z/1000];}
+        if(sign<0){const[x,z]=world(apothem+doorStart+1090,-1925,a);door.leaves[0].pivot=[x/1000,(y+8)/1000,z/1000];}
+        if(!restroom)continue;
+        const bath=rid+":bath",partition=rid+":wet-wall",doorV=(r.z0+r.z1-950)/2;
+        lr.push(room(bath,"Zajedničko kupatilo",{...r,x0:cut+75},a,false));
+        circulation.push([rid,bath]);
+        wallCells(r.z0,r.z1,PITCH-C,[{u0:doorV,u1:doorV+950,v0:0,v1:2200}]).forEach((cell,j)=>
+          box(partition+":"+j,"wall",{x0:cut-75,x1:cut+75,z0:cell.u0,z1:cell.u1},y+cell.v0,y+cell.v1,a));
+        opening(partition+":door",`${n}. sprat · Sanitarije · krilo ${wing+1}`,n,n,cut-105,doorV+10,a,930,y+8,y+2188,false,false,[rid,bath]);
       }
-      // Furnishable rooms inside each wing zone: living/entry, bedroom/office and bathroom.
-      for(const sign of [-1,1]){
-        const rid=id+":room"+sign,existing=lr.find(r=>r.id===rid)!;
-        const bounds={x0:ROOT+C/2+200,x1:L-C,z0:sign<0?-w/2+C:1900,z1:sign<0?-1900:w/2-C};
-        const length=bounds.x1-bounds.x0,midV=(bounds.z0+bounds.z1)/2,split=length>=6000?bounds.x0+Math.max(3000,length*.55):null;
-        const label=technical||n<0?"Tehnička soba":sign<0?"Dnevna / kuhinja":"Ulaz / radni prostor";
-        const replace=(r:Rect)=>{Object.assign(existing,room(rid,label,r,a,false));};
-        const partition=(pid:string,axis:"u"|"v",at:number,lo:number,hi:number,door:number,connects:string[])=>{
-          wallCells(lo,hi,PITCH-C,[{u0:door,u1:door+850,v0:0,v1:2200}]).forEach((cell,j)=>box(pid+":"+j,"wall",axis==="u"?{x0:at-75,x1:at+75,z0:cell.u0,z1:cell.u1}:{x0:cell.u0,x1:cell.u1,z0:at-75,z1:at+75},y+cell.v0,y+cell.v1,a));
-          opening(pid+":door",`${n<0?"Po":n===0?"P":n+". sprat"} · ${connects[1].endsWith("bath")?"Kupatilo":"Soba"} · krilo ${wing+1}`,n,n,axis==="u"?at-105:door+10,axis==="u"?door+10:at+105,a,830,y+8,y+2188,axis==="v",false,connects);
-          circulation.push([connects[0],connects[1]]);
-        };
-        if(split!==null){
-          let cut=split;
-          for(let u=ROOT+6000;u<L-C;u+=6000)if(Math.abs(cut-u)<600)cut=u+650;
-          if(cut>bounds.x1-1800)cut=bounds.x1-1800;
-          replace({...bounds,x1:cut-75});
-          const b={...bounds,x0:cut+75,z1:midV-75},c={...bounds,x0:cut+75,z0:midV+75};
-          lr.push(room(rid+":bed",technical?"Instalacije":sign<0?"Spavaća soba":"Kancelarija",b,a,false),room(rid+":bath","Kupatilo / sanitarije",c,a,false));
-          partition(rid+":cross-a","u",cut,bounds.z0,midV, bounds.z0+(midV-bounds.z0-850)/2,[rid,rid+":bed"]);
-          partition(rid+":cross-b","u",cut,midV,bounds.z1,midV+(bounds.z1-midV-850)/2,[rid,rid+":bath"]);
-          box(rid+":wet-wall","wall",{x0:cut+75,x1:bounds.x1,z0:midV-75,z1:midV+75},y,y+PITCH-C,a);
-        }else{
-          const cut=sign<0?bounds.z0+1300:bounds.z1-1300;
-          replace({...bounds,z0:sign<0?cut+75:bounds.z0,z1:sign<0?bounds.z1:cut-75});
-          lr.push(room(rid+":bath","Kupatilo",{...bounds,z0:sign<0?bounds.z0:cut+75,z1:sign<0?cut-75:bounds.z1},a,false));
-          partition(rid+":wet-wall","v",cut,bounds.x0,bounds.x1,bounds.x0+(length-850)/2,[rid,rid+":bath"]);
-        }
-      }
-      const columnUs=[C/2,ROOT,...Array.from({length:Math.max(0,Math.ceil((L-ROOT)/6000)-1)},(_,i)=>ROOT+(i+1)*6000).filter(u=>u<L-2*C),L-C/2];
-      for(const [i,u] of columnUs.entries())for(const [j,v] of [-w/2+C/2,-1500,1500,w/2-C/2].entries())box(id+`:column${i}-${j}`,"column",{x0:u-C/2,x1:u+C/2,z0:v-C/2,z1:v+C/2},y,y+PITCH-C,a);
+      const columns=n===0?perimeter.map(v=>Math.sign(v)*(w-LOBBY_PIER_DEPTH)/2):supportRows;
+      const halfPier=(n===0?LOBBY_PIER_DEPTH:C)/2;
+      for(const [i,u] of wingBays(L).entries())for(const [j,v] of columns.entries())
+        box(id+`:column${i}-${j}`,"column",{x0:u-C/2,x1:u+C/2,z0:v-halfPier,z1:v+halfPier},y,y+PITCH-C,a);
       // Open U stair, entirely within the persistent root of every wing.
       const h=rootHole,flight=1125,run=11*280;
       if(n<floors-1){
@@ -168,10 +171,10 @@ export function generateSuperTall(preset:string,seed:number,settings:SiteSetting
         box(`curtain:W${wing}:spandrel:${n}:tip`,"frame",{x0:L+60,x1:L+130,z0:-w/2-60,z1:w/2+60},y+PITCH-C-40,y+PITCH,a,extra);
       }
       for(const sign of [-1,1])box(id+":facade-rail"+sign,"frame",{x0:0,x1:L,z0:sign*(w/2+220)-35,z1:sign*(w/2+220)+35},y+40,y+130,a);
-      for(const [i,z0,z1] of (n===0?[[0,-w/2,-600],[1,600,w/2]]:[[0,-w/2,w/2]]))box(id+":tip-rail"+i,"frame",{x0:L+185,x1:L+255,z0,z1},y+40,y+130,a);
+      for(const [i,z0,z1] of (n===0?[[0,-w/2,-ENTRY_HALF],[1,ENTRY_HALF,w/2]]:[[0,-w/2,w/2]]))box(id+":tip-rail"+i,"frame",{x0:L+185,x1:L+255,z0,z1},y+40,y+130,a);
       if(n<0){
         for(const sign of [-1,1])box(id+":retaining"+sign,"wall",{x0:0,x1:L,z0:sign<0?-w/2-600:w/2,z1:sign<0?-w/2:w/2+600},y,y+PITCH,a);
-        box(id+":retaining-tip","wall",{x0:L,x1:L+600,z0:-w/2-600,z1:w/2+600},y,y+PITCH,a);
+        box(id+":retaining-tip","wall",{x0:L,x1:L+600,z0:-w/2-600,z1:w/2+600},y,y+PITCH-(n===-1?ENTRY_SLAB:0),a);
       }
     }
     const floorModel:BuildingModel={presetId:preset,seed,width,depth,axesX:[0,width/2,width],axesZ:[0,depth/2,depth],rooms:lr,walls:[],openings:[],parts:local.map(p=>({...p,center:[p.center[0],p.center[1]-y/1000+.35,p.center[2]] as Vec3}))};
@@ -192,7 +195,12 @@ export function generateSuperTall(preset:string,seed:number,settings:SiteSetting
       }
       opening(`glass:W${wing}:${from}:tip`,"Fiksna fasada",from,to-1,L+90,-w/2-90,a,w+180,ground+from*PITCH+30,ground+to*PITCH-30,false,true,[]);
       const tipCount=Math.ceil(w/1800);level=from;
-      for(let i=0;i<=tipCount;i++){const v=-w/2+i*w/tipCount;box(`curtain:W${wing}:mullion:${from}:tip:${i}`,"frame",{x0:L+90,x1:L+170,z0:v-35,z1:v+35},ground+from*PITCH,ground+to*PITCH,a,{level:undefined,tint:CURTAIN_WALL.metal,cutawayHidden:Math.cos(a)>.1});}
+      for(let i=0;i<=tipCount;i++){
+        const v=-w/2+i*w/tipCount;
+        const bottom=from===0&&Math.abs(v)<ENTRY_HALF+35?ENTRY_HEAD:from*PITCH;
+        box(`curtain:W${wing}:mullion:${from}:tip:${i}`,"frame",{x0:L+90,x1:L+170,z0:v-35,z1:v+35},
+          ground+bottom,ground+to*PITCH,a,{level:undefined,tint:CURTAIN_WALL.metal,cutawayHidden:Math.cos(a)>.1});
+      }
       from=to;
     }
   }
@@ -221,7 +229,7 @@ export function generateSuperTall(preset:string,seed:number,settings:SiteSetting
   if(!settings.basement)for(let wing=0;wing<3;wing++){
     const a=wing*TAU/3;
     for(const sign of [-1,1])box(`root:edge${wing}:${sign}`,"foundation",{x0:0,x1:base,z0:sign<0?-w/2-600:w/2,z1:sign<0?-w/2:w/2+600},minY,ground,a,{group:"foundation"});
-    box(`root:edge-tip${wing}`,"foundation",{x0:base,x1:base+600,z0:-w/2-600,z1:w/2+600},minY,ground,a,{group:"foundation"});
+    box(`root:edge-tip${wing}`,"foundation",{x0:base,x1:base+600,z0:-w/2-600,z1:w/2+600},minY,ground-ENTRY_SLAB,a,{group:"foundation"});
   }
   // A flat podium apron spans the excavated site; the basement volume remains open.
   const outer=extent-4000;
@@ -239,18 +247,25 @@ export function generateSuperTall(preset:string,seed:number,settings:SiteSetting
     if(settings.yard)add("plaza-deck:"+tile,"paving",[1,SLAB,1],[center[0],ground-SLAB/2,center[2]],0,{shape:"triFloor",basis,group:"yard",level:undefined,tint:"#a9b6b4"});
     tile++;
   }
-  // Entry landings at the end of all three ground-floor corridors.
+  // Double doors and a flush threshold at the glazed end of each lobby.
   for(let wing=0;wing<3;wing++){
     level=0;const a=wing*TAU/3,L=towerLengths(floors,0,base,seed)[wing];
-    opening("entry:"+wing,`P · Ulaz krila ${wing+1}`,0,0,L+145,-550,a,1100,ground+8,ground+2208,false,false,[`L0:W${wing}:hall`,"outside"]);
-    joinery.openings.at(-1)!.exterior=true;
-    if(!settings.yard)box("entry:landing"+wing,"paving",{x0:L+200,x1:L+3000,z0:-2200,z1:2200},ground-300,ground,a,{group:"yard"});
-    // The glazing band leaves a real 1.2 m entry gap only on the ground storey.
+    const hinge=ENTRY_HALF-35,id="entry:"+wing;
+    const entry=opening(id,`P · Ulaz krila ${wing+1}`,0,0,L+145,-hinge,a,hinge-10,ground+8,ground+ENTRY_HEAD-50,false,false,[`L0:W${wing}:hall`,"outside"]);
+    entry.exterior=true;
+    const first=entry.leaves[0],[x,z]=world(apothem+L+145,hinge,a);
+    const second:HingedLeaf={...first,id:id+":leaf-right",pivot:[x/1000,first.pivot[1],z/1000],along:[-first.along[0],0,-first.along[2]]};
+    entry.leaves.push(second);
+    joinery.pieces.push({id:second.id+":panel",openingId:id,leafId:second.id,kind:"door",
+      size:[second.width,second.height,second.thickness],local:[second.width/2,second.height/2,0]});
+    box("entry:landing"+wing,"paving",{x0:L,x1:L+(settings.yard?600:3000),z0:-2200,z1:2200},
+      ground-ENTRY_SLAB,ground,a,{group:"yard"});
+    // Keep the ground-floor aperture out of the continuous upper glazing.
     const band=joinery.openings.find(o=>o.id===`glass:W${wing}:0:tip`)!;
     band.leaves[0].pivot[1]+=PITCH/1000;band.leaves[0].height-=PITCH/1000;
     const pane=joinery.pieces.find(p=>p.openingId===band.id)!;pane.size[1]=band.leaves[0].height;pane.local[1]=pane.size[1]/2;band.levelRange![0]=1;
-    opening(`entryglass:${wing}:head`,"Ulazno nadsvetlo",0,0,L+90,-600,a,1200,ground+2250,ground+PITCH-30,false,true,[]);
-    for(const [i,v,len] of [[0,-w/2,w/2-600],[1,600,w/2-600]])opening(`entryglass:${wing}:${i}`,"Ulazno zastakljenje",0,0,L+90,v,a,len,ground+30,ground+PITCH-30,false,true,[]);
+    opening(`entryglass:${wing}:head`,"Ulazno nadsvetlo",0,0,L+90,-ENTRY_HALF,a,2*ENTRY_HALF,ground+ENTRY_HEAD,ground+PITCH-30,false,true,[]);
+    for(const [i,v] of [[0,-w/2],[1,ENTRY_HALF]])opening(`entryglass:${wing}:${i}`,"Ulazno zastakljenje",0,0,L+90,v,a,w/2-ENTRY_HALF,ground+30,ground+PITCH-30,false,true,[]);
   }
   const terrainTop=(x:number)=>-settings.slope/100*x;
   // The uphill approach stays short even when the flat podium is on a slope.

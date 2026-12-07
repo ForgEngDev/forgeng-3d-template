@@ -5,12 +5,13 @@ import {generateCatalog} from "../src/scene/catalogData.ts";
 import {generateJoinery,leafMatrix} from "../src/scene/joineryData.ts";
 import {OpeningController} from "../src/scene/openingController.ts";
 import {FAMILIES,isAuxiliary} from "../src/scene/families.ts";
+import {isArchitecturalFamily} from "../src/scene/architecturalFamilies.ts";
 
 const settings=(family,floors,seed=0)=>({family,floors,basementFloors:Math.max(FAMILIES.find(f=>f.id===family)?.belowMin??0,Math.min(FAMILIES.find(f=>f.id===family)?.belowMax??0,seed%2===0?1:0)),basement:family!=="industrial"&&seed%2===0,slope:seed%3===0?-20:seed%3===1?0:20,clearance:350,yard:seed%2===0});
 const bounds=p=>({p,lo:p.center.map((v,i)=>v-p.size[i]/2),hi:p.center.map((v,i)=>v+p.size[i]/2)});
 const intersects=(a,b)=>a.lo.every((v,i)=>Math.min(a.hi[i],b.hi[i])-Math.max(v,b.lo[i])>1e-6);
 
-for(const f of FAMILIES.filter(f=>!isAuxiliary(f.id)&&!["house","supertall","logCabin","hut","rural"].includes(f.id)))test(`${f.id}: floor limits, room access, disjoint structure and render capacities`,()=>{
+for(const f of FAMILIES.filter(f=>!isAuxiliary(f.id)&&!isArchitecturalFamily(f.id)&&!["house","supertall","logCabin","hut","rural"].includes(f.id)))test(`${f.id}: floor limits, room access, disjoint structure and render capacities`,()=>{
   for(const preset of ["compact","family","large"])for(const seed of [0,1,2])for(const floors of new Set([f.min,f.max])){
     const m=generateCatalog(preset,seed,settings(f.id,floors,seed));
     assert.equal(m.storeys.length,floors+(m.settings.basement?1:0));
@@ -77,7 +78,7 @@ function hit(a,b){
   }return true;
 }
 test("moving doors and casements clear the new building structures throughout their swing",()=>{
-  for(const f of FAMILIES.filter(f=>!isAuxiliary(f.id)&&!["house","supertall","logCabin","hut","rural"].includes(f.id)))for(const seed of [0,2]){
+  for(const f of FAMILIES.filter(f=>!isAuxiliary(f.id)&&!isArchitecturalFamily(f.id)&&!["house","supertall","logCabin","hut","rural"].includes(f.id)))for(const seed of [0,2]){
     const m=generateCatalog("compact",seed,settings(f.id,f.min,seed)),j=generateJoinery(m);
     const solids=m.parts.filter(p=>p.kind!=="terrain").map(p=>({id:p.id,...leafBounds(new Float32Array([p.size[0],0,0,0,0,p.size[1],0,0,0,0,p.size[2],0,...p.center,1]))}));
     for(const o of j.openings)for(const leaf of o.leaves)for(const angle of (o.fixed?[0]:[0,15,30,45,60,75,90])){

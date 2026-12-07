@@ -6,7 +6,7 @@ import {getInstancedWorldBounds} from '../src/vendor/forgeng/core/instance-bound
 import {partMatrix} from '../src/scene/buildingData.ts';
 import {generateCatalog} from '../src/scene/catalogData.ts';
 import {DEFAULT_SITE} from '../src/scene/siteData.ts';
-import {proxyParts} from '../src/scene/lod.ts';
+import {buildingLodForView,proxyParts} from '../src/scene/lod.ts';
 
 const source=readFileSync(new URL('../src/vendor/forgeng/core/forge-core.esm.js',import.meta.url),'utf8');
 const start=source.indexOf('class er extends mi{'),end=source.indexOf('function tr(e)',start);
@@ -66,11 +66,21 @@ test('every supertall size retains full and proxy bounds at all storey elevation
 });
 
 test('runtime LOD selection is monotonic through zoom in/out and full detail never switches to a proxy',()=>{
- const runtime=readFileSync(new URL('../src/scene/gameRuntime.ts',import.meta.url),'utf8'),line=runtime.split('\n').find(s=>s.includes("const select=el<HTMLSelectElement>('detail-mode')"));
- const choose=vm.runInNewContext(`(function(mode){${line.replace("el<HTMLSelectElement>('detail-mode').value",'mode')}return requested;})`);
  for(const floors of [80,160,180]){
-  const ctx={walking:false,building:{canSimplify:true,model:{width:110000,depth:110000,floorCount:floors}},orbit:{distance:0}};
-  let previous=0;for(let d=1;d<=8000;d+=5){ctx.orbit.distance=d;const lod=choose.call(ctx,'auto');assert.ok(lod>=previous);previous=lod;assert.equal(choose.call(ctx,'full'),0);}
-  for(let d=8000;d>=1;d-=5){ctx.orbit.distance=d;const lod=choose.call(ctx,'auto');assert.ok(lod<=previous);previous=lod;}
+  const model={width:110000,depth:110000,minY:-4000,height:floors*4000,floorCount:floors};
+  const eye=d=>[55+d,model.height/2000,0];
+  let previous=0;
+  for(let d=1;d<=8000;d+=5){
+   const lod=buildingLodForView(model,eye(d),previous,'auto',true);
+   assert.ok(lod>=previous);previous=lod;
+   assert.equal(buildingLodForView(model,eye(d),previous,'full',true),0);
+  }
+  for(let d=8000;d>=1;d-=5){
+   const lod=buildingLodForView(model,eye(d),previous,'auto',true);
+   assert.ok(lod<=previous);previous=lod;
+  }
+  assert.equal(buildingLodForView(model,[90,model.height/1000-1,0],2,'auto',true),0);
+  assert.equal(buildingLodForView(model,eye(8000),2,'shell',true),1);
+  assert.equal(buildingLodForView(model,eye(8000),2,'auto',false),0);
  }
 });

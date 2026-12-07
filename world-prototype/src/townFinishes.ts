@@ -1,5 +1,6 @@
 import {rgb} from "../../src/scene/materials.ts";
 import {seedOf} from "./math.ts";
+import {quayFinish} from "./quayDistrict.ts";
 import {facadeColor,facades} from "./exteriorMaterials.ts";
 import type {TownModel} from "./townArchitecture.ts";
 import type {TownSite} from "./townPlan.ts";
@@ -17,7 +18,10 @@ export function townFinish(model:TownModel,site:TownSite){
   const [x,,z]=site.origin,parcel=seedOf(Math.round(x*4),String(Math.round(z*4)));
   const street=seedOf(site.frontStreet??"", "construction");
   const collection=parcel%5===0?parcel:street;
-  if(site.civicParcel)return {wall:model.facade,tile:undefined,wash:[1,1,1],roof:flatRoofs[0]};
+  if(site.civicParcel){
+    const waterfront=quayFinish(site.civicParcel);
+    return {wall:model.facade,tile:undefined,wash:waterfront?.wash??[1,1,1],roof:waterfront?.roof??flatRoofs[0]};
+  }
   const terraces=site.frontStreet?.startsWith("terraces");
   let wall=model.facade;
   if(site.frontStreet && model.facade && model.family!=="tower" && model.family!=="supertall"){

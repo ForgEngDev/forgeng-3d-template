@@ -142,6 +142,114 @@ export function airportFlightPose(network:IslandAirNetwork|undefined,seconds:num
   pose.yaw+=angle;pose.bank=0;return pose;
 }
 
+
+export type PassengerFlightPhase="boarding"|"taxiOut"|"hold"|"takeoff"|"cruise"|"landing"|"taxiIn";
+export interface PassengerFlightStatus {
+  code:string;
+  from:IslandAirport;
+  to:IslandAirport;
+  phase:PassengerFlightPhase;
+  secondsToTakeoff:number;
+  nextDepartureIn:number;
+}
+type TimedAirPath={points:V3[];times:number[];duration:number;run:number};
+
+function taxiRoute(field:IslandAirport,threshold:AirPose):TimedAirPath {
+  const d=airportDimensions(field.id==="airport",field.length);
+  const a=-d.apronHalf*.67,stand=d.apronHalf-11;
+  const point=(u:number,v:number)=>{const p=airportPoint(field,u,v);p[1]+=.20;return p;};
+  const corners=[point(stand,d.apronStart+16),point(stand,d.apronStart+6),
+    point(a,d.apronStart+6),point(a,field.width*.5+7),point(a,0),threshold.position];
+  const points=[corners[0]];
+  for(let i=1;i<corners.length-1;i++){
+    const [a,b,c]=corners.slice(i-1,i+2);
+    const step=(toward:V3):V3=>{
+      const f=Math.min(.42,6/Math.max(.01,horizontal(b,toward)));
+      return b.map((coordinate,j)=>coordinate+(toward[j]-coordinate)*f) as V3;
+    };
+    const start=step(a),end=step(c);
+    for(const f of [0,.25,.5,.75,1])points.push(start.map((value,j)=>
+      (1-f)**2*value+2*f*(1-f)*b[j]+f*f*end[j]) as V3);
+  }
+  points.push(threshold.position);
+  const times=[0];
+  for(let i=1;i<points.length;i++)times.push(times.at(-1)!+horizontal(points[i-1],points[i])/8);
+  const duration=times.at(-1)!;
+  return {points,times,duration,run:duration*8};
+}
+
+function runwayTurn(pose:AirPose,toYaw:number,fraction:number):AirPose{
+  const angle=Math.atan2(Math.sin(toYaw-pose.yaw),Math.cos(toYaw-pose.yaw));
+  return {...pose,yaw:pose.yaw+angle*fraction*fraction*(3-2*fraction),bank:0};
+}
+
+export function airportPassengerService(network:IslandAirNetwork|undefined){
+  const route=network?.routes.find(link=>link.flight);
+  if(!route?.flight||!network)return;
+  const flight=route.flight,from=network.airports.find(field=>field.id===route.from),to=network.airports.find(field=>field.id===route.to);
+  if(!from||!to)return;
+  const fields=[from,to] as const;
+  const board=24,hold=10,turn=7;
+  const legs=fields.map((field,index)=>{
+    const reverse=index===1;
+    const departure=poseAt(flight,reverse?flight.duration:0,reverse);
+    const arrival=poseAt(flight,reverse?0:flight.duration,reverse);
+    const taxiOut=taxiRoute(field,departure),taxiIn=taxiRoute(fields[1-index],arrival);
+    const lift=flight.points.findIndex((p,i)=>{
+      const sample=reverse?flight.points[flight.points.length-1-i]:p;
+      const dx=sample[0]-field.center[0],dz=sample[2]-field.center[2];
+      const u=dx*Math.cos(field.yaw)-dz*Math.sin(field.yaw);
+      return sample[1]-airportPoint(field,u,0)[1]>.95;
+    });
+    const destination=fields[1-index];
+    const touch=flight.points.findIndex((p,i)=>{
+      const sample=reverse?p:flight.points[flight.points.length-1-i];
+      const dx=sample[0]-destination.center[0],dz=sample[2]-destination.center[2];
+      const u=dx*Math.cos(destination.yaw)-dz*Math.sin(destination.yaw);
+      return sample[1]-airportPoint(destination,u,0)[1]>.95;
+    });
+    const localTime=(index:number)=>index<0?8:reverse?flight.duration-flight.times[flight.times.length-1-index]:flight.times[index];
+    const takeoff=localTime(lift);
+    const landing=touch<0?flight.duration-14:reverse?flight.duration-flight.times[touch]:flight.times[flight.times.length-1-touch];
+    const rollout=board+taxiOut.duration+hold;
+    const duration=rollout+flight.duration+turn+taxiIn.duration;
+    return {field,reverse,departure,arrival,taxiOut,taxiIn,takeoff,landing,rollout,duration};
+  });
+  const cycle=legs[0].duration+legs[1].duration;
+  function sample(elapsed:number){
+    const t=((elapsed%cycle)+cycle)%cycle;
+    const index=t<legs[0].duration?0:1,leg=legs[index],next=legs[1-index];
+    const time=index?t-legs[0].duration:t,airTime=time-leg.rollout;
+    const departureIn=leg.rollout+leg.takeoff-time;
+    let pose:AirPose,phase:PassengerFlightPhase;
+    if(time<board){
+      pose=runwayTurn(poseAt(leg.taxiOut,0,true),poseAt(leg.taxiOut,0,false).yaw,Math.min(1,time/turn));phase="boarding";
+    }else if(time<board+leg.taxiOut.duration){
+      pose=poseAt(leg.taxiOut,time-board,false);phase="taxiOut";
+    }else if(time<leg.rollout){
+      pose=runwayTurn(poseAt(leg.taxiOut,leg.taxiOut.duration,false),leg.departure.yaw,
+        Math.min(1,(time-board-leg.taxiOut.duration)/turn));
+      phase="hold";
+    }else if(airTime<flight.duration){
+      pose=poseAt(flight,leg.reverse?flight.duration-airTime:airTime,leg.reverse);
+      phase=airTime<leg.takeoff?"takeoff":airTime>=leg.landing?"landing":"cruise";
+    }else if(airTime<flight.duration+turn){
+      pose=runwayTurn(leg.arrival,poseAt(leg.taxiIn,leg.taxiIn.duration,true).yaw,(airTime-flight.duration)/turn);
+      phase="taxiIn";
+    }else{
+      pose=poseAt(leg.taxiIn,Math.max(0,leg.taxiIn.duration-(airTime-flight.duration-turn)),true);
+      phase="taxiIn";
+    }
+    const status:PassengerFlightStatus={
+      code:index?"OB 202":"OB 201",from:leg.field,to:next.field,phase,
+      secondsToTakeoff:Math.max(0,departureIn),
+      nextDepartureIn:leg.duration-time+next.rollout+next.takeoff,
+    };
+    return {pose,status};
+  }
+  return {sample,cycle};
+}
+
 export function airportAircraftMatrix(local:Float32Array,pose:AirPose):Float32Array {
   const c=Math.cos(pose.yaw),s=Math.sin(pose.yaw),cp=Math.cos(pose.pitch),sp=Math.sin(pose.pitch),cb=Math.cos(pose.bank),sb=Math.sin(pose.bank);
   const m=new Float32Array(16);

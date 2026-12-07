@@ -1,8 +1,10 @@
+import {junctionTurnSignal,type TurnSignal} from "./turnSignals.ts";
 import {roadCurvature,type WheelMotion} from "./wheelMotion.ts";
 import type {Road,V3} from "./contracts.ts";
 import {clamp,mix,random,seedOf,smooth} from "./math.ts";
 import {kmh,motorwayTrafficRoads,wrap,type TrafficLine,type TrafficRamp,type TrafficStreet} from "./motorwayTrafficRoads.ts";
 import {horizontal} from "./roadSampling.ts";
+import {driverSpeedFactor} from "./driverSpeed.ts";
 import {signalColor,type Signal} from "./cityStreetFixtures.ts";
 import type {SignalRequest} from "./capeSignalControl.ts";
 import type {CapeLaneVehicles} from "./capeRoadRules.ts";
@@ -92,28 +94,31 @@ export function motorwayTrafficService(roads:Road[],surface:(x:number,z:number)=
   const laneFor=(path:MotorwayVehicle["path"],lane=0)=>lanes.get(path)![lane];
   const linkStation=(segment:TrafficStreet["segments"][number],distance:number)=>
     mix(segment.start,segment.end,clamp((distance-segment.first)/(segment.last-segment.first),0,1));
-  const sources=ramps.filter(ramp=>!ramp.from);
-  const preferredEntry=sources.find(ramp=>ramp.road.id==="ring-ramp-south-peninsula-positive-on");
+  // Through traffic can only use routes that lead back into the motorway network.
+  const continuous=new Set(lines.filter(line=>line.closed));
+  for(let size=-1;size!==continuous.size;){
+    size=continuous.size;
+    for(const line of lines)if(line.exits.some(ramp=>ramp.to&&continuous.has(ramp.to.line)))continuous.add(line);
+  }
+  const throughExits=new Map(lines.map(line=>[line,line.exits.filter(ramp=>ramp.to&&continuous.has(ramp.to.line))]));
+  const preferredEntry=ramps.find(ramp=>ramp.road.id==="ring-ramp-south-peninsula-positive-on");
   const preferredExit=ramps.find(ramp=>ramp.road.id==="ring-ramp-south-peninsula-positive-off");
   const arrive=(path:MotorwayVehicle["path"],d:number,lane=0):Position=>({path,d,lateral:lane});
   function makeCar(path:MotorwayVehicle["path"],d:number,lane:number,kind:Kind,ride?:MotorwayVehicle["ride"]):MotorwayVehicle{
-    const cruise=kmh(kind==="truck"?84+6*randomize():ride?130:120+10*randomize());
-    return {kind,tint:(randomize()*8)|0,cruise,speed:Math.min(cruise,path.speed(d)),path,d,lane,
+    const variation=randomize();
+    const cruise=kmh(kind==="truck"?78+12*variation:ride?130:130*driverSpeedFactor(variation));
+    const limit=isLine(path)&&!ride&&kind!=="truck"?path.openRoadSpeed(d):path.speed(d);
+    return {kind,tint:(randomize()*8)|0,cruise,speed:Math.min(cruise,limit),path,d,lane,
       wheelDistance:d,previousWheelDistance:d,exitAfter:randomize()*7200,previous:arrive(path,d,lane),active:true,ride};
   }
   for(const line of lines)for(const lane of [0,1]){
-    if(!line.closed&&!line.exits.some(ramp=>ramp.from!.lane===lane))continue;
+    if(!line.closed&&!throughExits.get(line)!.some(ramp=>ramp.from!.lane===lane))continue;
     const count=Math.floor(line.length/(lane===0?172:460));
     for(let i=0;i<count;i++){
       const d=line.length*(i+.15+.64*randomize())/count;
       const kind=lane===0&&randomize()<.29?"truck":randomize()<.35?"wagon":"sedan";
       cars.push(makeCar(line,d,lane,kind));
     }
-  }
-  for(const [i,ramp] of sources.entries())for(const fraction of [.10,.50,.82]){
-    const d=fraction*(ramp.to!.length?ramp.gate:ramp.length);
-    if(cars.some(car=>car.path===ramp&&Math.abs(car.d-d)<58))continue;
-    cars.push(makeCar(ramp,d,0,i%3===0&&fraction<.5?"truck":i%2===0?"wagon":"sedan"));
   }
 
   function occupy(lane:Lane,d:number,car:MotorwayVehicle,sorted=false){
@@ -138,20 +143,6 @@ export function motorwayTrafficService(roads:Road[],surface:(x:number,z:number)=
     car.path=path;car.d=d;car.lane=lane;
     car.change=undefined;car.merging=false;car.exit=undefined;
   }
-  function respawn(car:MotorwayVehicle){
-    if(!sources.length)return;
-    const start=Math.floor(randomize()*sources.length);
-    for(let i=0;i<sources.length;i++){
-      const ramp=sources[(start+i)%sources.length],lane=laneFor(ramp);
-      // Wait inside the network when an economy of available ramps would
-      // otherwise inject a second vehicle into the mouth already in use.
-      if(lane.cars.length>=3||!free(lane,0,car,kmh(22)))continue;
-      enter(car,ramp,0);
-      car.speed=Math.min(ramp.speed(0),kmh(22));car.braking=false;car.active=true;
-      car.previous=arrive(ramp,0);car.previousWheelDistance=car.wheelDistance;occupy(lane,0,car,true);
-      return;
-    }
-  }
   function startChange(car:MotorwayVehicle,to:number){
     car.change={to,time:0};occupy(laneFor(car.path,to),car.d,car,true);
   }
@@ -159,18 +150,21 @@ export function motorwayTrafficService(roads:Road[],surface:(x:number,z:number)=
   function moveOnLine(car:MotorwayVehicle,line:TrafficLine,lead:ReturnType<typeof follow>,cruise:number){
     let {room}=lead,pace=Math.min(lead.pace,cruise);
     car.exitAfter-=car.speed*step;
-    if(!car.exit&&car.ride!=="scenic"&&car.ride!=="entry"&&car.ride!=="city"){
-      // Choose an upcoming exit only after travelling a meaningful distance.
-      // On A4 the current lane leads to its signed arm at the end of the trunk.
-      if(!line.closed){
-        if(line.length-car.d<850)car.exit=line.exits.find(ramp=>ramp.from!.lane===(car.change?.to??car.lane));
-      }
-      else if(car.exitAfter<=0){
-        const candidates=line.exits.filter(ramp=>{
+    if(!car.ride){
+      const exits=throughExits.get(line)!;
+      if(!line.closed&&line.length-car.d<850){
+        const laneExit=exits.find(ramp=>ramp.from!.lane===(car.change?.to??car.lane));
+        if(!car.exit)car.exit=exits[Math.floor(randomize()*exits.length)];
+        if(line.length-car.d<160&&!car.change&&laneExit)car.exit=laneExit;
+      }else if(line.closed&&!car.exit&&car.exitAfter<=0){
+        const candidates=exits.filter(ramp=>{
           const gap=forward(line,car.d,ramp.from!.d);
-          return gap>=480&&gap<=1100;
+          return gap>=480&&gap<=1250;
         });
-        car.exit=candidates.sort((a,b)=>forward(line,car.d,a.from!.d)-forward(line,car.d,b.from!.d))[0];
+        if(candidates.length){
+          car.exit=randomize()<.62?candidates[Math.floor(randomize()*candidates.length)]:undefined;
+          car.exitAfter=1700+randomize()*5200;
+        }
       }
     }
     const branch=car.exit;
@@ -236,15 +230,16 @@ export function motorwayTrafficService(roads:Road[],surface:(x:number,z:number)=
   function advance(now:number){
     resetLanes();
     for(const car of cars){
-      if(!car.active){if(!car.ride)respawn(car);continue;}
+      if(!car.active)continue;
       const path=car.path,previousSpeed=car.speed;
       car.previous=arrive(path,car.d,lateral(car));
       car.previousWheelDistance=car.wheelDistance;
       const lead=follow(car,laneFor(path,car.lane),car.d);
-      const cruise=Math.min(car.cruise,path.speed(car.d));
+      const limit=isLine(path)&&!car.ride&&car.kind!=="truck"?path.openRoadSpeed(car.d):path.speed(car.d);
+      const cruise=Math.min(car.cruise,limit);
       let pace=Math.min(lead.pace,cruise);
       let room=lead.room,branch:TrafficRamp|undefined,distance=Infinity;
-      const nextStreet=path===city?.path.entry&&(car.ride==="city"||!car.ride)?city.path:undefined;
+      const nextStreet=path===city?.path.entry&&car.ride==="city"?city.path:undefined;
       if(isLine(path))({room,pace,branch,distance}=moveOnLine(car,path,lead,cruise));
       else if(isStreet(path)){
         const segment=path.segments.find(link=>car.d>=link.first&&car.d<=link.last);
@@ -321,6 +316,43 @@ export function motorwayTrafficService(roads:Road[],surface:(x:number,z:number)=
   }
   type VehiclePart = "body" | "tractor" | "trailer";
   const partOffset=(part:VehiclePart)=>part==="tractor"?5:part==="trailer"?-2.65:0;
+  function exitSignal(ramp:TrafficRamp):TurnSignal|undefined{
+    const connection=ramp.from;
+    if(!connection)return;
+    const {line,d,lane}=connection;
+    const lead=Math.min(32,ramp.length*.45);
+    const a=line.point(d-7,lane),b=line.point(d+lead,lane),c=ramp.point(lead);
+    const x=b[0]-a[0],z=b[2]-a[2];
+    const separation=(x*(c[2]-b[2])-z*(c[0]-b[0]))/(Math.hypot(x,z)||1);
+    if(Math.abs(separation)>.28)return separation<0?"left":"right";
+    return junctionTurnSignal(a,line.point(d,lane),c);
+  }
+
+  function turnSignal(car:MotorwayVehicle):TurnSignal|undefined{
+    const {path,d,change}=car,lead=Math.max(14,car.speed*2);
+    if(change)return change.to>car.lane?"left":"right";
+    if(isLine(path)){
+      const exit=car.exit;
+      if(exit&&exit.from!.lane===car.lane&&forward(path,d,exit.from!.d)<=lead)return exitSignal(exit);
+      return;
+    }
+    if(isStreet(path)){
+      const link=path.segments.find((segment,index)=>segment.turn!=="through"&&
+        d>=Math.max(segment.first,segment.last-lead)&&d<=(path.segments[index+1]?.first??segment.last)+2);
+      if(link?.turn!=="through")return link?.turn;
+      return;
+    }
+    if(path.from&&d<=Math.min(24,path.length*.4))return exitSignal(path);
+    if(path.to&&path.gate-d<=lead){
+      const offset=Math.min(24,path.length/2);
+      const a=path.point(path.length-offset),b=path.point(path.length);
+      const c=path.to.line.point(path.to.d-offset,path.to.lane);
+      const separation=(b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]);
+      // Closely parallel acceleration lanes still merge across the dashed line.
+      return separation<=0?"left":"right";
+    }
+  }
+
   function wheelMotion(car:MotorwayVehicle,part:VehiclePart="body"):WheelMotion{
     const distance=mix(car.previousWheelDistance,car.wheelDistance,clamp(carry/step,0,1));
     if(part==="trailer")return {distance,curvature:0};
@@ -419,7 +451,7 @@ export function motorwayTrafficService(roads:Road[],surface:(x:number,z:number)=
     return cars.filter(car=>car.active&&car.path===path&&car.d>=segment.first&&car.d<=segment.last)
       .map(car=>({station:linkStation(segment,car.d),speed:car.speed,length:lengths[car.kind]}));
   };
-  return {cars,lines,ramps,tick,point,pose,matrix,wheelMotion,ride,release,junctionOccupied,vehiclesOnLane,signalRequests,
+  return {cars,lines,ramps,tick,point,pose,matrix,wheelMotion,turnSignal,ride,release,junctionOccupied,vehiclesOnLane,signalRequests,
     canRideEntry:!!preferredEntry,canRideExit:!!preferredExit,canRideCity:!!city};
 }
 export type MotorwayTraffic=NonNullable<ReturnType<typeof motorwayTrafficService>>;

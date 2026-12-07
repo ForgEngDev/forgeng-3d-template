@@ -26,6 +26,8 @@ import {applyCapeGardenHeights} from "../src/capeGardenHeights.ts";
 import {applyCapeGardenPublicRealm} from "../src/capeGardenPublicRealm.ts";
 import {applyCapeTraffic} from "../src/capeTraffic.ts";
 import {makeTransportChart} from "../src/transportMap.ts";
+import {neighborhoodFinishes} from "../src/buildingFinishes.ts";
+import {bakeTownContacts} from "../src/townContacts.ts";
 import {BUILDINGS_API_VERSION,setBuildingsApi} from "../src/buildingsApiAdapter.ts";
 
 const buildingsReleaseId=process.env.VITE_BUILDINGS_RELEASE_ID;
@@ -59,8 +61,8 @@ applyCapeWaterfrontHomes(world);
 applyCapeGardenHeights(world);
 applyCapeGardenPublicRealm(world);
 applyCapeTraffic(world);
-const {cover,geology,sectorManifest,plants}=bakeIslandSectors(world,process.argv[2]);
-bakeOpening(world,join(process.argv[2],"island-overview.bin"),sectorManifest,plants);
+const {cover,geology,sectorManifest,plants,reflectionGroundUrl}=bakeIslandSectors(world,process.argv[2]);
+bakeOpening(world,join(process.argv[2],"island-overview.bin"),sectorManifest,plants,reflectionGroundUrl);
 {
   writeFileSync(join(process.argv[2],"island-soil.bin"),gzipSync(Buffer.concat([cover,geology])));
   const chart=makeTransportChart(world,geology);
@@ -68,26 +70,31 @@ bakeOpening(world,join(process.argv[2],"island-overview.bin"),sectorManifest,pla
   const packed=new Packr({structuredClone:true}).pack(chart);
   writeFileSync(join(process.argv[2],"island-chart.bin"),gzipSync(packed));
 }
-// Pre-bake the deterministic building model catalog so the browser loads it
-// in milliseconds instead of regenerating all ~76+ buildings on the main/worker CPU.
+// Store the neighborhood finishes with the models from the same Buildings release.
 const modelCount=world.region.models.length;
-const modelsBytes=new Packr({structuredClone:true}).pack({format:ISLAND_MODELS_FORMAT,modelCount,models:world.region.models});
+const finishes=neighborhoodFinishes(world);
+for(const model of world.region.models)model.near=bakeTownContacts(model.near);
+const modelsBytes=new Packr({structuredClone:true}).pack({format:ISLAND_MODELS_FORMAT,modelCount,models:world.region.models,
+  finishes,finishSignedZeros:signedZeroFields(finishes)});
 writeFileSync(join(process.argv[2],"island-models.bin"),gzipSync(modelsBytes,{level:6}));
 world.region.models=[];
 world.timings={};
 // MessagePack encodes -0 as an integer. Keep its IEEE sign, including in
 // shared transforms, without converting all the other coordinates to strings.
-const signedZeros=[],seen=new WeakSet();
-function collect(value){
-  if(!value || typeof value!=="object" || seen.has(value) || ArrayBuffer.isView(value))return;
-  seen.add(value);
-  for(const key of Object.keys(value)){
-    if(Object.is(value[key],-0))signedZeros.push([value,key]);
-    else collect(value[key]);
+function signedZeroFields(root){
+  const signedZeros=[],seen=new WeakSet();
+  function collect(value){
+    if(!value || typeof value!=="object" || seen.has(value) || ArrayBuffer.isView(value))return;
+    seen.add(value);
+    for(const key of Object.keys(value)){
+      if(Object.is(value[key],-0))signedZeros.push([value,key]);
+      else collect(value[key]);
+    }
   }
+  collect(root);
+  return signedZeros;
 }
-collect(world);
-const bytes=new Packr({structuredClone:true}).pack({format:1,modelCount,world,signedZeros,sectorManifest});
+const bytes=new Packr({structuredClone:true}).pack({format:1,modelCount,world,signedZeros:signedZeroFields(world),sectorManifest});
 const restored=new Unpackr().unpack(bytes);
 for(const [owner,key] of restored.signedZeros)owner[key]=-0;
 assert.ok(isDeepStrictEqual(restored.world,world),"Island plan changed during packing");

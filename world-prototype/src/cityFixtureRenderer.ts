@@ -1,10 +1,10 @@
 import type {GeometryData,InstancedMesh,Scene} from "forgeng";
+import type {Road} from "./contracts.ts";
 import {setInstance} from "../../src/scene/instances.ts";
 import {prepareLampGlow,type LampMaterial} from "../../src/scene/lampGlow.ts";
 import {rgb} from "../../src/scene/materials.ts";
 import {pedestrianSignal,signalColor,type SignalColor,type Stop,type CityStreetFixtures} from "./cityStreetFixtures.ts";
-import {capeLensHeight,fixtureMesh,lensHeight,pedestrianLensHeight,signMesh,type FixtureMesh} from "./cityFixtureMeshes.ts";
-import type {CapeTurn} from "./capeRoadRules.ts";
+import {capeLensHeight,citySignalMount,fixtureMesh,lensFace,overheadHeadHeight,pedestrianLensFace,pedestrianLensHeight,signMesh,type FixtureMesh} from "./cityFixtureMeshes.ts";
 import type {capeSignalControl} from "./capeSignalControl.ts";
 
 type Batch={mesh:InstancedMesh;count:number};
@@ -16,7 +16,7 @@ function matrix(s:Stop,x=0,y=0,z=0){
 
 export async function buildCityFixtureRenderer<T extends Batch>(scene:Scene,fixtures:CityStreetFixtures,
   create:(mesh:GeometryData,capacity:number,casts:boolean)=>Promise<T|undefined>,refresh:(b:T)=>void,
-  junctionOccupied?:(junction:string)=>boolean,control?:ReturnType<typeof capeSignalControl>){
+  junctionOccupied?:(junction:string)=>boolean,control?:ReturnType<typeof capeSignalControl>,roads:Road[]=[]){
   const vehicleColor=control?.vehicleColor??signalColor,crossingColor=control?.crossingColor??pedestrianSignal;
   type Instance={transform:Float32Array;active?:(seconds:number)=>boolean};
   const streams:{batch:T;indices:number[];nearby:number[];instances:Instance[];tint:number[];color?:SignalColor}[]=[];
@@ -34,29 +34,27 @@ export async function buildCityFixtureRenderer<T extends Batch>(scene:Scene,fixt
     streams.push({batch,instances,indices:[],nearby:[],tint:[...tint,1],color});
   }
   const fixed=(site:Stop):Instance=>({transform:matrix(site)});
-  const legacy=fixtures.signals.filter(s=>!s.turns),cape=fixtures.signals.filter(s=>s.turns);
-  await stream("signal",legacy.map(fixed));
+  const byId=new Map(roads.map(road=>[road.id,road]));
+  const mounted=fixtures.signals.map(signal=>({signal,...citySignalMount(signal,byId.get(signal.roadId))}));
+  const heads=mounted.flatMap(({signal,lamps})=>lamps.map(head=>({signal,...head})));
+  await stream("signal",fixtures.signals.map(fixed));
   await stream("stop",fixtures.stops.map(fixed));
-  for(const color of colors)await stream("lens",legacy.map(s=>({
-    transform:matrix(s,.28,lensHeight[color]),active:seconds=>signalColor(s,seconds)===color,
-  })),color);
-  const turns:CapeTurn[]=["left","through","right"];
-  const heads=cape.flatMap(signal=>{
-    const enabled=turns.filter(turn=>signal.turns!.includes(turn));
-    return enabled.map((turn,i)=>({signal,turn,z:(i-(enabled.length-1)/2)*-.46}));
-  });
-  await stream("cape-signal",cape.map(fixed));
-  await stream("vehicle-head",heads.map(({signal,z})=>({transform:matrix(signal,0,3.27,z)})));
-  for(const turn of turns)for(const color of colors)
-    await stream(turn,heads.filter(head=>head.turn===turn).map(({signal,z})=>({
-      transform:matrix(signal,.281,3.27+capeLensHeight[color],z),
+  await stream("mast-arm",mounted.map(({signal,reach})=>{
+    const transform=matrix(signal);
+    transform[8]*=reach;transform[10]*=reach;
+    return {transform};
+  }));
+  await stream("vehicle-head",heads.map(({signal,offset})=>({transform:matrix(signal,0,overheadHeadHeight,offset)})));
+  for(const turn of ["left","through","right"] as const)for(const color of colors)
+    await stream(turn==="through"?"lens":turn,heads.filter(head=>head.turn===turn).map(({signal,offset})=>({
+      transform:matrix(signal,lensFace,overheadHeadHeight+capeLensHeight[color],offset),
       active:seconds=>vehicleColor(signal,seconds,turn)===color,
     })),color);
   const crossings=fixtures.pedestrianCrossings??[];
   await stream("pedestrian",crossings.flatMap(c=>c.ends.map(fixed)));
   for(const [color,kind] of [["red","stand"],["green","walk"]] as const){
     await stream(kind,crossings.flatMap(c=>c.ends.map(end=>({
-      transform:matrix(end,.225,pedestrianLensHeight[color]),
+      transform:matrix(end,pedestrianLensFace,pedestrianLensHeight[color]),
       active:seconds=>(crossingColor(c,seconds,junctionOccupied?.(c.junction))==="walk")===(color==="green"),
     }))),color);
   }

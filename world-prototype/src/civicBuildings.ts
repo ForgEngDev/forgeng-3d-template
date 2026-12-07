@@ -6,6 +6,7 @@ import {invalidateBlockGround} from "./blockGround.ts";
 import {blockArea,invalidatePeninsulaPlan} from "./peninsulaPlan.ts";
 import {seedOf} from "./math.ts";
 import type {TownModel,TownPart} from "./townArchitecture.ts";
+import {townEntrance,type TownEntryLeaf} from "./townJoinery.ts";
 import type {TownSite} from "./townPlan.ts";
 import {windowUV} from "./windowAtlas.ts";
 import {capeCivicParcels,capeCoreBlocks,capeCoreStreets,capeCrownBuildingPlots,capeSideBuildingPlots,capeWestBuildingPlots} from "./capeCoreStreets.ts";
@@ -74,6 +75,7 @@ function designSite(parcel:Parcel):{model:TownModel;site:Omit<TownSite,"model">}
   const roof=parcel.groundStoreyM+(parcel.storeys-1)*parcel.upperStoreyM;
   const base=Math.min(level,parcel.rearDoorXYZ[1],...parcel.groundAtFootprintCornersM)-level-2.0;
   const colliders:TownPart[]=[];
+  const entries:TownEntryLeaf[]=[];
   const footprint=blockArea(ring);
 
   function shell(detail:boolean){
@@ -94,6 +96,7 @@ function designSite(parcel:Parcel):{model:TownModel;site:Omit<TownSite,"model">}
       const direction=Math.sign(dz*a[0]-dx*a[1]),nx=direction*dz,nz=-direction*dx;
       const front=side===0,rear=side===2;
       const pos=(u:number,y:number,out=0):V3=>[a[0]+dx*u+nx*out,y,a[1]+dz*u+nz*out];
+      const doorways:{left:number;right:number;bottom:number;top:number}[]=[];
       function wall(left:number,right:number,low:number,high:number,finish:string,tint:string,out=0,uv?:SampleUV){
         if(right-left<.0001||high-low<.0001)return;
         const samples=[[left,low],[right,low],[right,high],[left,high]] as XZ[];
@@ -139,7 +142,9 @@ function designSite(parcel:Parcel):{model:TownModel;site:Omit<TownSite,"model">}
           wall(start,left,low,high,finish,tint);
           wall(left,right,low,bottom,finish,tint);
           wall(left,right,top,high,finish,tint);
-          panes(left,right,bottom,top,low.toFixed(3)+"/"+i,door||right-left>2.2);
+          if(door){
+            if(detail)doorways.push({left,right,bottom,top});
+          }else panes(left,right,bottom,top,low.toFixed(3)+"/"+i,right-left>2.2);
           if(detail&&!door&&style!=="office")
             projection(left-.065,right+.065,bottom-.075,bottom,.085,style==="brick"?"#ac9a83":frame);
           start=right;
@@ -220,9 +225,23 @@ function designSite(parcel:Parcel):{model:TownModel;site:Omit<TownSite,"model">}
       wall(0,length,roof,roof+.85,"plain",style==="market"?frame:masonry);
       projection(.02,length-.02,roof+.84,roof+.84+crown,style==="hall"?.30:.12,style==="office"?frame:"#bfb7a6");
       if(detail){
-        const center=pos(length/2,(base+roof+.85)/2,-.055);
-        colliders.push({id:parcel.id+"/wall-"+side,kind:"wall",variant:0,center,
-          size:[length,roof+.85-base,.32],yaw:Math.atan2(dz,dx),collisionOnly:true});
+        function solid(left:number,right:number,bottom:number,top:number){
+          if(right-left<.01||top-bottom<.01)return;
+          colliders.push({id:parcel.id+"/wall-"+side+"-"+colliders.length,kind:"wall",variant:0,
+            center:pos((left+right)/2,(bottom+top)/2,-.055),size:[right-left,top-bottom,.32],
+            yaw:Math.atan2(dz,dx),collisionOnly:true});
+        }
+        let start=0;
+        for(const [index,{left,right,bottom,top}] of doorways.sort((a,b)=>a.left-b.left).entries()){
+          solid(start,left,base,roof+.85);
+          solid(left,right,base,bottom);
+          solid(left,right,top,roof+.85);
+          const entry=townEntrance(parcel.id+"/"+side+"/"+index,pos(left,bottom,-.035),[dx,0,dz],
+            [-nx,0,-nz],right-left,top-bottom,true);
+          entries.push(...entry.entries);colliders.push(...entry.colliders);
+          start=right;
+        }
+        solid(start,length,base,roof+.85);
       }
     }
     cap(ring,roof+.025,"#626863");
@@ -260,7 +279,7 @@ function designSite(parcel:Parcel):{model:TownModel;site:Omit<TownSite,"model">}
   });
   const span=(axis:0|1)=>Math.max(...ring.map(p=>p[axis]))-Math.min(...ring.map(p=>p[axis]));
   const model:TownModel={family,facade,floors:parcel.storeys,entry,entryHeight:0,exit,opaqueStreetGlazing:true,
-    width:span(0),depth:span(1),skins,near:colliders,far:[],skyline:[],
+    width:span(0),depth:span(1),skins,near:colliders,far:[],skyline:[],entries,
     envelope:{plates:[ring],footprint,grossFloorArea:footprint*parcel.storeys,dwellings:0}};
   return {model,site:{origin:[x,level,z],yaw:0,civicParcel:parcel.id}};
 }

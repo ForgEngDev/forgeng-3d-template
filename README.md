@@ -29,7 +29,7 @@ Početni prikaz je kompaktna porodična kuća: spoljašnji gabarit 9,35 × 7,55 
 
 Spoljašnji detalji v0.23: odvodi uz zid sa zaobljenim kolenima završavaju u ravni betona (podzemna kišna kanalizacija je pretpostavljena); slemenjaci prate nagib krova; ravna krila imaju membranu, pad 2%, slivnik i opšave. Prozori imaju spoljne klupice sa padom i okapnicom. Ulaz dobija nadstrešnicu, označenu stazu i poravnate pristupne stepenike na ravnom terenu. Ispod terasa nema stubova.
 
-Katalog ima 28 tipova. Broj nadzemnih etaža uključuje prizemlje; potkrovlje i podrumi su odvojeni. Granice su podesiva pravila generatora za igru.
+Katalog ima 40 tipova. Broj nadzemnih etaža uključuje prizemlje, a potkrovlje i podrumi se vode odvojeno. U grupi **Island architecture** nalaze se modeli sa mape, uključujući vile, sportske objekte, stanice i aerodromske zgrade. [Parametri kataloga](docs/CATALOG.md)
 
 | Tip | Nadzemne etaže | Podzemne etaže |
 | --- | --- | --- |
@@ -59,7 +59,7 @@ Kontrole čuvaju izbor u URL-u: `family`, `floors`, `below`, `preset`, `seed`, `
 
 ## Obilazak, materijali i izvoz
 
-Dugme **Obiđi zgradu** uključuje kretanje sa kolizijama: WASD, Shift, Space, pogled prevlačenjem, E za interakciju i Esc za povratak. Panel sadrži početnu etažu, izbor lifta i odredišta. Podovi, otvorene stepenice i pomerena krila imaju stvarne kolizione površine. Y toranj ima šest operativnih liftova i odvojene dnevne/radne sobe, spavaće/kancelarije i kupatila.
+Dugme **Obiđi zgradu** uključuje kretanje sa kolizijama: WASD, Shift, Space, pogled prevlačenjem, E za interakciju i Esc za povratak. Panel sadrži početnu etažu, izbor lifta i odredišta. Podovi, otvorene stepenice i pomerena krila imaju stvarne kolizione površine. Y toranj ima tri prostrana ulazna hola, šest operativnih liftova i velike salone i radne prostore na spratovima.
 
 Tri PBR obrade i konstruktivne boje biraju se u panelu. Automatski LOD zamenjuje udaljenu geometriju fasadnim modelom, a **Gradsko okruženje** prikazuje 48 okolnih zgrada pet tipova. Te susedne zgrade su scenografija sa pojednostavljenim kolizijama; obilazak enterijera odnosi se na izabranu glavnu zgradu.
 

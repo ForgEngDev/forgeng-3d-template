@@ -180,12 +180,36 @@ test("later earthworks cannot bury the corners of a surveyed building plinth",()
     const [x,,z]=capeCorePoint(u+du+Math.sign(du)*.35,v+dv+Math.sign(dv+13)*.35);
     assert.ok(terrain.surface(x,z)<=level-.07,`exposed corner at ${du}, ${dv}`);
   }
-  for(const [du,dv] of [[-8-1.6,-14],[8+1.6,-14],[2,-18-1.6],[2,-8+1.6]]){
+  for(const [du,dv] of [[-8-.35,-14],[8+.35,-14],[2,-18-.35],[2,-8+.35]]){
     const [x,,z]=capeCorePoint(u+du,v+dv);
     const surfaces=paving.filter(p=>inside([x,z],p.polygon));
     assert.ok(surfaces.length,`pavement along facade at ${du}, ${dv}`);
     assert.ok(surfaces.every(p=>Math.abs(p.h-level)<1e-8&&Math.hypot(p.gx,p.gz)<1e-8),
       `level and exposed facade platform at ${du}, ${dv}`);
+  }
+});
+
+test("small differences between the plinths and the central passage share one running grade",()=>{
+  const block={id:"test",u:0,v:0,west:-23,east:23,north:-20,south:20,
+    westInset:7.2,northInset:7.2,southInset:7.2};
+  const sites=[[-16,-3,20.36],[3,16,19.94]].map(([left,right,height])=>({
+    door:capeCorePoint((left+right)/2,-11,height),
+    footprints:[[[left,-11],[right,-11],[right,-3],[left,-3]].map(([u,v])=>{
+      const [x,,z]=capeCorePoint(u,v);
+      return [x,z];
+    })],
+  }));
+  const world={settings:{...DEFAULTS},region:{capeCoreAprons:[]},earthworks:[]};
+  applyCapeCoreBlock(world,block,sites,()=>20);
+  const floor=walkFromGrid(packCityWalk(capeCoreWalkPatches(world.region.capeCoreAprons)),true);
+  const height=u=>{
+    const [x,,z]=capeCorePoint(u,-7);
+    return floor(x,z);
+  };
+  assert.ok(Math.abs(height(-2.95)-20.36)<1e-8);
+  assert.ok(Math.abs(height(2.95)-19.94)<1e-8);
+  for(let u=-2.95;u<2.9;u+=.05){
+    assert.ok(Math.abs(height(u+.05)-height(u))<.015,`continuous passage at ${u}`);
   }
 });
 
@@ -228,6 +252,47 @@ test("sidewalk guards stop a fall at a retaining edge and leave a joined ramp op
   walker.spawn([8,10,3.2]);
   for(let i=0;i<60;i++)walker.update(1/60,0,.045,false,[],ground);
   assert.ok(walker.grounded&&walker.position[2]>5.8,"same-height ramp remains passable");
+});
+
+test("the Cape frontage extends the surveyed sidewalk and retains a separate level platform only behind it",()=>{
+  const y=x=>22+.04*x;
+  const road={id:"cape-core-frontage-probe",from:"west",to:"east",width:7.2,sidewalkWidth:3.6,
+    surveyedSidewalk:true,points:[[0,y(0),0],[70,y(70),0]]};
+  const planArea=[[12,7.2],[32,7.2],[32,9.7],[12,9.7]];
+  const apron=planArea.map(([x,z])=>[x,24,z]);
+  const landing=[[12,24,17],[32,24,17],[32,24,19],[12,24,19]];
+  const region={roads:[road],sites:[],walks:[],models:[],civicBlocks:[],capeCoreAprons:[apron,landing],
+    islandRail:{stations:[{id:plan.stationInterface.id,groundPlatforms:true}]}};
+  const world={region,settings:{...DEFAULTS},earthworks:[{id:"cape-core-terrace-probe-plot-1",
+    footprint:planArea}]};
+  const {civic}=streetLayout(world,{surface:y});
+  const floor=walkFromGrid(packCityWalk(civic.walks),true);
+  for(let x=12.1;x<32;x+=.31){
+    const sidewalk=floor(x,6.9);
+    for(let z=7.1;z<9.69;z+=.18)assert.ok(Math.abs(floor(x,z)-sidewalk)<1e-7,
+      `one sidewalk grade crosses the former platform edge at ${x}, ${z}. Found ${floor(x,z)}`);
+  }
+  assert.equal(floor(22,18),24,"a separate necessary landing stays horizontal");
+  assert.ok(civic.guardColliders.every(p=>Math.abs(p.center[2]-7.2)>.12),"the former seam no longer needs a rail");
+  const original=streetLayout({...world,earthworks:[]},{surface:y}).civic;
+  assert.equal(civic.terrainCuts.length,original.terrainCuts.length,"the strip subdivisions do not split the terrain mask");
+  const court={...world,earthworks:[[0,1,2],[0,2,3]].map((indices,i)=>({
+    id:"cape-garden-courts-0-street-paving-"+i,footprint:indices.map(index=>planArea[index]),
+  }))};
+  const courtFloor=walkFromGrid(packCityWalk(streetLayout(court,{surface:y}).civic.walks),true);
+  for(let x=12.1;x<32;x+=.31){
+    assert.ok(Math.abs(courtFloor(x,7.25)-courtFloor(x,6.9))<1e-7,"court paving follows the public sidewalk");
+    assert.equal(courtFloor(x,18),24,"the separate landing keeps its surveyed height");
+  }
+});
+
+test("a solid facade replaces a guard while an open edge still stops a fall",()=>{
+  const apron=[[0,10,0],[10,10,0],[10,10,4],[0,10,4]];
+  const {guardColliders}=civicMeshes({surface:()=>8},[],false,[apron],[],undefined,undefined,[],
+    undefined,undefined,undefined,[],[],[],[],(x,z,[nx,nz])=>z<.01&&nz>.99&&x<5);
+  assert.ok(!guardColliders.some(p=>p.center[2]<.13&&p.center[0]<4.7));
+  assert.ok(guardColliders.some(p=>p.center[2]<.13&&p.center[0]>5));
+  assert.ok(guardColliders.some(p=>p.center[2]>3.8));
 });
 
 test("a retaining face follows the lower paving plane through every grade break",()=>{

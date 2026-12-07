@@ -37,6 +37,7 @@ const finish=`
       crownOutward=normalize(vec3f(local.x, .24+(local.y-.57)*.74, local.z)+vec3f(.0001));
       crownShade=select(.16,.42,portrait)*smoothstep(.0,.13,length(local.xz));
       if(firNeedles){baseColor*=mix(vec3f(1.12,1.18,1.33),vec3f(1.),smoothstep(-.34,.10,V.y));}
+      if(botanicalTree && atlasTile<2.){baseColor*=mix(vec3f(1.16,1.20,1.28),vec3f(1.),smoothstep(-.34,.10,V.y));}
       // Crown cards include the trunk in their silhouette. Suppress scattering in brown and dark pixels.
       let greenLeaf=smoothstep(-.012,.045,albedoTexColor.g-.91*albedoTexColor.r)*
         smoothstep(.034,.12,albedoTexColor.g);

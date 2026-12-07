@@ -3,7 +3,7 @@ import {rgb,applySurface} from "../../src/scene/materials.ts";
 import {setInstance} from "../../src/scene/instances.ts";
 import {neighborhoodMaterials} from "./neighborhoodMaterials.ts";
 import {readIslandSoil} from "./islandSoil.ts";
-import {acquireFacadeMaterial,sidewalkConcreteColor} from "./proceduralFacade.ts";
+import {acquireFacadeMaterial,cityCurbColor,sidewalkConcreteColor} from "./proceduralFacade.ts";
 import {sidewalkGuardColor} from "./sidewalkGuards.ts";
 import {motorwayFenceMaterial} from "./motorwayFenceMaterial.ts";
 import {regionalTrackbedMaterial} from "./regionalTrackbedMaterial.ts";
@@ -12,12 +12,13 @@ import {civicPavers} from "./exteriorMaterials.ts";
 import {GroundDetail} from "./groundDetail.ts";
 import type {OpeningHeightfield} from "./sectorBackdrop.ts";
 import type {PackedSurfaces} from "./surfacePatches.ts";
+import {setRoadPaintDepth} from "./roadPaintDepth.ts";
 
 export type SectorLayer="terrain"|keyof PackedSurfaces;
 const identity=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
 
 const colors:Partial<Record<SectorLayer,string>>={
-  shoulders:"#b6a995",sidewalks:sidewalkConcreteColor,waterfrontWalk:"#ddd3c2",sidewalkJoints:"#67727a",curbs:"#b6bfc3",sidewalkGuards:sidewalkGuardColor,
+  shoulders:"#b6a995",sidewalks:sidewalkConcreteColor,waterfrontWalk:"#ddd3c2",sidewalkJoints:"#67727a",curbs:cityCurbColor,sidewalkGuards:sidewalkGuardColor,
   access:"#c6bda7",marks:"#e9d9a0",cityCrossings:"#e5e4db",waterfrontConcrete:"#b7b3a6",structures:"#b6b4aa",
   tunnelExterior:"#a9a79c",roadDividers:"#b6b4aa",tunnelDividers:"#bab3a1",safetyRail:"#9ca5aa",railBallast:"#807c70",
   railOverhead:"#626c6d",railSteel:"#777e80",railConcrete:"#c1b9aa",railCanopies:"#719791",tunnelLights:"#fff0c6",
@@ -48,6 +49,7 @@ export async function sectorMaterials(scene:Scene,url:URL,signal:AbortSignal,fie
     mesh.setColor(1,1,1,1);
     setInstance(mesh,0,identity,[tint[0],tint[1],tint[2],1]);
     applySurface(mesh,{color,roughness:.82,metallic:0});
+    setRoadPaintDepth(mesh,layer);
     switch(layer){
       case "terrain":case "railEarth":materials.applyLandscape(mesh,landscape);break;
       case "roads":materials.applyGround(mesh,"asphalt",1/2.1);break;

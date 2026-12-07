@@ -156,6 +156,7 @@
           <button id="plan-view" aria-haspopup="dialog" disabled>Plan grada</button
           ><button id="network-view" aria-haspopup="dialog" disabled>Saobraćaj</button
           ><button id="harbor-view" hidden>Zaliv</button
+          ><button id="flights-view" type="button" aria-haspopup="dialog" hidden>Letovi</button
           ><button id="coastal-heights-view" hidden>Vile</button
           ><button id="neighborhood">Kvart</button
           ><button id="road-view">Autoput</button
@@ -211,6 +212,21 @@
         </div>
         <input id="sun-hour" type="range" min="0" max="24" step="0.05" value="15.5" aria-label="Sat u danu (položaj sunca)" />
       </div>
+      <dialog id="flight-board" aria-labelledby="flight-board-title">
+        <div class="network-head">
+          <h2 id="flight-board-title">Putnički letovi</h2>
+          <form method="dialog"><button type="submit">Zatvori</button></form>
+        </div>
+        <dl id="flight-board-status">
+          <div><dt>Let</dt><dd id="flight-code">—</dd></div>
+          <div><dt>Faza leta</dt><dd id="flight-phase">—</dd></div>
+          <div><dt id="flight-time-label">Poletanje za</dt><dd id="flight-time">—</dd></div>
+        </dl>
+        <div class="flight-board-actions">
+          <button type="button" id="flight-airport">Pogled na aerodrom</button>
+          <button type="button" id="flight-helicopter" hidden>Prati helikopter</button>
+        </div>
+      </dialog>
       <div id="loading">Pokretanje ForgeNG prikaza…</div>
       <a id="loading-map" href="?view=plan&feature=white-city" hidden>Otvori kartu White Cityja</a>
       <a id="island-photo" hidden>Pogledaj sliku ostrva</a>
@@ -226,17 +242,50 @@
         <button data-step="e" aria-label="Podigni kameru">Gore</button>
         <button data-step="q" aria-label="Spusti kameru">Dole</button>
       </div>
+      <button id="touch-walk" type="button" hidden>Hodaj</button>
       <div class="bottom">
         <div>
-          <strong id="status">Priprema sveta</strong>
+          <strong id="status" role="status">Priprema sveta</strong>
+          <button type="button" id="retry-world" hidden>Pokušaj ponovo</button>
           <p id="hint">
             WASD za kretanje · E gore, Q dole · Shift za brži let · Prevuci za pogled
           </p>
         </div>
         <output id="metrics">—</output>
+        <section id="benchmark-result" aria-label="Rezultat A/B testa" hidden>
+          <output aria-label="Rezultati merenja"></output>
+          <button type="button">Kopiraj rezultat</button>
+          <textarea aria-label="Rezultat testa za kopiranje" rows="4" readonly hidden></textarea>
+        </section>
+        <button id="startup-report" type="button" hidden>Izvještaj učitavanja</button>
       </div>
       <div id="plot-detail" hidden></div>
     </main>
+    <div id="startup-screen" hidden role="dialog" aria-modal="true" aria-labelledby="startup-title">
+      <div class="startup-poster">
+        <h1 id="startup-title">Obala<span>.</span></h1>
+      </div>
+      <div class="startup-panel">
+        <div class="startup-summary">
+          <div class="startup-heading"><h2 id="startup-state" aria-live="polite">Učitavanje grada</h2><output id="startup-percent">0%</output></div>
+          <progress id="startup-total" max="100" value="0" aria-label="Ukupan napredak"></progress>
+          <p id="startup-elapsed">Vrijeme učitavanja 0,0 s</p>
+        </div>
+        <div class="startup-table" tabindex="0" aria-label="Lista zadataka učitavanja">
+          <table aria-label="Zadaci učitavanja">
+            <thead><tr><th scope="col">Zadatak</th><th scope="col">Napredak</th><th scope="col">Vrijeme</th><th scope="col">Podaci</th></tr></thead>
+            <tbody id="startup-tasks"></tbody>
+          </table>
+        </div>
+        <div class="startup-actions">
+          <button type="button" id="startup-copy">Kopiraj izvještaj</button>
+          <button type="button" id="startup-retry" hidden>Pokušaj ponovo</button>
+          <button type="button" id="startup-play" hidden>Uđi u grad <span aria-hidden="true">↗</span></button>
+          <p id="startup-feedback" role="status" hidden></p>
+          <textarea id="startup-clipboard" aria-label="Izvještaj za ručno kopiranje" rows="7" readonly hidden></textarea>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

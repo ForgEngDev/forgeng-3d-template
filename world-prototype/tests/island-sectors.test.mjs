@@ -82,3 +82,22 @@ test("the release codec restores geometry bit-for-bit across zero, sign and expo
   }
   assert.equal(decoded.surfaces.roads[0].minX,-20);
 });
+
+test("only grid-aligned terrain UVs may be derived, preserving signed zero and explicit pavement UVs",()=>{
+  const mesh={positions:Float32Array.of(-0,2,16,24,5,-12),normals:Float32Array.of(0,1,0,0,1,0),
+    uvs:Float32Array.of(-0,1,1.5,-.75),indices:new Uint32Array()};
+  const custom={...mesh,uvs:Float32Array.of(0,1,1.5,-.75)};
+  const source={format:1,id:"0_0",tiles:[{index:0,tile:mesh},{index:1,tile:custom}],surfaces:{roads:[mesh,custom]}};
+  const compressed=encodeIslandSector(source);
+  assert.equal(compressed.format,3);
+  assert.equal(compressed.tiles[0].tile.uvs,undefined);
+  assert.ok(compressed.tiles[1].tile.uvs instanceof Uint8Array);
+  assert.ok(compressed.surfaces.roads[0].uvs instanceof Uint8Array);
+  assert.ok(compressed.surfaces.roads[1].uvs instanceof Uint8Array);
+  assert.deepEqual(decodeIslandSector(compressed),source);
+  assert.throws(()=>decodeIslandSector({...compressed,format:2}),/must include texture coordinates/);
+  const legacy={...compressed,format:2,tiles:compressed.tiles.slice(1)};
+  assert.deepEqual(decodeIslandSector(legacy),{...source,tiles:source.tiles.slice(1)});
+  delete compressed.surfaces.roads[0].uvs;
+  assert.throws(()=>decodeIslandSector(compressed),/must include texture coordinates/);
+});

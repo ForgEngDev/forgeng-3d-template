@@ -160,7 +160,7 @@ test("the pilot uses native 6×4 floor plates with connected cores and the defau
     }
     assert.ok(rooms.every(room=>seen.has(room.id)));
   }
-  assert.ok(m.skins.some(skin=>skin.finish==="entry-leaves"&&skin.geometry.indices.length));
+  assert.ok(m.entries.some(leaf=>leaf.solid.indices.length));
   const wall=Float32Array.from([...rgb(surface("wall").color),1]);
   for(const model of sample.slice(6,11)){
     const label=model.floors+" storeys";

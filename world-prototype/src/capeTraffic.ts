@@ -1,3 +1,4 @@
+import type {TurnSignal} from "./turnSignals.ts";
 import {roadCurvature,type WheelMotion} from "./wheelMotion.ts";
 import {capeCoreLocal} from "./capeCoreStreets.ts";
 import {capeDistrictCircuit} from "./capeDistrictCircuits.ts";
@@ -7,12 +8,16 @@ import {capeLaneAllows,capeLaneLayout,capeLaneOffset,capeSolidApproach,capeStopB
   type CapeControl,type CapeLane,type CapeLaneVehicles,type CapeTurn} from "./capeRoadRules.ts";
 import type {Road,V3,World} from "./contracts.ts";
 import {clamp,mix,random,seedOf} from "./math.ts";
+import {driverSpeedFactor} from "./driverSpeed.ts";
+import {roadSections} from "./highwayStructures.ts";
+import {locate,stations} from "./roadSampling.ts";
 import type {Region} from "./region.ts";
 import {Terrain} from "./terrain.ts";
 import {planCapeParking} from "./capeSidewalk.ts";
 import {coordinateCitySignals} from "./signalCoordination.ts";
 import {capeSignalControl,type SignalRequest} from "./capeSignalControl.ts";
 import {capeCrossingWalkers} from "./capeCrossingWalkers.ts";
+import {capePedestrians} from "./capePedestrians.ts";
 import {playerCrossingDetector} from "./crossingPlayer.ts";
 import {conflictWindow,sweepMovement,type ConflictWindow,type MovementSweep} from "./capeMovementConflicts.ts";
 
@@ -23,7 +28,8 @@ export const vehicleTrafficLength={
 export type TrafficVehicleKind=keyof typeof vehicleTrafficLength;
 
 const serviceVehicles=["van","scooter","boxTruck","ambulance","fireEngine"] as const;
-type Link={id:string;road:Road;from:string;to:string;a:V3;b:V3;dx:number;dz:number;run:number};
+type Link={id:string;road:Road;from:string;to:string;a:V3;b:V3;dx:number;dz:number;run:number;
+  entryX:number;entryZ:number;sample?:(station:number,offset:number)=>V3};
 type Call={lane:string;at:number;stop:Stop};
 type Route={name:string;lanes:string[];bus?:boolean;calls:Call[]};
 export interface CapeTrafficPlan {routes:Route[]; responsive?:boolean; denseFleet?:boolean}
@@ -32,21 +38,52 @@ const key=(road:Road,start:boolean)=>road.id+(start?">":"<");
 const run=(a:V3,b:V3)=>Math.hypot(b[0]-a[0],b[2]-a[2]);
 const xz=(p:V3):[number,number]=>[p[0],p[2]];
 function link(road:Road,start:boolean):Link{
-  const points=road.points,a=start?points[0]:points.at(-1)!,b=start?points.at(-1)!:points[0],length=run(a,b);
-  return {id:key(road,start),road,from:start?road.from:road.to,to:start?road.to:road.from,a,b,
-    dx:(b[0]-a[0])/length,dz:(b[2]-a[2])/length,run:length};
+  const points=start?road.points:[...road.points].reverse(),a=points[0],b=points.at(-1)!;
+  const entry=points[1],before=points.at(-2)!;
+  const first=run(a,entry),last=run(before,b);
+  const base={id:key(road,start),road,from:start?road.from:road.to,to:start?road.to:road.from,a,b,
+    dx:(b[0]-before[0])/last,dz:(b[2]-before[2])/last,entryX:(entry[0]-a[0])/first,entryZ:(entry[2]-a[2])/first};
+  if(points.length===2)return {...base,run:first};
+  const knots=stations(points),sections=roadSections(points),length=knots.at(-1)!;
+  return {...base,run:length,sample:(station,offset)=>{
+    const {index,f}=locate(knots,clamp(station,0,length));
+    const a=sections[index],b=sections[index+1];
+    return [mix(a.p[0]+a.nx*offset,b.p[0]+b.nx*offset,f),mix(a.p[1],b.p[1],f),
+      mix(a.p[2]+a.nz*offset,b.p[2]+b.nz*offset,f)];
+  }};
 }
 function links(roads:Road[]){
   const result=new Map<string,Link>();
-  for(const r of roads)if(r.points.length===2&&run(r.points[0],r.points[1])>24){
+  for(const r of roads){
+    const curved=r.id.startsWith("cape-waterfront-avenue-")||r.id.startsWith("cape-waterfront-park-edge");
+    if((!curved&&r.points.length!==2)||r.points.length<2||run(r.points[0],r.points.at(-1)!)<=24)continue;
     for(const start of r.oneWay?[true]:[true,false]){
       const l=link(r,start);result.set(l.id,l);
     }
   }
   return result;
 }
-const onLink=(l:Link,at:number,offset:number):V3=>
+const onLink=(l:Link,at:number,offset:number):V3=>l.sample?.(at,offset)??
   [l.a[0]+l.dx*at-l.dz*offset,mix(l.a[1],l.b[1],at/l.run),l.a[2]+l.dz*at+l.dx*offset];
+
+// Palm Avenue and Parkside Drive meet at the coast and reconnect along
+// the north avenue extension. Both directions use the surveyed streets.
+function waterfrontCircuits(network:Map<string,Link>):Route[]{
+  const roadIds=[
+    "cape-waterfront-avenue-0>","cape-waterfront-avenue-1>",
+    "cape-waterfront-park-edge-homes<","cape-waterfront-park-edge<",
+    "cape-core-north-avenue-extension-outer-6<","cape-core-north-avenue-extension-outer-5<",
+    "cape-core-north-avenue-extension-outer-4<","cape-core-north-avenue-extension-outer-3-east<",
+    "cape-core-north-avenue-extension-outer-3<","cape-core-north-avenue-extension-outer-2<",
+    "cape-core-north-avenue-extension-outer-1<","cape-core-north-avenue-extension-outer-0<",
+  ];
+  const reverse=roadIds.slice().reverse().map(id=>id.slice(0,-1)+(id.endsWith(">")?"<":">"));
+  return [roadIds,reverse].flatMap((ids,index)=>{
+    const chain=ids.map(id=>network.get(id));
+    if(chain.some((road,i)=>!road||road.to!==chain[(i+1)%chain.length]?.from))return [];
+    return [{name:index?"Palm Avenue ↺":"Palm Avenue ↻",lanes:ids,calls:[]}];
+  });
+}
 
 export function applyCapeTraffic(world:World){
   const region=world.region;
@@ -152,14 +189,20 @@ type Trip={name:string;legs:Leg[];calls:Map<string,number>;bus?:boolean};
 type LaneChange={target:Lane;start:number;end:number};
 type Car={kind:TrafficVehicleKind;trip:Trip;edge:number;d:number;speed:number;wheelDistance:number;turning:boolean;dwell:number;
   braking:boolean;served:boolean;pace:number;reserved:boolean;stopsServed:number;crossings:number;paint:string;
-  response:number;readyTime:number;acceleration:number;lane:Lane;change?:LaneChange;stopSince?:number;stagingLeft?:boolean};
+  response:number;readyTime:number;acceleration:number;speedFactor?:number;lane:Lane;change?:LaneChange;stopSince?:number;stagingLeft?:boolean};
 const lengthOf=(kind:TrafficVehicleKind)=>vehicleTrafficLength[kind];
+const standstillGap=2.35;
+const zebraHalfDepth=1.45;
 const bodyWidth=(kind:TrafficVehicleKind)=>kind==="scooter"?.8:
   kind==="bus"||kind==="boxTruck"||kind==="fireEngine"?2.55:
   kind==="van"||kind==="ambulance"?2.15:1.98;
 const bodySampleHalf=(kind:TrafficVehicleKind)=>kind==="scooter"?.65:kind==="bus"?3.12:Math.max(1.37,lengthOf(kind)*.3);
-const wantSpeed=(car:Car,lane:Lane)=>Math.min(lane.road.boulevard?12.3:9.5,
-  car.kind==="bus"?8.3:car.kind==="boxTruck"?9.2:car.pace);
+function wantSpeed(car:Car,lane:Lane){
+  const limit=lane.road.boulevard?12.3:9.5;
+  if(car.kind==="bus")return 8.3;
+  if(car.kind==="boxTruck")return 9.2;
+  return car.speedFactor===undefined?Math.min(limit,car.pace):limit*car.speedFactor;
+}
 const paintColors=["#f0ece3","#9fabae","#485259","#263336","#59303e","#a43738","#6d4130",
   "#30675e","#537b95","#314963","#c9b78f","#838271","#b47146","#706280"];
 
@@ -171,22 +214,23 @@ const onLane=(lane:Lane,at:number)=>onLink(lane,at,laneOffset(lane,at));
 
 function movement(a:Lane,b:Lane,leftHold?:number):Movement{
   const entry=onLane(a,a.end),p=leftHold===undefined?entry:onLane(a,a.end+leftHold),q=onLane(b,b.start);
-  const u=q[0]-p[0],v=q[2]-p[2],cross=a.dx*b.dz-a.dz*b.dx;
+  const u=q[0]-p[0],v=q[2]-p[2],cross=a.dx*b.entryZ-a.dz*b.entryX;
   let inHandle=run(p,q)/3,outHandle=inHandle;
   if(Math.abs(cross)>.25){
     // Meet the lane tangents on undivided streets to keep the rear clear of
     // oncoming traffic. At divided avenues the inside curb projects farther
     // into the turn, so a long vehicle needs the existing wider sweep.
-    const rightHandle=a.road.boulevard||b.road.boulevard?1.18:1;
+    const rightHandle=a.road.boulevard||b.road.boulevard?1.18:.97;
     const handleRatio=cross>0?rightHandle:.61;
-    inHandle=Math.max(2,handleRatio*(u*b.dz-v*b.dx)/cross);
+    inHandle=Math.max(2,handleRatio*(u*b.entryZ-v*b.entryX)/cross);
     outHandle=Math.max(2,handleRatio*(a.dx*v-a.dz*u)/cross);
   }
   const c:V3=[p[0]+a.dx*inHandle,p[1],p[2]+a.dz*inHandle];
-  const d:V3=[q[0]-b.dx*outHandle,q[1],q[2]-b.dz*outHandle];
+  const d:V3=[q[0]-b.entryX*outHandle,q[1],q[2]-b.entryZ*outHandle];
   const points:V3[]=leftHold===undefined?[]:[entry],stations=[0];
-  for(let i=0;i<=28;i++){
-    const f=i/28,k=1-f;
+  const steps=Math.abs(cross)>.25?48:28;
+  for(let i=0;i<=steps;i++){
+    const f=i/steps,k=1-f;
     const point=p.map((v,j)=>v*k*k*k+3*c[j]*k*k*f+3*d[j]*k*f*f+q[j]*f*f*f) as V3;
     if(points.length)stations.push(stations.at(-1)!+run(points.at(-1)!,point));
     points.push(point);
@@ -202,15 +246,17 @@ function turnPoint(path:Movement,d:number):V3{
 
 export function capeTrafficService(region:Region,roadSurface:(x:number,z:number)=>number,
   junctionBlocked?:(junction:string)=>boolean,otherVehicles?:CapeLaneVehicles,
-  otherSignalRequests?:(request:SignalRequest)=>void){
+  otherSignalRequests?:(request:SignalRequest)=>void,seed="cape core"){
   if(!region.capeTraffic)return;
   const signals=region.capeTraffic.responsive&&region.streetFixtures?capeSignalControl(region.streetFixtures):undefined;
   const crossings=region.streetFixtures?.pedestrianCrossings??[];
-  const pedestrians=signals&&crossings.length?capeCrossingWalkers(crossings,undefined,region.streetFixtures?.stops):undefined;
+  let pedestrians=signals&&crossings.length
+    ?capePedestrians(region.roads,crossings,seed)??capeCrossingWalkers(crossings,undefined,region.streetFixtures?.stops)
+    :undefined;
   const player=playerCrossingDetector(crossings);
   if(pedestrians)signals!.setPedestrianDetector(node=>({
-    waiting:pedestrians.waiting(node)||player.waiting(node),
-    crossing:pedestrians.occupied(node)||player.occupied(node),
+    waiting:!!pedestrians?.waiting(node)||player.waiting(node),
+    crossing:!!pedestrians?.occupied(node)||player.occupied(node),
   }));
   const vehicleColor=signals?.vehicleColor??signalColor;
   const network=links(region.roads),laneMap=new Map<string,Lane>();
@@ -247,13 +293,14 @@ export function capeTrafficService(region:Region,roadSurface:(x:number,z:number)
     laneMap.set(laneId,result);return result;
   };
   const divided=(l:Lane,node:string)=>capeLaneLayout(l.road,node===l.road.from).divider!==undefined;
-  const routes:Trip[]=region.capeTraffic.routes.filter(route=>route.lanes.length>1&&route.lanes.every(id=>network.has(id)))
+  const waterfront=waterfrontCircuits(network);
+  const routes:Trip[]=[...region.capeTraffic.routes,...waterfront].filter(route=>route.lanes.length>1&&route.lanes.every(id=>network.has(id)))
     .map(({name,lanes:ids,calls,bus})=>{
       const lanes=ids.map(id=>lane(id,"right"));
       const legs:Leg[]=lanes.map((right,i)=>{
         const next=lanes[(i+1)%lanes.length];
         const left=right.road.boulevard?lane(right.id,"left"):undefined;
-        const turn=capeTurn(right.dx,right.dz,next.dx,next.dz);
+        const turn=capeTurn(right.dx,right.dz,next.entryX,next.entryZ);
         return {right,left,turn,turnLane:turn==="left"?"left":"right"};
       });
       for(const [i,leg] of legs.entries())if(leg.turn==="through"){
@@ -271,7 +318,16 @@ export function capeTrafficService(region:Region,roadSurface:(x:number,z:number)
       return {name,legs,bus,calls:new Map(calls.map(c=>[c.lane,c.at-lane(c.lane,"right").start]))};
   });
   const cars:Car[]=[],reserved=new Map<string,Set<Car>>();
-  const rng=random(seedOf("cape core","traffic")),colors=random(seedOf("cape core","car paint"));
+  const rng=random(seedOf(seed,"traffic")),colors=random(seedOf(seed,"car paint"));
+  const choices=random(seedOf(seed,"driver choices"));
+  const varyDrivers=region.capeTraffic.denseFleet===true;
+  const departures=new Map<Lane,{trip:Trip;edge:number;turn:CapeTurn;out:Lane}[]>();
+  if(varyDrivers)for(const trip of routes)for(const [edge,leg] of trip.legs.entries()){
+    const out=trip.legs[(edge+1)%trip.legs.length].right;
+    const options=departures.get(leg.right)??[];
+    if(!options.some(option=>option.out===out))options.push({trip,edge,turn:leg.turn,out});
+    departures.set(leg.right,options);
+  }
   const current=(c:Car)=>c.lane;
   const leg=(c:Car)=>c.trip.legs[c.edge];
   const inbound=new Map<string,Lane[]>();
@@ -300,24 +356,48 @@ export function capeTrafficService(region:Region,roadSurface:(x:number,z:number)
     if(turn==="left"||(turn==="through"&&l.side==="left"))return b.left;
     return b.right;
   }
+  function chooseDeparture(car:Car){
+    if(!varyDrivers||car.kind==="bus")return;
+    const approach=leg(car),lane=car.lane,options=departures.get(approach.right);
+    if(!options||options.length<2)return;
+    const leftTrim=lane.side==="left"?14:0;
+    const canChange=lane.length>capeSolidApproach+leftTrim+Math.max(31,car.speed*2+10);
+    const candidates=options.filter(option=>!divided(lane,lane.to)||canChange||capeLaneAllows(lane.side,option.turn));
+    if(!candidates.length)return;
+    const weight=(turn:CapeTurn)=>turn==="through"?2.4:1;
+    let draw=choices()*candidates.reduce((sum,option)=>sum+weight(option.turn),0);
+    for(const option of candidates){
+      draw-=weight(option.turn);
+      if(draw>=0)continue;
+      car.trip=option.trip;car.edge=option.edge;
+      break;
+    }
+  }
   const movements=new Map<string,Movement>();
   const oncomingSweeps=new Map<Lane,Set<MovementSweep>>();
   const leftRefuges=new Map<Lane,Map<TrafficVehicleKind,number|undefined>>();
   function leftHoldFor(car:Car){
     const lane=car.lane,limit=lane.leftHold;
     if(limit===undefined||leg(car).turn!=="left")return;
-    const minimum=capeStopBeforeCrossing+1.45+.35+lengthOf(car.kind)/2;
+    const minimum=capeStopBeforeCrossing+zebraHalfDepth+.35+lengthOf(car.kind)/2;
     if(limit<=minimum)return;
     const cache=leftRefuges.get(lane)??new Map<TrafficVehicleKind,number|undefined>();
     if(cache.has(car.kind))return cache.get(car.kind);
     let opposing=oncomingSweeps.get(lane);
     if(!opposing){
       opposing=new Set();
-      for(const other of cars)for(const [edge,approach] of other.trip.legs.entries()){
+      const samples=varyDrivers?[...new Map(cars.map(other=>[other.kind,other])).values()]:cars;
+      const itineraries=varyDrivers?routes:undefined;
+      const swept=new Set<string>();
+      for(const other of samples)for(const trip of itineraries??[other.trip])for(const [edge,approach] of trip.legs.entries()){
         const incoming=approach.right;
         if(incoming.to!==lane.to||incoming.control!=="priority"||approach.turn==="left"||
           incoming.dx*lane.dx+incoming.dz*lane.dz>=-.99)continue;
-        opposing.add(sweep({...other,edge,lane:incoming}));
+        const out=trip.legs[(edge+1)%trip.legs.length].right;
+        const id=other.kind+"/"+incoming.id+"/"+out.id;
+        if(swept.has(id))continue;
+        swept.add(id);
+        opposing.add(sweep({...other,trip,edge,lane:incoming}));
       }
       oncomingSweeps.set(lane,opposing);
     }
@@ -366,26 +446,41 @@ export function capeTrafficService(region:Region,roadSurface:(x:number,z:number)
     const pairs=conflicts.get(a)??new WeakMap<MovementSweep,ConflictWindow|null>();
     let window=pairs.get(b);
     if(window===undefined){
-      window=conflictWindow(a,b)??null;
+      const merge=!staging&&!otherStaging&&next(car)===next(other)&&sideStreet(car.lane);
+      window=conflictWindow(a,b,merge)??null;
       pairs.set(b,window);conflicts.set(a,pairs);
     }
     const aProgress=car.turning?car.d:0,bProgress=other.turning?other.d:0;
     return window&&aProgress<=window.last&&bProgress<=window.otherLast?window:undefined;
   }
   const stopAt=(car:Car,lane:Lane)=>lane.length-lengthOf(car.kind)/2-.35;
-  function spawn(trip:Trip,kind:TrafficVehicleKind,phase:number,additional=false){
+  function spawn(trip:Trip,kind:TrafficVehicleKind,phase:number,additional=false,byDistance=false){
+    let start=Math.floor(phase*trip.legs.length),station:number|undefined;
+    if(byDistance){
+      station=phase*trip.legs.reduce((sum,leg)=>sum+leg.right.length,0);
+      start=0;
+      while(start<trip.legs.length-1&&station>=trip.legs[start].right.length)station-=trip.legs[start++].right.length;
+    }
     for(let offset=0;offset<trip.legs.length;offset++){
-      const edge=(Math.floor(phase*trip.legs.length)+offset)%trip.legs.length;
-      const {right,left,turnLane}=trip.legs[edge],d=right.length*(additional ? .22+rng()*.55 : .31+rng()*.34);
+      const edge=(start+offset)%trip.legs.length;
+      const {right,left,turnLane}=trip.legs[edge];
+      const d=offset===0&&station!==undefined?clamp(station,4,right.length-4):
+        right.length*(additional ? .22+rng()*.55 : .31+rng()*.34);
       const served=d>(trip.calls.get(right.id)??Infinity);
       const lane=turnLane==="left"&&left&&(kind!=="bus"||served||!trip.calls.has(right.id))?left:right;
       if(cars.some(c=>current(c)===lane&&Math.abs(c.d-d)<11.5))continue;
       cars.push({kind,trip,edge,lane,d,speed:4,wheelDistance:d,turning:false,dwell:0,braking:false,served,pace:9+rng()*4,
-        reserved:false,stopsServed:0,crossings:0,paint:paintColors[Math.floor(colors()*paintColors.length)],
+        reserved:false,stopsServed:0,crossings:0,speedFactor:varyDrivers?driverSpeedFactor(choices()):undefined,
+        paint:paintColors[Math.floor(colors()*paintColors.length)],
         response:.32+rng()*1.07,readyTime:0,acceleration:kind==="bus"?1.25+rng()*.28:1.4+rng()*.83});return;
     }
   }
-  routes.forEach((trip,i)=>{
+  const loops=new Set(waterfront.map(route=>route.name));
+  const cityRoutes=routes.filter(trip=>!loops.has(trip.name));
+  routes.filter(trip=>loops.has(trip.name)).forEach((trip,i)=>{
+    for(let j=0;j<7;j++)spawn(trip,j%4===0?"wagon":"sedan",(j+.17+.41*i)/7,false,true);
+  });
+  cityRoutes.forEach((trip,i)=>{
     if(trip.bus){spawn(trip,"bus",.14);spawn(trip,"bus",.645);}
     const count=trip.bus?4:6;
     for(let j=0;j<count;j++){
@@ -395,14 +490,14 @@ export function capeTrafficService(region:Region,roadSurface:(x:number,z:number)
     }
     if([1,5,10,15].includes(i))spawn(trip,"police",.35+i*.025);
   });
-  if(region.capeTraffic.responsive)routes.forEach((trip,i)=>{
+  if(region.capeTraffic.responsive)cityRoutes.forEach((trip,i)=>{
     const count=Math.round(trip.legs.length/4);
     for(let j=0;j<count;j++){
       const kind=(i+j)%7===0?"taxi":j%3===0?"wagon":"sedan";
       spawn(trip,kind,(j+.46+(i%7)*.069)/count,true);
     }
   });
-  if(region.capeTraffic.denseFleet)routes.forEach((trip,i)=>{
+  if(region.capeTraffic.denseFleet)cityRoutes.forEach((trip,i)=>{
     if(trip.bus)spawn(trip,"bus",.36);
     const kind=i%5===0?"boxTruck":i%3===0?"van":i%2===0?"scooter":"wagon";
     spawn(trip,kind,(i*.37+.09)%1,true);
@@ -433,7 +528,14 @@ export function capeTrafficService(region:Region,roadSurface:(x:number,z:number)
     return lanePathsConflict(car,other);
   }
   function canShare(car:Car,other:Car,stagingLeft=false){
-    if(car.lane!==other.lane)return !conflictOnEntry(car,other,stagingLeft);
+    if(car.lane!==other.lane){
+      if(!conflictOnEntry(car,other,stagingLeft))return true;
+      const side=sideStreet(car.lane)?car:other,main=side===car?other:car;
+      if(stagingLeft||!sideStreet(side.lane)||main.lane.control!=="priority"||main.turning||
+        main.stagingLeft||!downstreamClear(side))return false;
+      const conflict=remainingConflict(side,main);
+      return !!conflict&&priorityGapClear(side,main,conflict);
+    }
     // A left-turn refuge has room for one driver waiting for opposing traffic.
     if(other.stagingLeft)return false;
     if(stagingLeft)return other.turning&&!remainingConflict(car,other,true);
@@ -445,8 +547,14 @@ export function capeTrafficService(region:Region,roadSurface:(x:number,z:number)
   function downstreamClear(car:Car,precedingSpace=0){
     const lane=next(car);
     const size=lengthOf(car.kind);
-    for(const other of lane.cars)if(other!==car&&other.d<=(lengthOf(other.kind)+size)/2+6+precedingSpace)return false;
-    return otherLaneVehicles(lane).every(other=>other.station-lane.start>(other.length+size)/2+6+precedingSpace);
+    // The outgoing lane starts beyond the zebra. Reserve enough room for the
+    // entire arriving body to clear the stripes, even if the queue never moves.
+    const exitBuffer=sideStreet(car.lane)
+      ?standstillGap+Math.max(0,size/2+zebraHalfDepth+.35-capeStopBeforeCrossing)
+      :6;
+    const room=size/2+exitBuffer+precedingSpace;
+    for(const other of lane.cars)if(other!==car&&other.d-lengthOf(other.kind)/2<=room)return false;
+    return otherLaneVehicles(lane).every(other=>other.station-lane.start-other.length/2>room);
   }
   function mustYield(car:Car,seconds:number){
     const a=current(car);
@@ -462,13 +570,20 @@ export function capeTrafficService(region:Region,roadSurface:(x:number,z:number)
         turn==="left"&&leg(other).turn!=="left"&&a.dx*p.dx+a.dz*p.dz<-.95;
       if(!priority&&!earlierStop&&!opposing&&!wideRight)continue;
       if(p.signal&&vehicleColor(p.signal,seconds,leg(other).turn)!=="green")continue;
-      let first=true;
-      for(const ahead of p.cars)if(ahead.d>other.d){first=false;break;}
-      if(!first||!downstreamClear(other))continue;
+      if(!downstreamClear(other))continue;
+      // A following vehicle may have a different, conflicting turn. It can
+      // approach the junction only after any stopped leader has a usable exit.
+      if([...p.cars].some(ahead=>ahead.d>other.d&&(!priority||
+        ahead.speed<.12&&!ahead.reserved&&!downstreamClear(ahead))))continue;
       // The apparent head of a through queue cannot reach the intersection while
       // a left turn from that same lane waits inside it for the oncoming driver.
       const owners=reserved.get(a.to);
       if(owners&&[...owners].some(owner=>owner!==other&&owner.lane===p&&owner.stagingLeft))continue;
+      if(priority){
+        const overlap=remainingConflict(car,other);
+        if(overlap&&!priorityGapClear(car,other,overlap))return true;
+        continue;
+      }
       let distance=Math.max(0,stopAt(other,p)-other.d);
       let clearAt:number;
       if(sideStreet(a)||wideRight||opposing&&a.control==="priority"){
@@ -494,14 +609,47 @@ export function capeTrafficService(region:Region,roadSurface:(x:number,z:number)
     return leg(car).turn==="through"?Math.min(wantSpeed(car,car.lane),wantSpeed(car,target)):
       car.kind==="bus"||car.kind==="boxTruck"?4.8:5.7;
   }
+  function travelTime(distance:number,start:number,pace:number,acceleration:number){
+    if(distance<=0)return 0;
+    const accelerating=(pace-start)/acceleration,run=accelerating*(start+pace)/2;
+    return distance<run?(Math.sqrt(start*start+2*acceleration*distance)-start)/acceleration:
+      accelerating+(distance-run)/Math.max(.01,pace);
+  }
+  function priorityGapClear(car:Car,other:Car,overlap:ConflictWindow){
+    const run=other.turning?0:Math.max(0,other.lane.length-other.d),cruise=Math.max(other.speed,wantSpeed(other,other.lane));
+    const arrival=travelTime(run,other.speed,cruise,other.acceleration);
+    const pace=Math.max(crossingSpeed(other),Math.sqrt(Math.max(0,other.speed**2-5.1*run)));
+    const entrySpeed=Math.min(Math.sqrt(other.speed**2+2*other.acceleration*run),pace);
+    const reaches=(station:number)=>arrival+travelTime(station-(other.turning?other.d:0),entrySpeed,pace,1.85);
+    if(!overlap.merge)return clearanceTime(car,overlap.last)<reaches(overlap.otherFirst);
+    // During a merge the contact point moves down the common path. Check the
+    // rear clears each position before the priority vehicle can get there.
+    if(overlap.merge.some(p=>(!car.turning||p.clear>=car.d)&&clearanceTime(car,p.clear)>=reaches(p.station)))return false;
+    const closing=Math.max(0,pace-crossingSpeed(car));
+    const followingRoom=(lengthOf(car.kind)+lengthOf(other.kind))/2+standstillGap+pace*.5+closing**2/(2*car.acceleration);
+    return clearanceTime(car,path(car).length+followingRoom)<reaches(path(other).length);
+  }
+  // A priority driver can keep approaching a usable gap. Keep the actual body
+  // outside every uncleared contact if the admitted vehicle slows unexpectedly.
+  function priorityMovementLimit(car:Car){
+    let room=Infinity,pace=Infinity;
+    if(car.reserved&&car.lane.control==="priority")for(const side of reserved.get(car.lane.to)??[]){
+      if(!sideStreet(side.lane))continue;
+      const overlap=remainingConflict(side,car);
+      if(!overlap)continue;
+      const first=overlap.merge?.find(p=>!side.turning||p.clear>=side.d)?.station??overlap.otherFirst;
+      const distance=Math.max(0,(car.turning?0:car.lane.length)+first-car.d);
+      room=Math.min(room,distance);
+      if(!downstreamClear(side)||!priorityGapClear(side,car,overlap))pace=Math.min(pace,Math.sqrt(5.1*distance));
+    }
+    return {room,pace};
+  }
   function clearanceTime(car:Car,station:number){
     const pace=crossingSpeed(car),start=Math.min(car.speed,pace);
-    const acceleration=car.turning?1.85:car.acceleration,accelerating=(pace-start)/acceleration;
+    const acceleration=car.turning?1.85:Math.min(1.85,car.acceleration);
     const distance=Math.max(0,(car.turning?0:car.lane.length)-car.d+station);
-    const restart=car.speed<.12&&!car.turning?car.response:0;
-    if(distance<accelerating*(start+pace)/2)
-      return restart+(Math.sqrt(start*start+2*acceleration*distance)-start)/acceleration+.65;
-    return restart+accelerating+Math.max(0,distance-accelerating*(start+pace)/2)/pace+.65;
+    const restart=car.speed<.12&&!car.turning?Math.max(0,car.response-(sideStreet(car.lane)?car.readyTime:0)):0;
+    return restart+travelTime(distance,start,pace,acceleration)+.65;
   }
   function tryLaneChange(car:Car,target:Lane,end:number){
     if(car.d<5||car.d>end-1e-6)return;
@@ -517,7 +665,7 @@ export function capeTrafficService(region:Region,roadSurface:(x:number,z:number)
       // it is joining us or leaving our lane. It needs the leader to move first.
       const followingMerge=other.d<car.d&&(other.lane===car.lane&&other.change?.target===target||
         other.lane===target&&other.change?.target===car.lane);
-      if(tooClose(other.d-car.d,lengthOf(other.kind),other.speed,followingMerge?2.35:3))return;
+      if(tooClose(other.d-car.d,lengthOf(other.kind),other.speed,followingMerge?standstillGap:3))return;
     }
     if(otherLaneVehicles(target).some(other=>tooClose(other.station-target.start-car.d,other.length,other.speed)))return;
     car.change={target,start:car.d,end:car.d+distance};
@@ -566,15 +714,16 @@ export function capeTrafficService(region:Region,roadSurface:(x:number,z:number)
           [...owners].every(other=>other===car||!conflictOnEntry(car,other))&&
           !junctionBlocked?.(l.to)&&downstreamClear(car)&&!mustYield(car,seconds))car.stagingLeft=false;
         const holdRoom=car.stagingLeft?Math.max(0,turn.leftHold!-car.d):Infinity;
-        const desired=Math.min(crossingSpeed(car),Math.sqrt(5.1*holdRoom));
+        const guard=priorityMovementLimit(car);
+        const desired=Math.min(crossingSpeed(car),Math.sqrt(5.1*holdRoom),guard.pace);
         car.speed=clamp(desired,Math.max(0,car.speed-3.5*step),car.speed+1.85*step);
-        let free=Infinity;
+        let free=guard.room;
         for(const other of owners)if(other.turning&&other.lane===l&&other.d>car.d&&next(other)===target)
-          free=Math.min(free,other.d-car.d-(size+lengthOf(other.kind))/2-2.35);
+          free=Math.min(free,other.d-car.d-(size+lengthOf(other.kind))/2-standstillGap);
         for(const other of target.cars)
-          free=Math.min(free,turn.length+other.d-car.d-(size+lengthOf(other.kind))/2-2.35);
+          free=Math.min(free,turn.length+other.d-car.d-(size+lengthOf(other.kind))/2-standstillGap);
         for(const other of otherLaneVehicles(target))
-          free=Math.min(free,turn.length+other.station-target.start-car.d-(size+other.length)/2-2.35);
+          free=Math.min(free,turn.length+other.station-target.start-car.d-(size+other.length)/2-standstillGap);
         const advance=Math.min(car.speed*step,holdRoom,Math.max(0,free));
         car.wheelDistance+=Math.min(advance,turn.length-car.d);
         car.d+=advance;
@@ -583,6 +732,7 @@ export function capeTrafficService(region:Region,roadSurface:(x:number,z:number)
         if(car.d<turn.length)continue;
         release(car);car.turning=false;car.stagingLeft=false;car.crossings++;
         car.edge=(car.edge+1)%car.trip.legs.length;car.lane=target;car.d=0;car.served=false;car.stopSince=undefined;
+        chooseDeparture(car);
         target.cars.add(car);
         continue;
       }
@@ -604,7 +754,7 @@ export function capeTrafficService(region:Region,roadSurface:(x:number,z:number)
       const traffic=reserved.get(l.to);
       let lead=Infinity,followPace=Infinity;
       const follow=(d:number,length:number,speed:number)=>{
-        const clearance=d-(length+size)/2-2.35;
+        const clearance=d-(length+size)/2-standstillGap;
         const room=clearance-car.d-.50*car.speed;
         lead=Math.min(lead,clearance);
         followPace=Math.min(followPace,Math.sqrt(Math.max(0,speed*speed+5.1*room)));
@@ -619,7 +769,7 @@ export function capeTrafficService(region:Region,roadSurface:(x:number,z:number)
       for(const other of traffic??[])if(other.turning&&other.lane===l&&path(car)===path(other))
         follow(l.length+other.d,lengthOf(other.kind),other.speed);
       const ready=stopLine-car.d<Math.max(4,car.speed*car.speed/5.1+4);
-      if(l.control==="stop"&&stopLine-car.d<.14&&car.speed<.12)car.stopSince??=seconds;
+      if(!car.reserved&&sideStreet(l)&&stopLine-car.d<.14&&car.speed===0)car.stopSince??=seconds;
       const stopped=l.control!=="stop"||(car.stopSince!==undefined&&seconds-car.stopSince>=.45);
       if(!car.reserved&&!car.change&&legalLane(car)&&green&&ready&&stopped&&stop===undefined){
         const pocket=leftHoldFor(car)!==undefined;
@@ -627,8 +777,8 @@ export function capeTrafficService(region:Region,roadSurface:(x:number,z:number)
         let followsThrough=false,conflict=false,precedingSpace=0;
         for(const other of traffic??[]){
           if(!canShare(car,other,staging)){conflict=true;break;}
+          if(next(other)===next(car))precedingSpace+=lengthOf(other.kind)+standstillGap;
           if(other.lane===l){
-            if(next(other)===next(car))precedingSpace+=lengthOf(other.kind)+2.35;
             if(other.speed>3)followsThrough=true;
           }
         }
@@ -638,13 +788,17 @@ export function capeTrafficService(region:Region,roadSurface:(x:number,z:number)
           owners.add(car);reserved.set(l.to,owners);car.reserved=true;car.stagingLeft=staging;
         }
       }
+      const guard=priorityMovementLimit(car);
       const allowed=car.reserved?Infinity:stopLine;
       const targetStop=Math.max(car.d,Math.min(allowed,stop??Infinity,mergeLimit));
-      const limit=Math.max(car.d,Math.min(targetStop,lead));
-      let desired=Math.min(wantSpeed(car,l),followPace,Math.sqrt(5.1*(targetStop-car.d)));
+      const limit=Math.max(car.d,Math.min(targetStop,lead,car.d+guard.room));
+      let desired=Math.min(wantSpeed(car,l),followPace,guard.pace,Math.sqrt(5.1*(targetStop-car.d)));
       if(car.reserved)desired=Math.min(desired,Math.sqrt(crossingSpeed(car)**2+5.1*(l.length-car.d)));
       if(car.speed<.12){
-        car.readyTime=desired>.70?car.readyTime+step:0;
+        // A stopped driver watches the main road while waiting. Only the final
+        // response to an opening remains once the driver has had time to look.
+        const prepared=car.stopSince===undefined?0:Math.max(0,car.response-.25);
+        car.readyTime=desired>.70?car.readyTime+step:Math.min(car.readyTime+step,prepared);
         if(car.readyTime<car.response)desired=0;
       }else car.readyTime=0;
       car.speed=clamp(desired,Math.max(0,car.speed-3.5*step),car.speed+car.acceleration*step);
@@ -671,9 +825,9 @@ export function capeTrafficService(region:Region,roadSurface:(x:number,z:number)
     }
   }
   function tick(now:number,walkingEye?:ArrayLike<number>,walkingTarget?:ArrayLike<number>){
-    if(pedestrians&&signals){
+    if(crossings.length&&signals){
       player.update(walkingEye,walkingTarget,crossing=>signals.crossingColor(crossing,now)==="walk");
-      pedestrians.tick(now,(crossing,time)=>signals.crossingColor(crossing,time));
+      pedestrians?.tick(now,(crossing,time)=>signals.crossingColor(crossing,time));
     }
     last??=now;
     carry+=clamp(now-last,0,.25);last=now;
@@ -701,11 +855,17 @@ export function capeTrafficService(region:Region,roadSurface:(x:number,z:number)
     return new Float32Array([c*scale,y,s*scale,0,-c*y,scale,-s*y,0,-s,0,c,0,
       p[0],(a[1]+b[1])/2+.055,p[2],1]);
   }
+  function turnSignal(car:Car):TurnSignal|undefined{
+    if(car.change)return car.change.target.side;
+    const {turn}=leg(car);
+    if(turn!=="through"&&(car.turning||car.lane.length-car.d<=Math.max(14,car.speed*2)))return turn;
+  }
   function wheelMotion(car:Car):WheelMotion{
     const d=car.d,span=car.kind==="bus"?2.8:car.kind==="scooter"?0.9:1.5;
     return {distance:car.wheelDistance,curvature:roadCurvature(point(car,d-span),point(car,d),point(car,d+span))};
   }
   const junctionOccupied=(junction:string)=>Boolean(reserved.get(junction)?.size)||cars.some(car=>
-    !car.turning&&car.lane.from===junction&&car.d+capeStopBeforeCrossing<lengthOf(car.kind)/2+1.45);
-  return {cars,routes,tick,matrix,wheelMotion,junctionOccupied,vehiclesOnLane,signals,pedestrians};
+    !car.turning&&car.lane.from===junction&&car.d+capeStopBeforeCrossing<lengthOf(car.kind)/2+zebraHalfDepth);
+  return {cars,routes,tick,matrix,wheelMotion,turnSignal,junctionOccupied,vehiclesOnLane,signals,
+    get pedestrians(){return pedestrians;},disablePedestrians(){pedestrians=undefined;}};
 }

@@ -2,7 +2,8 @@ import {reflectionVolumes} from "./reflectionVolumes.ts";
 import type {Region} from "./region.ts";
 import type {Terrain} from "./terrain.ts";
 import {reflectionField} from "./reflectionField.ts";
-import panoramaUrl from "./assets/landscape/alpine-clouds.webp?url";
+import {reflectionAtlasHeight} from "./localReflections.ts";
+import panoramaUrl from "./assets/landscape/tropical-cumulus.webp?url";
 
 declare const GPUTextureUsage:{TEXTURE_BINDING:number;COPY_DST:number};
 export const facadeRoughness=.17317;
@@ -20,7 +21,7 @@ export async function uploadCityReflection(device:GPUDevice,{data,size}:Pick<Ret
   try{ctx.drawImage(sky,0,0,w,size);}finally{sky.close();}
   // The upper hemisphere panorama is filtered independently. The plan in the
   // lower half is numerical data and is only read with integer texel loads.
-  const texture=device.createTexture({label:"City reflection field and sky",size:[w,w],mipLevelCount:5,
+  const texture=device.createTexture({label:"City reflection field and sky",size:[w,reflectionAtlasHeight],mipLevelCount:5,
     format:"rgba8unorm",usage:GPUTextureUsage.COPY_DST|GPUTextureUsage.TEXTURE_BINDING});
   try{
     for(let i=0;i<5;i++){

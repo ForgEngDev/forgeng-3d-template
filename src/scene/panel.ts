@@ -1,7 +1,8 @@
 import {englishLabel} from "./uiEnglish";
 import {partSolids} from './physics';
 import {LivePreview} from "./livePreview";
-import { FAMILIES, familyProfile, isAuxiliary, isDomestic, isCivic, INSTITUTION_STYLES, FORMS, SKYLINE_PRESETS, type BuildingForm } from "./families";
+import { FAMILIES, familyProfile, isAuxiliary, isDomestic, isCivic, isCrossOrRingForm, isYTower, INSTITUTION_STYLES, FORMS, SKYLINE_PRESETS, type BuildingForm } from "./families";
+import {isArchitecturalFamily} from "./architecturalFamilies";
 import {
   PALETTE,
   PROFILE,
@@ -69,7 +70,13 @@ export class BuildingPanel {
     const columns=element<HTMLSelectElement>("room-columns"),rows=element<HTMLSelectElement>("room-rows"),architecture=element<HTMLSelectElement>("institution-style");
     for(const style of INSTITUTION_STYLES)architecture.add(new Option(englishLabel(style.name),style.id));
     const floorView = element<HTMLSelectElement>("floor-view");
-    for(const f of FAMILIES){const o=document.createElement("option");o.value=f.id;o.textContent=englishLabel(f.name);family.append(o);}
+    const islandArchitecture=document.createElement("optgroup");
+    islandArchitecture.label="Island architecture";
+    for(const f of FAMILIES){
+      const option=new Option(englishLabel(f.name),f.id);
+      (isArchitecturalFamily(f.id)?islandArchitecture:family).append(option);
+    }
+    family.append(islandArchitecture);
     family.value="house";
     const preset = element<HTMLSelectElement>("preset");
     const seed = element<HTMLInputElement>("seed");
@@ -165,6 +172,7 @@ export class BuildingPanel {
       paving: "1 m path · 3 m terrace · 18 cm slab",
     };
     const rebuildInfo = () => {
+      const model=building.model;
       rebuildOpenings();
       const skylineDesign=matchingSkyline();
       skyline.value=skylineDesign&&String(skylineDesign.floors)===floors.value?skylineDesign.id:"";
@@ -174,15 +182,16 @@ export class BuildingPanel {
       text("grid-description",building.model.settings.roomColumns===-1?"Compact house layout · select 2–6 columns for a larger footprint.":`${building.model.settings.roomColumns??2} × ${building.model.settings.roomRows??2} rooms per floor + corridors and stair hall. A terrace adjoins the living room on each upper floor.`);
       text("scene-title",profile.id==="house"?"A house rooted in the terrain.":profile.name+".");
       text("scene-description",profile.description);
-      text("area-label",profile.id==="supertall"?"approx. m²":"net m²");
-      text("plan-note",profile.id==="supertall"?"Floor plan · working zones and corridors · approximate areas":"Selected floor plan · clear dimensions · areas exclude columns and floor openings");
+      text("area-label",isYTower(model)?"approx. m²":"net m²");
+      text("plan-note",isYTower(model)?"Floor plan · working zones and corridors · approximate areas":"Selected floor plan · clear dimensions · areas exclude columns and floor openings");
       floorView.hidden=!generic;element("floor-view").previousElementSibling?.toggleAttribute("hidden",!generic);
       document.querySelector<HTMLElement>(".level-presets")!.style.display=generic?"none":"";
       floorView.replaceChildren(new Option("Entire building","all"));
       for(const st of building.model.storeys)floorView.add(new Option(englishLabel(st.name),String(st.elevation/profile.pitch)));
       floorView.value=building.selectedLevel===null?"all":String(building.selectedLevel);
       Object.assign(dimensionNotes,{column:`${meters(profile.frame)} × ${meters(profile.frame)} m`,beam:`${meters(profile.frame)} × ${meters(profile.frame)} m`,joint:`${meters(profile.frame)} m · structural joints`,wall:`On grid lines ${profile.frame/10} cm · partitions ${profile.partition/10} cm · height ${meters(profile.pitch-profile.frame)} m`,floor:`Slab ${meters(profile.slab)} m`,ceiling:`Slab ${meters(profile.slab)} m`,roofing:!isDomestic(profile.id)?"Flat roof / parapet":"Gable roof · 45 cm eaves",stairs:generic?"Two flights along the stair hall wall":"18 risers · two flights",foundation:generic?"40 cm foundation slab · perimeter plinths":"30 cm foundation slab · plinth",paving:generic?"1.4 m perimeter path · 18 cm slab":"1 m path · 3 m terrace"});
-      if(profile.id==="supertall")Object.assign(dimensionNotes,{roofing:"Setback terraces · crown and spire",stairs:"3 staircases · 24 risers per floor",foundation:"Underground foundation for the Y footprint and plaza",paving:"Plaza around the Y footprint · 30 cm slab"});
+      if(isYTower(model))Object.assign(dimensionNotes,{roofing:"Setback terraces · crown and spire",stairs:"3 staircases · 24 risers per floor",foundation:"Underground foundation for the Y footprint and plaza",paving:"Plaza around the Y footprint · 30 cm slab"});
+      else if(profile.id==="supertall")Object.assign(dimensionNotes,{roofing:"Roof deck and crown",stairs:"2 staircases · 24 risers per floor"});
       if(isAuxiliary(profile.id))Object.assign(dimensionNotes,{stairs:building.model.stairOpenings?.length?'Pedestrian stairs beside the core':'No upper-floor staircase',paving:'Driveway follows the terrain',roofing:profile.id==='attachedGarage'?'Pitched house roof / flat garage roof':'Flat roof · protective membrane'});
       if(building.model.parkingSpaces?.length)text('scene-description',profile.description+' '+building.model.parkingSpaces.length+' parking spaces.');
       const previousName = planLevel.selectedOptions[0]?.textContent;
@@ -256,7 +265,6 @@ export class BuildingPanel {
         label.append(swatch, info, count, input);
         element("layers").append(label);
       }
-      const model = building.model;
       const selectedStorey = model.storeys[Number(planLevel.value)];
       element("room-list").replaceChildren();
       for (const room of selectedStorey.model.rooms) {
@@ -309,7 +317,7 @@ export class BuildingPanel {
           meters(profile.pitch - profile.frame) +
           " m",
       );
-      text("wall-count", model.customJoinery ? model.parts.filter(p=>p.kind==="wall").length + " parts / " + model.customJoinery.openings.length : model.walls.length + " / " + model.openings.length);
+      text("wall-count", model.customJoinery||model.walkStart ? model.parts.filter(p=>p.kind==="wall").length + " parts / " + (model.customJoinery?.openings.length??0) : model.walls.length + " / " + model.openings.length);
       text(
         "bounds",
         [
@@ -354,7 +362,30 @@ export class BuildingPanel {
         yaw:isAuxiliary(m.family??"")?Math.PI*1.25:(hasWing||isCivic(m.family??"house"))?Math.PI*1.25:Math.PI/4,preserveView:shapeKey===lastShapeKey});
       lastShapeKey=shapeKey;
     };
-    const syncFamilyControls=()=>{rows.disabled=columns.value==="-1";const f=familyProfile(family.value);element("house-grid-controls").hidden=f.id!=="house";element("institution-controls").hidden=!isCivic(f.id);floors.min=String(f.min);floors.max=String(f.max);floors.disabled=f.min===f.max;preset.disabled=f.id==="hut";attic.disabled=!isDomestic(f.id)||f.id==="hut";basement.disabled=f.belowMax===0||f.belowMin>0;below.min=String(f.belowMin);below.max=String(f.belowMax);below.disabled=f.belowMax===0;for(const option of form.options)if(["oval","rotunda"].includes(option.value))option.disabled=!isCivic(f.id);form.disabled=f.id==="supertall"||f.id==="industrial"||isAuxiliary(f.id);text("family-description",f.description);preset.options[1].textContent=f.id==="house"?"Family":"Medium";};
+    const fixedForm=(id:string)=>id==="industrial"||isAuxiliary(id)||isArchitecturalFamily(id);
+    const architecturePresets=new Set(["railStation","airportTerminal","airportHangar","railShelter","ferryShelter"]);
+    const syncFamilyControls=()=>{
+      const f=familyProfile(family.value);
+      rows.disabled=columns.value==="-1";
+      element("house-grid-controls").hidden=f.id!=="house";
+      element("institution-controls").hidden=!isCivic(f.id);
+      floors.min=String(f.min); floors.max=String(f.max); floors.disabled=f.min===f.max;
+      preset.disabled=f.id==="hut"||isArchitecturalFamily(f.id)&&!architecturePresets.has(f.id);
+      attic.disabled=!isDomestic(f.id)||f.id==="hut";
+      basement.disabled=f.belowMax===0||f.belowMin>0;
+      below.min=String(f.belowMin); below.max=String(f.belowMax); below.disabled=f.belowMax===0;
+      for(const option of form.options){
+        const crossOrRing=isCrossOrRingForm(option.value as BuildingForm);
+        option.hidden=f.id==="supertall"&&option.value!=="stepped"&&!crossOrRing;
+        option.disabled=option.hidden||crossOrRing&&f.id!=="tower"&&f.id!=="supertall"||
+          ["oval","rotunda"].includes(option.value)&&!isCivic(f.id);
+        if(option.value==="stepped")option.textContent=f.id==="supertall"?"Y · Three wings":"Stepped · penthouse";
+      }
+      if(f.id==="supertall"&&!isCrossOrRingForm(form.value as BuildingForm))form.value="stepped";
+      form.disabled=fixedForm(f.id);
+      text("family-description",f.description);
+      preset.options[1].textContent=f.id==="house"?"Family":"Medium";
+    };
     syncFamilyControls();
     const renderPreview = async (isCurrent:()=>boolean) => {
       text("generation-status","Generating building…");
@@ -382,16 +413,11 @@ export class BuildingPanel {
         refresh();
         const url=new URL(location.href);url.searchParams.set("family",family.value);url.searchParams.set("floors",floors.value);url.searchParams.set("preset",preset.value);url.searchParams.set("seed",seed.value);url.searchParams.set("below",below.value);url.searchParams.set("form",form.value);url.searchParams.set("attic",attic.checked?"1":"0");url.searchParams.set("yard",yard.checked?"1":"0");url.searchParams.set("slope",slope.value);url.searchParams.set("clearance",clearance.value);url.searchParams.set("columns",columns.value);url.searchParams.set("rows",rows.value);url.searchParams.set("architecture",architecture.value);history.replaceState(null,"",url);
         element("generation-status").classList.remove("invalid");
-        text(
-          "generation-status",
-          "Seed " +
-            building.model.seed +
-            " · " +
-            format(
-              building.model.rooms.reduce((total, r) => total + r.area, 0),
-            ) +
-            (building.model.family==="supertall"?" m² of zones (approx.)":" m² net"),
-        );
+        const model=building.model;
+        const measurement=model.walkStart
+          ? `${meters(model.width)} × ${meters(model.depth)} m`
+          : format(model.rooms.reduce((total,r)=>total+r.area,0))+(isYTower(model)?" m² of zones (approx.)":" m² net");
+        text("generation-status",`Seed ${model.seed} · ${measurement}`);
       } catch (error) {
         if(!isCurrent())return;
         element("generation-status").classList.add("invalid");
@@ -414,7 +440,7 @@ export class BuildingPanel {
       syncFamilyControls();
       void generate();
     },{signal});
-    family.addEventListener("change",()=>{const f=familyProfile(family.value);floors.value=String(f.floors);attic.checked=f.id==="house";below.value=String(Math.max(f.belowMin,isDomestic(f.id)&&f.id!=="house"?0:Math.min(1,f.belowMax)));basement.checked=Number(below.value)>0;form.value=f.id==="supertall"||f.id==="industrial"||isAuxiliary(f.id)?"rectangle":"auto";syncFamilyControls();void generate();},{signal});
+    family.addEventListener("change",()=>{const f=familyProfile(family.value);floors.value=String(f.floors);attic.checked=f.id==="house";below.value=String(Math.max(f.belowMin,isDomestic(f.id)&&f.id!=="house"?0:Math.min(1,f.belowMax)));basement.checked=Number(below.value)>0;form.value=fixedForm(f.id)?"rectangle":"auto";if(isArchitecturalFamily(f.id))slope.value="0";syncFamilyControls();void generate();},{signal});
     floors.addEventListener("input",()=>void generate(),{signal});
     floorView.addEventListener("change",()=>{building.selectedLevel=floorView.value==="all"?null:Number(floorView.value);Object.assign(building.groups,DEFAULT_GROUPS);if(building.selectedLevel!==null){planLevel.value=String(building.model.storeys.findIndex(st=>st.elevation/familyProfile(family.value).pitch===building.selectedLevel));}rebuildInfo();showPlan(false);refresh();const visible=building.parts.filter(p=>building.isLevelVisible(p.level));camera.fit(building.model.width/1000,building.model.depth/1000,Math.max(...visible.map(p=>p.center[1]+p.size[1]/2)),Math.min(...visible.map(p=>p.center[1]-p.size[1]/2)));},{signal});
     element("generate").addEventListener("click", generate, { signal });

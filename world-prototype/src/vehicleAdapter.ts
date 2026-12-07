@@ -1,3 +1,5 @@
+import type {TurnSignal} from "./turnSignals.ts";
+import {vehicleLampState} from "./vehicleLampState.ts";
 import {steerAngle,wheelMatrix,type WheelMotion} from "./wheelMotion.ts";
 import type { GeometryData, InstancedMesh, Scene, SpotLight } from "forgeng";
 import { setInstance, setInstanceMatrix } from "../../src/scene/instances.ts";
@@ -5,7 +7,7 @@ import { rgb } from "../../src/scene/materials.ts";
 import {roadBeamProfile,roadBeamSlope,type RoadLightSolids} from "./headlampOcclusion.ts";
 import type {V3} from "./contracts.ts";
 
-export const VEHICLES_API_VERSION = "1.2.1";
+export const VEHICLES_API_VERSION = "1.4.0";
 
 export type VehicleCategory = "Passenger" | "Commercial" | "Maritime" | "Aviation";
 export type VehicleKind =
@@ -30,6 +32,7 @@ export type VehicleKind =
   | "bayBoat"
   | "touristShip"
   | "cargoShip"
+  | "tanker"
   | "islandPlane"
   | "airliner";
 
@@ -97,6 +100,7 @@ export interface VehicleMaterialController {
   apply(mesh: InstancedMesh, hasLenses?: boolean, hasGlass?: boolean): void;
   setLights(on: boolean): void;
   setBrakeLights(on: boolean): void;
+  setTurnSignals(left: boolean, right: boolean): void;
   destroy(): void;
 }
 
@@ -108,7 +112,7 @@ export interface VehiclesApiModule {
   getVehicleAsset(kind: VehicleKind, seed?: number, options?: { mode?: VehicleAssetMode; animateWheels?: boolean }): VehicleAsset;
   createVehicleMaterials(device: GPUDevice): VehicleMaterialController;
   rgb(hex: string): [number, number, number];
-  vehicleFinishUv(finish: "brakeLamp"): number;
+  vehicleFinishUv(finish: "brakeLamp" | "turnSignalLeft" | "turnSignalRight"): number;
 }
 
 /** Deterministic seed variants (2-3 per vehicle class) to diversify traffic without exploding draw calls. */
@@ -134,6 +138,7 @@ export const VEHICLE_SEEDS: Record<VehicleKind, readonly number[]> = {
   bayBoat: [11, 23],
   touristShip: [11, 23],
   cargoShip: [11, 23],
+  tanker: [11, 23],
   islandPlane: [11, 23],
   airliner: [11, 23],
 };
@@ -202,7 +207,7 @@ export interface VehicleModelBatch {
   readonly details: VehicleBatchSlot;
   readonly paint?: VehicleBatchSlot;
   readonly glass?: VehicleBatchSlot;
-  readonly brake?: VehicleBatchSlot;
+  readonly lampStates?: Uint8Array;
   readonly wheels: readonly VehicleWheelBatch[];
   readonly wheelbase: number;
 }
@@ -240,29 +245,9 @@ type ClearGlassMaterial = {
   setTransmission?(v: number): void;
 };
 
-function brakeLensOverlay(mesh: PackedVehicleMesh, finish: number): GeometryData & { skipTangentGeneration: true } {
-  const positions: number[] = [];
-  const normals: number[] = [];
-  const uvs: number[] = [];
-  const indices: number[] = [];
-  const uv = Math.fround(finish);
-  for (let i = 0; i < mesh.indices.length; i += 3) {
-    const a = mesh.indices[i], b = mesh.indices[i + 1], c = mesh.indices[i + 2];
-    if (mesh.uvs[a * 2] !== uv || mesh.uvs[b * 2] !== uv || mesh.uvs[c * 2] !== uv) continue;
-    for (const vertex of [a, b, c]) {
-      indices.push(positions.length / 3);
-      for (let axis = 0; axis < 3; axis++) {
-        const offset = vertex * 3 + axis;
-        const normal = mesh.normals[offset];
-        // Separate the emissive layer from the underlying dark lens.
-        positions.push(mesh.positions[offset] + normal * 0.003);
-        normals.push(normal);
-      }
-      uvs.push(uv, mesh.uvs[vertex * 2 + 1]);
-    }
-  }
-  return { positions, normals, uvs, indices, skipTangentGeneration: true };
-}
+type TrafficDetails = InstancedMesh & {
+  setInstanceColor(index:number,r:number,g:number,b:number,a:number):void;
+};
 
 type RoadBeam={light:HeadlampSpot;profile:Float32Array};
 
@@ -288,20 +273,27 @@ export interface HeadlampCandidate {
  * tunnel cover, emissive vehicle lenses, and front headlamp beams after dark.
  */
 export class ObalaVehicleAdapter {
+  private readonly api:VehiclesApiModule;
+  private readonly scene:Scene;
+  private readonly registerMesh:RegisterVehicleMesh;
   private readonly materials: VehicleMaterialController;
-  private brakeMaterials?: VehicleMaterialController;
+  private trafficLampMaterials?: VehicleMaterialController;
   private readonly defaultPaintRgba = new Map<VehicleKind, [number, number, number, number]>();
   private readonly headlampSpecs = new Map<VehicleKind, HeadlampBeamSpec | null>();
   private readonly lightRigs: VehicleLightRig[] = [];
   private readonly wheelPose = new Float32Array(16);
+  private assetPreparationMs=0;
   private roadSolids:RoadLightSolids=()=>[];
   private lightsOn = false;
 
   constructor(
-    private readonly api: VehiclesApiModule,
-    private readonly scene: Scene,
-    private readonly registerMesh: RegisterVehicleMesh,
+    api:VehiclesApiModule,
+    scene:Scene,
+    registerMesh:RegisterVehicleMesh,
   ) {
+    this.api=api;
+    this.scene=scene;
+    this.registerMesh=registerMesh;
     this.materials = api.createVehicleMaterials(scene.getEngine().getDevice());
   }
 
@@ -317,6 +309,8 @@ export class ObalaVehicleAdapter {
   getAsset(kind: VehicleKind, seed: number, animateWheels = false): VehicleAsset {
     return this.api.getVehicleAsset(kind, seed, { mode: "traffic", animateWheels });
   }
+
+  get modelPreparationMs(){return this.assetPreparationMs;}
 
   paintRgba(hex: string): [number, number, number, number] {
     const [r, g, b] = rgb(hex);
@@ -344,12 +338,16 @@ export class ObalaVehicleAdapter {
       matrices?: Float32Array[];
       paints?: string[];
       capacity?: number;
+      glassCapacity?: number;
       castShadows?: boolean;
-      brakeLights?: boolean;
+      trafficLights?: boolean;
       animateWheels?: boolean;
+      asset?: VehicleAsset;
     } = {},
   ): Promise<VehicleModelBatch | undefined> {
-    const asset = this.getAsset(kind, seed, options.animateWheels);
+    const started=performance.now();
+    const asset = options.asset ?? this.getAsset(kind, seed, options.animateWheels);
+    this.assetPreparationMs+=performance.now()-started;
     const castShadows = options.castShadows ?? true;
     const deferred = options.capacity !== undefined;
     const matrices = options.matrices;
@@ -366,8 +364,25 @@ export class ObalaVehicleAdapter {
       options.capacity,
     );
     if (!details) return undefined;
-    // The city reflection atlas and lamp atlas both use the same material binding.
-    this.materials.apply(details.mesh, true, false);
+    const capacity = options.capacity ?? matrices?.length ?? 0;
+    const lampStates = options.trafficLights ? new Uint8Array(capacity) : undefined;
+    if (lampStates) {
+      if (!this.trafficLampMaterials) {
+        this.trafficLampMaterials = this.api.createVehicleMaterials(this.scene.getEngine().getDevice());
+        this.trafficLampMaterials.setBrakeLights(true);
+        this.trafficLampMaterials.setTurnSignals(true, true);
+        this.trafficLampMaterials.setLights(this.lightsOn);
+      }
+      this.trafficLampMaterials.apply(details.mesh, true, false);
+      if (matrices) {
+        const state = vehicleLampState(false);
+        lampStates.fill(state);
+        const mesh = details.mesh as TrafficDetails;
+        for (let slot = 0; slot < matrices.length; slot++) mesh.setInstanceColor(slot, 1, 1, 1, state);
+      }
+    } else {
+      this.materials.apply(details.mesh, true, false);
+    }
 
     let paint: VehicleBatchSlot | undefined;
     if (asset.body.paint) {
@@ -382,7 +397,35 @@ export class ObalaVehicleAdapter {
       if (paint) this.materials.apply(paint.mesh, false, false);
     }
 
-    let glass: VehicleBatchSlot | undefined;
+    const glass=await this.createGlassBatch(asset,matrices,options.glassCapacity??options.capacity);
+
+    if (this.lightsOn) this.materials.setLights(true);
+
+    const wheels: VehicleWheelBatch[] = [];
+    const axlePositions: number[] = [];
+    for (const { rotating, caliper, mounts, radius } of asset.wheels ?? []) {
+      const steered = mounts.filter((mount) => mount.steers);
+      const mountMatrices = (subset: readonly WheelMount[]) => matrices?.flatMap((body) =>
+        subset.map(({ pivot }) => wheelMatrix(new Float32Array(16), body, pivot, 0, 0)));
+      const tyres = await this.registerMesh(rotating as unknown as GeometryData, mountMatrices(mounts),
+        undefined, castShadows, deferred, capacity * mounts.length);
+      if (!tyres) return undefined;
+      this.materials.apply(tyres.mesh, false, false);
+      const frontCaliper = caliper && steered.length
+        ? await this.registerMesh(caliper as unknown as GeometryData, mountMatrices(steered),
+          undefined, false, deferred, capacity * steered.length) : undefined;
+      if (caliper && steered.length && !frontCaliper) return undefined;
+      if (frontCaliper) this.materials.apply(frontCaliper.mesh, false, false);
+      wheels.push({ rotating: tyres, caliper: frontCaliper, mounts, steered, radius });
+      axlePositions.push(...mounts.map(({ pivot }) => pivot[0]));
+    }
+    const wheelbase = axlePositions.length ? Math.max(...axlePositions) - Math.min(...axlePositions) : 0;
+    return { kind, seed, asset, details, paint, glass, lampStates, wheels, wheelbase };
+  }
+
+  // Keep the transparent render batches ordered separately even when opaque geometry is shared.
+  async createGlassBatch(asset:VehicleAsset,matrices?:Float32Array[],capacity?:number){
+    const deferred=capacity!==undefined;
     if (asset.body.glass && asset.body.glass.positions.length > 0) {
       // Strip dark vertex colors and apply the same translucent ClearGlass PBR material as the Vehicles generator.
       const glassGeom = {
@@ -392,13 +435,13 @@ export class ObalaVehicleAdapter {
         indices: asset.body.glass.indices,
         skipTangentGeneration: true,
       } as unknown as GeometryData;
-      glass = await this.registerMesh(
+      const glass = await this.registerMesh(
         glassGeom,
         matrices,
         undefined,
         false,
         deferred,
-        options.capacity,
+        capacity,
       );
       if (glass) {
         const mesh = glass.mesh as ClearGlassMesh;
@@ -417,43 +460,8 @@ export class ObalaVehicleAdapter {
           }
         }
       }
+      return glass;
     }
-
-    if (this.lightsOn) this.materials.setLights(true);
-
-    let brake: VehicleBatchSlot | undefined;
-    if (options.brakeLights) {
-      const geometry = brakeLensOverlay(asset.body.details, this.api.vehicleFinishUv("brakeLamp"));
-      if (geometry.positions.length) {
-        brake = await this.registerMesh(geometry, [], undefined, false, true, options.capacity ?? matrices?.length ?? 0);
-        if (brake) {
-          this.brakeMaterials ??= this.api.createVehicleMaterials(this.scene.getEngine().getDevice());
-          this.brakeMaterials.setBrakeLights(true);
-          this.brakeMaterials.apply(brake.mesh, true, false);
-        }
-      }
-    }
-    const wheels: VehicleWheelBatch[] = [];
-    const axlePositions: number[] = [];
-    const capacity = options.capacity ?? matrices?.length ?? 0;
-    for (const { rotating, caliper, mounts, radius } of asset.wheels ?? []) {
-      const steered = mounts.filter((mount) => mount.steers);
-      const mountMatrices = (subset: readonly WheelMount[]) => matrices?.flatMap((body) =>
-        subset.map(({ pivot }) => wheelMatrix(new Float32Array(16), body, pivot, 0, 0)));
-      const tyres = await this.registerMesh(rotating as unknown as GeometryData, mountMatrices(mounts),
-        undefined, castShadows, deferred, capacity * mounts.length);
-      if (!tyres) return undefined;
-      this.materials.apply(tyres.mesh, false, false);
-      const frontCaliper = caliper && steered.length
-        ? await this.registerMesh(caliper as unknown as GeometryData, mountMatrices(steered),
-          undefined, false, deferred, capacity * steered.length) : undefined;
-      if (caliper && steered.length && !frontCaliper) return undefined;
-      if (frontCaliper) this.materials.apply(frontCaliper.mesh, false, false);
-      wheels.push({ rotating: tyres, caliper: frontCaliper, mounts, steered, radius });
-      axlePositions.push(...mounts.map(({ pivot }) => pivot[0]));
-    }
-    const wheelbase = axlePositions.length ? Math.max(...axlePositions) - Math.min(...axlePositions) : 0;
-    return { kind, seed, asset, details, paint, glass, brake, wheels, wheelbase };
   }
 
   private placeWheels(batch: VehicleModelBatch, slot: number, body: Float32Array,
@@ -485,6 +493,7 @@ export class ObalaVehicleAdapter {
     matrix: Float32Array,
     paintColor?: readonly number[],
     motion?: WheelMotion,
+    glassSlot=slot,
   ) {
     setInstanceMatrix(batch.details.mesh, slot, matrix);
     if (batch.paint) {
@@ -495,7 +504,7 @@ export class ObalaVehicleAdapter {
       }
     }
     if (batch.glass) {
-      setInstanceMatrix(batch.glass.mesh, slot, matrix);
+      setInstanceMatrix(batch.glass.mesh, glassSlot, matrix);
     }
     this.placeWheels(batch, slot, matrix, motion, false);
   }
@@ -507,20 +516,39 @@ export class ObalaVehicleAdapter {
     matrix: Float32Array,
     paintColor: readonly number[],
     motion?: WheelMotion,
+    braking?: boolean,
+    signal?: TurnSignal,
+    glassSlot=slot,
   ) {
-    setInstance(batch.details.mesh, slot, matrix, WHITE_RGBA);
+    if (batch.lampStates) {
+      setInstanceMatrix(batch.details.mesh, slot, matrix);
+      this.setTrafficLamps(batch, slot, braking, signal);
+    } else {
+      setInstance(batch.details.mesh, slot, matrix, WHITE_RGBA);
+    }
     if (batch.paint) {
       setInstance(batch.paint.mesh, slot, matrix, paintColor);
     }
     if (batch.glass) {
-      setInstance(batch.glass.mesh, slot, matrix, GLASS_INSTANCE_RGBA);
+      setInstance(batch.glass.mesh, glassSlot, matrix, GLASS_INSTANCE_RGBA);
     }
     this.placeWheels(batch, slot, matrix, motion, true);
+  }
+
+  /** Update only a changed lamp state; vertex positions and instance colors stay shared with the body. */
+  setTrafficLamps(batch: VehicleModelBatch, slot: number, braking: boolean | undefined, signal?: TurnSignal) {
+    const states = batch.lampStates;
+    if (!states) return;
+    const state = vehicleLampState(braking, signal);
+    if (state === states[slot]) return;
+    states[slot] = state;
+    (batch.details.mesh as TrafficDetails).setInstanceColor(slot, 1, 1, 1, state);
   }
 
   setLightsOn(on:boolean) {
     this.lightsOn=on;
     this.materials.setLights(on);
+    this.trafficLampMaterials?.setLights(on);
     if(!on)this.updateHeadlamps([],false);
   }
 
@@ -601,7 +629,7 @@ export class ObalaVehicleAdapter {
     }
     this.lightRigs.length = 0;
     this.materials.destroy();
-    this.brakeMaterials?.destroy();
+    this.trafficLampMaterials?.destroy();
   }
 }
 

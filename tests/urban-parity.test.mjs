@@ -9,7 +9,8 @@ import {DEFAULT_SITE} from '../src/scene/siteData.ts';
 import {familyProfile} from '../src/scene/families.ts';
 import {interiorLampPlan,interiorFloorZones} from '../src/scene/interiorData.ts';
 import {RoomLightingController,roomSwitchPlan} from '../src/scene/roomLighting.ts';
-import {frameFinishPlan} from '../src/scene/frameFinish.ts';
+import {frameFinishPlan,isFinishedPart} from '../src/scene/frameFinish.ts';
+import {compileStaticBatches} from '../src/scene/staticBatches.ts';
 import {exteriorLampPlan,EXTERIOR_LIGHT_LIMIT} from '../src/scene/lightingPlan.ts';
 import {prepareLampGlow} from '../src/scene/lampGlow.ts';
 import {partMatrix} from '../src/scene/buildingData.ts';
@@ -111,10 +112,20 @@ test('setback tower downpipes follow a solid facade from the roof to grade',()=>
   }
   const suffix=pipe.id.slice('urban-rain:pipe'.length);
   const spout=m.parts.find(p=>p.id==='urban-rain:scupper'+suffix);
+  assert.ok(isFinishedPart(pipe)&&isFinishedPart(spout));
   assert.equal(spout.center[2],z);
   assert.ok(Math.abs(spout.center[1]-(pipe.center[1]+pipe.size[1]/2))<1e-8);
   assert.ok(m.parts.some(p=>p.id.startsWith('parapet:44:')&&p.id.includes(':drain'+suffix+'-')));
  }
+});
+
+test('flat roof downpipes and scuppers share one opaque batch when they fit the same spatial cell',()=>{
+ const model=make('residential');
+ const pipes=model.parts.filter(p=>p.id.startsWith('urban-rain:')&&p.shape);
+ assert.ok(pipes.some(p=>p.shape==='roundColumn')&&pipes.some(p=>p.shape==='pipeHorizontal'));
+ const groups=compileStaticBatches(frameFinishPlan(model)).filter(batch=>pipes.some(p=>batch.parts.has(p)));
+ assert.equal(groups.length,1);
+ assert.deepEqual(groups[0].parts,new Set(pipes));
 });
 
 const source=readFileSync(new URL('../src/scene/interiorLighting.ts',import.meta.url),'utf8');

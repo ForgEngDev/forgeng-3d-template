@@ -17,17 +17,16 @@ export function residentInstancePacking(source: string, moduleUrl: string) {
             for (const object of objects) {
               const mesh = Av(object);
               if (!mesh || !ke(object)) continue;
-              if (pass === Fe.Shadow ? !collector.canCollectForShadowPass(mesh) : !mesh.getDrawInfo(pass)) continue;
               const indexed = mesh instanceof er;
               if (indexed && mesh.usesExternalBuffer()) continue;
               const count = indexed ? mesh.getInstanceCount() : 1;
               if (!count) continue;
+              if (pass === Fe.Shadow ? !collector.canCollectForShadowPass(mesh) : !mesh.getDrawInfo(pass)) continue;
               const material = mesh.material;
               const meshId = collector.getOrAssignMeshId(mesh), materialId = collector.getOrAssignMaterialId(material);
               if (sort) {
-                const key = meshId + ":" + materialId;
-                if (keys.has(key)) return null;
-                keys.add(key);
+                if (keys.has(meshId)) return null;
+                keys.add(meshId);
                 collector.meshIdToMesh.set(meshId, mesh);
                 collector.materialIdToMaterial.set(materialId, material);
               }
@@ -68,8 +67,16 @@ export function reuseFrameVisibility(source: string, moduleUrl: string) {
   const end = "this.sortOpaqueAndCutout(),this.sortTransparentByDistance(e)}";
   if (source.split(begin).length !== 2 || source.split(end).length !== 2)
     throw Error("ForgeNG visibility submission changed");
+  const disabled="if(!1===e.renderInMainPass)continue;";
+  // The plane test reads xyz only. Pass the original sphere to avoid creating
+  // a typed-array view for every submitted mesh on every frame.
+  const sphere="Ue(i.subarray(0,3),i[3],t.frustumPlanes)";
+  if(source.split(disabled).length!==2 || source.split(sphere).length!==2)
+    throw Error("ForgeNG main visibility loop changed");
   return `import {reuseMainVisibility,saveMainVisibility} from ${JSON.stringify(moduleUrl)};\n` +
     source.replace(begin, begin + "if(reuseMainVisibility(this,e,t))return;")
+      .replace(disabled,"if(!1===e.renderInMainPass || (e instanceof er && e.getInstanceCount()===0))continue;")
+      .replace(sphere,"Ue(i,i[3],t.frustumPlanes)")
       .replace(end,"this.sortOpaqueAndCutout(),this.sortTransparentByDistance(e),saveMainVisibility(this,e,t)}");
 }
 
@@ -100,4 +107,25 @@ export function residentInstanceShader(source: string) {
     throw Error("ForgeNG entity buffer shader changed");
   return source.slice(0, begin) + source.slice(begin).replace(layout, layout.slice(0, -1) + "resident:u32,}")
     .replace(jitter, "let zKey=(select(realIndex,instanceIndex,inst.resident==1u)*747796405u)");
+}
+
+/** Only the direct opaque pass uses these ranges. The original instance
+ * offsets continue to address the same entity data in every pass. */
+export function streetMainRanges(source:string){
+  const code="t&&(i.recordDrawCall(),i.recordGeometry(r.mesh,r.instanceCount),Le(e,t))";
+  if(source.split(code).length!==2)throw Error("ForgeNG direct opaque draw changed");
+  const loop="for(const r of t.batches){const t=r.mesh.getBatchDrawInfo(r.instanceOffset,r.instanceCount);";
+  if(source.split(loop).length!==2)throw Error("ForgeNG opaque batch loop changed");
+  const geometryStage="executeFinalStages(e,t,i){";
+  if(source.split(geometryStage).length!==2)throw Error("ForgeNG main camera changed");
+  return "const obalaStreetPasses=new WeakMap();\n"+source.replace(geometryStage,geometryStage+
+    "if(e.instancedBatches)obalaStreetPasses.set(e.instancedBatches,{matrix:e.viewProj});")
+    .replace(loop,`let lastPipeline;const streetPass=obalaStreetPasses.get(t.batches);`+loop)
+    .replace(code,`if(t){if(streetPass&&r.mesh.obalaPavementDraw?.(t,streetPass)===false)continue;
+    const ranges=streetPass?r.mesh.obalaMainRanges?.(r.instanceCount,streetPass):undefined;
+    if(r.mesh.obalaReusePipeline&&(!ranges||ranges.length)){if(t.pipeline===lastPipeline)t.pipeline=null;else lastPipeline=t.pipeline;}else lastPipeline=null;
+    if(!ranges){i.recordDrawCall();i.recordGeometry(r.mesh,r.instanceCount);Le(e,t);}
+    else for(let j=0;j<ranges.length;j+=2){t.instanceOffset=r.instanceOffset+ranges[j];t.instanceCount=ranges[j+1];
+      i.recordDrawCall();i.recordGeometry(r.mesh,t.instanceCount);Le(e,t);}
+  }`);
 }

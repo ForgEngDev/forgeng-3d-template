@@ -5,13 +5,14 @@ import {partMatrix,type Vec3} from './buildingData.ts';
 import {prepareLampGlow,type LampMaterial} from './lampGlow.ts';
 import {selectTowerLamps} from './superTallInterior.ts';
 
+const SWITCH_CAPACITY=2048;
+
 export class RoomSwitchRenderer {
- private plate!:InstancedMesh;private rocker!:InstancedMesh;private guide!:InstancedMesh;private key='';private model?:Building['model'];
+ private platesAndRockers!:InstancedMesh;private guide!:InstancedMesh;private key='';private model?:Building['model'];
  async build(scene:Scene){
-  this.plate=await scene.add.instancedMesh('cube',2048,1).castShadows(false).name('room-switch-plates').build();
-  this.rocker=await scene.add.instancedMesh('cube',2048,1).castShadows(false).name('room-switch-rockers').build();
-  this.guide=await scene.add.instancedMesh('cube',2048,1).castShadows(false).name('room-switch-guide-dots').build();
-  for(const m of [this.plate,this.rocker,this.guide]){m.setInstanceCount(0);const mat=m.getMaterial() as LampMaterial;mat.setMetallic(0);mat.setRoughness(.55);}
+  this.platesAndRockers=await scene.add.instancedMesh('cube',SWITCH_CAPACITY*2,1).castShadows(false).name('room-switches').build();
+  this.guide=await scene.add.instancedMesh('cube',SWITCH_CAPACITY,1).castShadows(false).name('room-switch-guide-dots').build();
+  for(const m of [this.platesAndRockers,this.guide]){m.setInstanceCount(0);const mat=m.getMaterial() as LampMaterial;mat.setMetallic(0);mat.setRoughness(.55);}
   const mat=this.guide.getMaterial() as LampMaterial;prepareLampGlow(scene,mat,[1,.55,.2]);mat.setBloomEnabled(false);mat.setEmissive(.3);
  }
  update(b:Building){
@@ -20,15 +21,16 @@ export class RoomSwitchRenderer {
   const defs=candidates.filter(s=>b.lod===0&&b.mode!=='frame'&&b.layers.wall&&b.groups[s.group]&&(b.selectedLevel===null||s.level===b.selectedLevel)&&(b.walkingLevel===null||Math.abs(s.level-b.walkingLevel)<=1)&&!(b.mode==='cutaway'&&s.cutawayHidden));
   defs.forEach((s,i)=>{
    const on=b.roomLights.isOn(s.roomId),normal=s.normal;
-   const draw=(mesh:InstancedMesh,offset:number,y:number,width:number,height:number,depth:number,color:number[])=>{
+   const draw=(mesh:InstancedMesh,index:number,offset:number,y:number,width:number,height:number,depth:number,color:number[])=>{
     const center=s.position.map((v,axis)=>v+normal[axis]*offset+(axis===1?y:0)) as Vec3;
-    setInstance(mesh,i,partMatrix({id:s.id,kind:'frame',variant:0,center,yaw:s.yaw,size:s.axis==='x'?[width,height,depth]:[depth,height,width]},b.separation),color);
+    setInstance(mesh,index,partMatrix({id:s.id,kind:'frame',variant:0,center,yaw:s.yaw,size:s.axis==='x'?[width,height,depth]:[depth,height,width]},b.separation),color);
    };
-   draw(this.plate,0,0,.086,.086,.018,[.8,.79,.75,1]);
-   draw(this.rocker,.014,on?-.008:.008,.055,.052,.012,on?[.94,.93,.88,1]:[.55,.57,.58,1]);
-   draw(this.guide,.022,-.032,.007,.003,.003,[1,.55,.2,1]);
+   draw(this.platesAndRockers,i,0,0,.086,.086,.018,[.8,.79,.75,1]);
+   draw(this.platesAndRockers,defs.length+i,.014,on?-.008:.008,.055,.052,.012,on?[.94,.93,.88,1]:[.55,.57,.58,1]);
+   draw(this.guide,i,.022,-.032,.007,.003,.003,[1,.55,.2,1]);
   });
-  for(const mesh of [this.plate,this.rocker,this.guide])mesh.setInstanceCount(defs.length);
+  this.platesAndRockers.setInstanceCount(defs.length*2);
+  this.guide.setInstanceCount(defs.length);
  }
- destroy(){this.plate.destroy();this.rocker.destroy();this.guide.destroy();}
+ destroy(){this.platesAndRockers.destroy();this.guide.destroy();}
 }

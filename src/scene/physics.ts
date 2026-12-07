@@ -99,6 +99,7 @@ export class Walker {
  }
 }
 export function spawnPoint(model:SiteModel,level=0):Vec3 {
+ if(model.walkStart)return [...model.walkStart];
  const pitch=model.profile?.pitch??3000,st=model.storeys.find(s=>Math.abs(s.elevation-level*pitch)<1)??model.storeys[0],y=(model.groundElevation+st.elevation)/1000;
  const r=st.model.rooms.find(r=>r.corridor&&!r.id.includes('hub'))??st.model.rooms[0];
  if(r.polygon){const ps=r.polygon;return [ps.reduce((s,p)=>s+p[0],0)/ps.length/1000-model.width/2000,y+.02,ps.reduce((s,p)=>s+p[1],0)/ps.length/1000-model.depth/2000];}

@@ -1,11 +1,12 @@
 import type {SiteModel} from './siteData.ts';
 import type {BuildingPart,Vec3} from './buildingData.ts';
+import {isYTower} from './families.ts';
 export interface LiftDefinition {id:string;name:string;center:[number,number];yaw:number;width:number;depth:number;doorWidth:number;first:number;last:number;ground:number;pitch:number;landingOffset:number}
 export interface LiftState {id:string;y:number;level:number;target:number;door:number;phase:'closed'|'opening'|'open'|'closing'|'moving';queue:number[];hold:number;velocity:number}
 export function prepareLifts(model:SiteModel):LiftDefinition[]{
  const first=-(model.settings.basementFloors??(model.settings.basement?1:0)),last=(model.floorCount??2)-1,ground=model.groundElevation/1000,pitch=(model.profile?.pitch??3000)/1000;
  let defs:LiftDefinition[]=[];
- if(model.family==='supertall'){
+ if(isYTower(model)){
   const radius=11+['compact','family','large'].indexOf(model.presetId),face=radius*Math.sqrt(3)/2*.42,front=face-.62;
   defs=Array.from({length:6},(_,i)=>{const a=i*Math.PI/3,r=front-.9;return {id:'lift'+i,name:'Centralni lift '+(i+1),center:[r*Math.cos(a),r*Math.sin(a)],yaw:a-Math.PI/2,width:1.65,depth:1.8,doorWidth:1.18,first,last,ground,pitch,landingOffset:.58};});
  }else defs=(model.shafts??[]).map((r,i)=>({id:'lift'+i,name:'Lift '+(i+1),center:[(r.x0+r.x1-model.width)/2000,(r.z0+150+(r.z1-r.z0-300)/2-model.depth/2)/1000],yaw:Math.PI,width:(r.x1-r.x0-360)/1000,depth:(r.z1-r.z0-360)/1000,doorWidth:1.08,first,last,ground,pitch,landingOffset:.105}));

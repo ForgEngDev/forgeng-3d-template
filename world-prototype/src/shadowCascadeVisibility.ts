@@ -1,4 +1,4 @@
-import {createCameraFrustum} from "./cameraFrustum.ts";
+import {createCameraFrustum,type OutsideSphere} from "./cameraFrustum.ts";
 
 interface ShadowMesh {
   frustumCulled?: boolean;
@@ -6,15 +6,16 @@ interface ShadowMesh {
   getAlphaCutoff?(): number;
   getAuthoritativeAlphaCutoff?(): number;
   getShadowCastingCapability?(): {mode?: string; castsShadow: boolean};
+  obalaCascadeRanges?:(count:number,layer:number,matrix:Float32Array,outside:OutsideSphere)=>number[]|undefined;
 }
 
-interface ShadowBatch {mesh: ShadowMesh}
+interface ShadowBatch {mesh: ShadowMesh;indexed?:boolean;instanceCount?:number;instanceOffset?:number}
 interface ShadowPass {layerIndex: number; matrixIndex: number; shadowKind: number}
 
 export type CascadeBatches<T> = T[] & {unclipped?: T[]};
 
-/** Skip only complete batches lying outside the actual directional depth
- * pass. Keep masked casters, whose vertices can move in the wind shader. */
+/** Match the light's depth volume, including casters outside the player's view.
+ * Masked geometry can move in its vertex shader and retains its full range. */
 export function clipCascadeCasters<T extends ShadowBatch>(
   full: T[], layer: number, passes?: ShadowPass[], matrices?: Float32Array,
 ): CascadeBatches<T> {
@@ -24,17 +25,26 @@ export function clipCascadeCasters<T extends ShadowBatch>(
   if (matrix.length !== 16 || matrix.some(value => !Number.isFinite(value)) ||
       matrix[3] !== 0 || matrix[7] !== 0 || matrix[11] !== 0 || matrix[15] !== 1) return full;
   const {outsideSphere} = createCameraFrustum(matrix);
-  const visible = full.filter(({mesh}) => {
-    if (mesh.frustumCulled === false || !mesh.getWorldBounds ||
-      (mesh.getAuthoritativeAlphaCutoff?.() ?? mesh.getAlphaCutoff?.() ?? 0) > 0) return true;
-    const bounds = mesh.getWorldBounds();
-    const x = bounds[0], y = bounds[1], z = bounds[2], radius = bounds[3];
-    if (!(radius > 0) || ![x, y, z, radius].every(Number.isFinite)) return true;
-    // Cover the directional shader's caster-normal offset and floating-point
-    // error at the far end of the island.
-    return !outsideSphere(x, y, z, radius + .5);
-  }) as CascadeBatches<T>;
-  if (visible.length === full.length) return full;
-  visible.unclipped = full;
-  return visible;
+  const result:CascadeBatches<T>=[];
+  let changed=false;
+  for(const batch of full){
+    const {mesh,instanceCount,instanceOffset}=batch;
+    if(mesh.frustumCulled===false||!mesh.getWorldBounds||
+      (mesh.getAuthoritativeAlphaCutoff?.()??mesh.getAlphaCutoff?.()??0)>0){result.push(batch);continue;}
+    const bounds=mesh.getWorldBounds();
+    const [x,y,z,radius]=[bounds[0],bounds[1],bounds[2],bounds[3]];
+    if(radius>0 && [x,y,z,radius].every(Number.isFinite) && outsideSphere(x,y,z,radius+.5)){
+      changed=true;continue;
+    }
+    if(batch.indexed!==true||instanceCount===undefined||instanceOffset===undefined){result.push(batch);continue;}
+    const ranges=mesh.obalaCascadeRanges?.(instanceCount,layer,matrix,outsideSphere);
+    if(!ranges){result.push(batch);continue;}
+    changed=true;
+    for(let i=0;i<ranges.length;i+=2){
+      result.push({...batch,instanceOffset:instanceOffset+ranges[i],instanceCount:ranges[i+1]});
+    }
+  }
+  if(!changed)return full;
+  result.unclipped=full;
+  return result;
 }

@@ -26,6 +26,7 @@ export interface SiteSettings {
 }
 export const DEFAULT_SITE: SiteSettings = { basement: true, slope: 10, clearance: 350, attic: true, yard: true };
 export interface SiteModel extends HouseModel {
+  walkStart?: Vec3; // Exterior inspection start, in render metres.
   parkingSpaces?: import("./auxiliaryData.ts").ParkingSpace[];
   vehicleRamps?: import("./auxiliaryData.ts").VehicleRamp[];
   settings: SiteSettings;

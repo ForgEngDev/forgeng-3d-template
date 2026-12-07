@@ -1,4 +1,5 @@
 import {ferryShelter,marketStall} from "../../src/scene/marketStructures.ts";
+import {ferryDraft,ferrySwell} from "./ferryWaterline.ts";
 import type {BuildingPart} from "../../src/scene/buildingData.ts";
 import type {Road,V3,World,XZ} from "./contracts.ts";
 import {clamp,segment} from "./math.ts";
@@ -242,15 +243,15 @@ export function furnishTerminals(ferry:BayFerry,parts:BuildingPart[],t:Terrain) 
 
 /** The double-ended boat keeps its heading at both docks. A short acceleration
  * and braking phase bracket a constant-speed passage. */
-export function ferryPose(ferry:BayFerry,seconds:number) {
+export function ferryPose(ferry:BayFerry,seconds:number,wind=.7) {
   const [a,b]=ferry.terminals.map(t=>t.berth),distance=span(a,b),speed=7.2;
   const ramp=Math.min(13,distance/(2*speed)),cross=distance/speed+ramp,dwell=22,half=dwell+cross,period=2*half;
   const clock=((seconds%period)+period)%period,reverse=clock>=half,phase=clock-(reverse?half:0),moving=phase-dwell;
   const run=moving<=0?0:moving<ramp?speed*moving*moving/(2*ramp):
     moving<=cross-ramp?speed*(moving-ramp/2):distance-speed*(cross-moving)**2/(2*ramp);
   const f=clamp(run/distance,0,1),point=between(a,b,reverse?1-f:f);
-  const underway=clamp(Math.min(moving,cross-moving)/ramp,0,1);
-  point[1]=ferry.water+.09+.10*underway*Math.sin(seconds*1.6);
+  const yaw=Math.atan2(b[2]-a[2],b[0]-a[0]);
+  point[1]=ferry.water-ferryDraft+ferrySwell(point[0],point[2],seconds,yaw,wind);
   const dockedAt:0|1|undefined=moving<=0?(reverse?1:0):undefined;
-  return {point,yaw:Math.atan2(b[2]-a[2],b[0]-a[0]),dockedAt,boarding:dockedAt!==undefined,period,half};
+  return {point,yaw,dockedAt,boarding:dockedAt!==undefined,period,half};
 }

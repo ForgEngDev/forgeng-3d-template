@@ -11,10 +11,13 @@ import {dressUrbanFacade} from './urbanFacadeData.ts';
 import {generateOvalInstitution} from "./ovalInstitution.ts";
 import {dressInstitution} from "./institutionData.ts";
 import {generateSuperTall} from "./superTallData.ts";
+import {dressOrthogonalSupertall} from "./orthogonalSupertallFacade.ts";
+import {generateArchitecturalSite} from "./architecturalData.ts";
+import {isArchitecturalFamily} from "./architecturalFamilies.ts";
 import {wallCells,type BuildingModel,type BuildingPart,type PartKind,type PartGroup,type Rect,type Room,type Wall,type Vec3} from "./buildingData.ts";
 import {generateSite,terrainHeight,type SiteModel,type SiteSettings} from "./siteData.ts";
 import {generateDomestic} from "./domesticData.ts";
-import {familyProfile,isDomestic,isCivic,isUrban,institutionStyle,FORMS} from "./families.ts";
+import {familyProfile,isDomestic,isCivic,isUrban,isCrossOrRingForm,institutionStyle,FORMS} from "./families.ts";
 import type {Storey} from "./houseData.ts";
 
 const overlap=(a:number,b:number,c:number,d:number)=>Math.min(b,d)-Math.max(a,c)>0.01;
@@ -33,33 +36,44 @@ function generateCatalogModel(preset:string,seed:number,settings:SiteSettings):S
   if(!Number.isInteger(below)||below<f.belowMin||below>f.belowMax)throw new Error(`Ova grupa koristi ${f.belowMin}–${f.belowMax} podzemnih etaža.`);
   if(!FORMS.some(v=>v.id===(settings.form??"rectangle")))throw new Error("Nepoznat oblik osnove.");
   if(["oval","rotunda"].includes(settings.form??"")&&!isCivic(f.id))throw new Error("Ovalna i kružna osnova su dostupne institucionalnim zgradama.");
+  const crossOrRing=isCrossOrRingForm(settings.form),orthogonalSupertall=f.id==="supertall"&&crossOrRing;
+  if(crossOrRing&&f.id!=="tower"&&f.id!=="supertall")throw new Error("Osnove + i O su dostupne za nebodere i supervisoke tornjeve.");
   const floors=settings.floors??f.floors;
   const maxFloors=f.id==="tower"&&settings.urbanGrid==="6x4"?56:f.max;
   if(!Number.isInteger(floors)||floors<f.min||floors>maxFloors)throw new Error(`Ova grupa koristi ${f.min}–${maxFloors} nadzemnih etaža.`);
   settings={...settings,basement:below>0,basementFloors:below,floors};
+  if(isArchitecturalFamily(f.id))return generateArchitecturalSite(f.id,preset,seed,settings);
   if(f.id==="attachedGarage")return generateAttachedGarage(preset,seed,settings);
   if(isAuxiliary(f.id))return generateAuxiliary(preset,seed,settings);
-  if(f.id==="supertall")return generateSuperTall(preset,seed,settings);
+  if(f.id==="supertall"&&!orthogonalSupertall)return generateSuperTall(preset,seed,settings);
   if(isDomestic(f.id))return generateDomestic(preset,seed,settings);
   if(!Number.isInteger(seed)||seed<0||seed>999999)throw new Error("Varijanta mora biti ceo broj 0–999999.");
   const size=["compact","family","large"].indexOf(preset);
   if(size<0)throw new Error("Nepoznat gabarit.");
   if(!Number.isFinite(settings.slope)||Math.abs(settings.slope)>20||!Number.isFinite(settings.clearance)||settings.clearance<350||settings.clearance>1000)
     throw new Error("Neispravan nagib ili izdizanje poda.");
-  const industrial=f.id==="industrial",tower=f.id==="tower",residential=f.id==="residential"||f.id==="hotel",civic=isCivic(f.id);
+  const industrial=f.id==="industrial",tower=f.id==="tower"||orthogonalSupertall,residential=f.id==="residential"||f.id==="hotel",civic=isCivic(f.id);
+  const urban=isUrban(f.id)||orthogonalSupertall;
   const curved=civic&&(settings.form==="oval"||settings.form==="rotunda"?settings.form:settings.form==="auto"&&seed%6>=4?(seed%6===4?"oval":"rotunda"):null);
   if(curved)return generateOvalInstitution(preset,seed,{...settings,form:curved});
   if(industrial&&settings.basement)throw new Error("Profil hale koristi temelj bez podruma.");
   const c=f.frame,pitch=f.pitch,clear=pitch-c;
   const style=civic?institutionStyle(f.id,seed,settings.institutionStyle):"";
   const form=civic&&(!settings.form||settings.form==="auto")?(["courtyard","campus"].includes(style)?"u":"rectangle"):settings.form==="auto"?(["rectangle","l","u","wide","stepped"] as const)[seed%5]:(settings.form??"rectangle");
-  const deep=(tower||f.id==="office")&&settings.urbanGrid==="6x4";
-  const streetLobby=settings.streetEntrance&&(isUrban(f.id)||f.id==="hotel");
-  const courtDoor=settings.courtyardEntrance&&form==="u"&&isUrban(f.id);
-  const spans=deep?[6000,5800,5200,2800,5200,5800,6000]:industrial?[6000,...Array(3+size).fill(6000+((seed%3)-1)*300)]:civic?[...Array(2+size).fill(7800+(seed%3)*300),12000+size*1500,...Array(2+size).fill(7800+(seed%3)*300)]:form==="stepped"?[6600,6600,5400,5400,5400]:[6600,4800+size*600,5400+((seed%3)-1)*300,...(tower?[6600]:size===2?[5400]:[])];
+  const shaped=isCrossOrRingForm(form);
+  const deep=!shaped&&(tower||f.id==="office")&&settings.urbanGrid==="6x4";
+  const multiHall=deep||shaped;
+  const streetLobby=settings.streetEntrance&&(urban||f.id==="hotel");
+  const courtDoor=settings.courtyardEntrance&&form==="u"&&urban;
+  const outerBay=(orthogonalSupertall?14300:8600)+size*700,innerBay=(orthogonalSupertall?6200:4600)+seed%3*200;
+  const spans=shaped?[outerBay,innerBay,orthogonalSupertall?5400:4000,innerBay,outerBay]:deep?[6000,5800,5200,2800,5200,5800,6000]:industrial?[6000,...Array(3+size).fill(6000+((seed%3)-1)*300)]:civic?[...Array(2+size).fill(7800+(seed%3)*300),12000+size*1500,...Array(2+size).fill(7800+(seed%3)*300)]:form==="stepped"?[6600,6600,5400,5400,5400]:[6600,4800+size*600,5400+((seed%3)-1)*300,...(tower?[6600]:size===2?[5400]:[])];
   if(!deep&&form==="wide"&&!industrial){if(civic)spans.unshift(7800);spans.push(civic?7800:6600);if(!civic)spans.push(6600);}
   const xs=axis(spans),width=xs.at(-1)!;
-  const row=civic?12000+size*600:6000+size*300,ys=deep?[0,5800,8500,13600,18700,21400,27200]:industrial?[0,18000+size*3000]:[0,row,row+2400,row*2+2400],depth=ys.at(-1)!;
+  const row=civic?12000+size*600:6000+size*300;
+  const ys=shaped?axis(orthogonalSupertall
+    ?[11000+size*700,4000,form==="ring"?16500+size*800:7000,4000,11000+size*700]
+    :[row,3000,form==="ring"?10000+size*800:5600,3000,row])
+    :deep?[0,5800,8500,13600,18700,21400,27200]:industrial?[0,18000+size*3000]:[0,row,row+2400,row*2+2400],depth=ys.at(-1)!;
   const footprint={x0:-c/2,x1:width+c/2,z0:-c/2,z1:depth+c/2};
   const pad=settings.yard?(civic?4200:1400):0;
   const bounds={x0:footprint.x0-pad,x1:footprint.x1+pad,z0:footprint.z0-pad,z1:footprint.z1+pad};
@@ -91,6 +105,8 @@ function generateCatalogModel(preset:string,seed:number,settings:SiteSettings):S
   const setback=Math.max(2,Math.ceil(floors*.42)),upperSetback=Math.ceil(floors*.72);
   const active=(level:number,i:number,j:number):boolean=>{
     if(i<0||j<0||i>=cols||j>=rows)return false;
+    if(form==="cross")return (i>0&&i<cols-1)||(j>0&&j<rows-1);
+    if(form==="ring")return j!==2||i===0||i===cols-1;
     if(level<0)return true;
     if(deep){
       // Keep the full street-facing base and both cores. Shape the upper
@@ -114,9 +130,17 @@ function generateCatalogModel(preset:string,seed:number,settings:SiteSettings):S
   const massing:NonNullable<SiteModel["massing"]>=[];
   for(let level=0;level<floors;level++)for(let i=0;i<cols;i++)for(let j=0;j<rows;j++)if(active(level,i,j))massing.push({rect:{x0:xs[i],x1:xs[i+1],z0:ys[j],z1:ys[j+1]},bottom:groundElevation+level*pitch,top:groundElevation+(level+1)*pitch});
   const steps=Math.ceil(pitch/170/2),going=280,flight=1100,landing=1100,well=150,run=(steps-1)*going;
-  const coreBack=deep?ys[3]:depth;
-  const holes:Rect[]=coreIndices.map(i=>({x0:xs[i]+c/2+120,x1:xs[i]+c/2+120+landing+run,z0:coreBack-c/2-2*flight-well-120,z1:coreBack-c/2-120}));
-  const shafts:Rect[]=coreIndices.map(i=>({x0:xs[i+1]-c/2-2520,x1:xs[i+1]-c/2-120,z0:ys[2]+c/2+200,z1:ys[2]+c/2+(deep?2000:2600)}));
+  const courtCorridor=orthogonalSupertall?4000:2800;
+  const coreBounds=coreIndices.map(i=>({
+    x0:xs[i]+(form==="ring"&&i===cols-1?courtCorridor:0),
+    x1:xs[i+1]-(form==="ring"&&i===0?courtCorridor:0),
+    z0:ys[2],z1:multiHall?ys[3]:depth,
+  }));
+  const holes:Rect[]=coreBounds.map(r=>({x0:r.x0+c/2+120,x1:r.x0+c/2+120+landing+run,z0:r.z1-c/2-2*flight-well-120,z1:r.z1-c/2-120}));
+  const coreShafts=coreBounds.map(r=>(orthogonalSupertall?[0,2800]:[0]).map(offset=>({
+    x0:r.x1-c/2-2520-offset,x1:r.x1-c/2-120-offset,z0:r.z0+c/2+200,z1:r.z0+c/2+(multiHall?2000:2600),
+  })));
+  const shafts=coreShafts.flat();
   const deckCuts=(level:number)=>[...(level>first&&level<floors?holes:[]),...(level<floors?shafts:[])];
   const columnPositions=xs.flatMap(x=>ys.map(z=>[x,z] as const));
   const rail=(id:string,r:Rect,y:number,g:PartGroup)=>add(id,"railing",r,y,y+1100,g);
@@ -138,6 +162,7 @@ function generateCatalogModel(preset:string,seed:number,settings:SiteSettings):S
   for(let level=first;level<floors;level++){
     currentLevel=level;local=[];const y=groundElevation+level*pitch,g=groupFor(level),prefix=`L${level}:`;
     const lr:LayoutRoom[]=[],lw:Wall[]=[],columnPositions=positions(level);
+    const curtainFloor=orthogonalSupertall&&level>0;
     const levelWidth=xs[countAt(level)];
     const room=(id:string,name:string,r:Rect,role:string,unit=id)=>{
       const clearRect={x0:r.x0+c/2,x1:r.x1-c/2,z0:r.z0+c/2,z1:r.z1-c/2};
@@ -148,6 +173,23 @@ function generateCatalogModel(preset:string,seed:number,settings:SiteSettings):S
       room("office","Uprava",{x0:0,x1:6000,z0:0,z1:6000},"office");
       room("service","Sanitarije / garderoba",{x0:0,x1:6000,z0:6000,z1:12000},"bath");
       room("hall","Ulazni hol",{x0:0,x1:6000,z0:12000,z1:depth},"hall");
+    }else if(shaped){
+      for(const j of [1,3])room("hall-"+j,"Glavni hodnik",{x0:0,x1:width,z0:ys[j],z1:ys[j+1]},"hall");
+      for(const j of [0,2,4])for(let i=0;i<cols;i++){
+        if(!active(level,i,j))continue;
+        const r={x0:xs[i],x1:xs[i+1],z0:ys[j],z1:ys[j+1]};
+        const core=coreIndices.indexOf(i);
+        if(j===2&&core>=0){
+          const bounds=coreBounds[core];
+          room("core"+i,"Stepenišni hol + lift",bounds,"core");
+          if(form==="ring")room("court-hall-"+i,"Galerija uz dvorište",
+            i===0?{...r,x0:bounds.x1}:{...r,x1:bounds.x0},"hall");
+        }else if(i===centerBay){
+          room("cross-"+j,level===0&&j===0?"Ulazni hol":"Poprečni hodnik",r,"hall");
+        }else{
+          room("space"+j+"-"+i,level<0?"Tehnička prostorija":"Sala / radni prostor",r,"office");
+        }
+      }
     }else if(deep){
       const bay=centerBay;
       for(const j of [1,4])room("hall-"+j,"Glavni hodnik",{x0:0,x1:width,z0:ys[j],z1:ys[j+1]},"hall");
@@ -191,32 +233,37 @@ function generateCatalogModel(preset:string,seed:number,settings:SiteSettings):S
           if(!adj.length)continue;
           const exterior=adj.length===1,frame=exterior||(along?ys:xs).includes(at);
           const w:Wall={id:prefix+`w${lw.length}`,axis:a,at,start,end,thickness:frame?c:f.partition,exterior,onFrame:frame,rooms:adj.map(r=>r.id),openings:[]};
+          if(curtainFloor&&exterior)w.curtain=true;
           const structuralCuts=columnPositions.filter(([x,z])=>Math.abs((along?z:x)-at)<c/2+w.thickness/2-.1).map(([x,z])=>({u0:(along?x:z)-c/2,u1:(along?x:z)+c/2,v0:0,v1:1}));
           const segments=wallCells(start+w.thickness/2+80,end-w.thickness/2-80,1,structuralCuts).sort((a,b)=>(b.u1-b.u0)-(a.u1-a.u0));
           const free=segments[0];
-          const linked=adj.length===2&&(industrial||adj.some(r=>r.role==="core")&&(!deep||adj.some(r=>r.role==="hall"))||
+          const linked=adj.length===2&&(industrial||adj.some(r=>r.role==="core")&&(!multiHall||adj.some(r=>r.role==="hall"))||
             (adj.some(r=>r.role==="hall")&&adj.some(r=>["entry","office"].includes(r.role)))||
-            (deep&&adj.every(r=>r.role==="hall"))||
+            (multiHall&&adj.every(r=>r.role==="hall"))||
             (adj[0].unit===adj[1].unit&&adj.some(r=>r.role==="entry")));
           const balconyDoor=residential&&level>0&&exterior&&a==="x"&&at===depth&&adj[0].role==="main";
           const courtEntry=courtDoor&&level===0&&a==="x"&&at===ys[1]&&
             start<=xs[centerBay]&&end>=xs[centerBay+1];
+          const shapedEntrance=shaped&&level===0&&(
+            along&&at===0&&adj[0].id===prefix+"cross-0"||
+            !along&&(at===0||at===levelWidth)&&adj[0].id===prefix+"hall-1"||
+            form==="ring"&&along&&(at===ys[2]||at===ys[3])&&start<=xs[centerBay]&&end>=xs[centerBay+1]);
           const entrance=(civic||streetLobby)&&exterior&&a==="x"&&at===0&&
             adj[0].id===prefix+`space0-${civic?centerBay:streetBay}`&&level===0||
-            exterior&&adj[0].role==="hall"&&(courtEntry||deep&&level===0&&a==="x"&&(at===0||at===depth)||a==="z"&&(at===levelWidth||at===0)&&
+            exterior&&adj[0].role==="hall"&&(shaped?shapedEntrance:courtEntry||deep&&level===0&&a==="x"&&(at===0||at===depth)||a==="z"&&(at===levelWidth||at===0)&&
               (level===0||form==="stepped"&&at===levelWidth&&countAt(level)<countAt(level-1)));
           if(free){
             const available=free.u1-free.u0;
-            const passage=linked&&(adj.some(r=>r.role==="core")||deep&&adj.every(r=>r.role==="hall")),door=linked||entrance||balconyDoor;
+            const passage=linked&&(adj.some(r=>r.role==="core")||multiHall&&adj.every(r=>r.role==="hall")),door=linked||entrance||balconyDoor;
             const gate=industrial&&exterior&&a==="z"&&at===width&&level===0;
-            const glazing=exterior&&level>=0&&(adj[0].role!=="core"||tower)&&adj[0].role!=="bath";
-            const head=isUrban(f.id)?(residential?2300:Math.min(2800,clear-150)):0;
-            const ow=gate?Math.min(4200,available):door?(passage?available:balconyDoor&&isUrban(f.id)?Math.min(2400,available):entrance&&isUrban(f.id)?Math.min(1800,available):civic&&entrance?Math.min(2600,available):1100):Math.min(civic?1800:industrial?3000:residential?1800:available-100,available);
+            const glazing=exterior&&!curtainFloor&&level>=0&&(adj[0].role!=="core"||tower)&&adj[0].role!=="bath";
+            const head=urban?(residential?2300:Math.min(2800,clear-150)):0;
+            const ow=gate?Math.min(4200,available):door?(passage?available:balconyDoor&&urban?Math.min(2400,available):entrance&&urban?Math.min(orthogonalSupertall?2400:1800,available):civic&&entrance?Math.min(2600,available):1100):Math.min(civic?1800:industrial?3000:residential?1800:available-100,available);
             if((door||glazing||gate)&&ow>=900){
-              const height=gate?4200:door?(passage?clear:isUrban(f.id)&&exterior?head:civic&&entrance?2800:2200):civic?2600:industrial?1500:residential?1400:isUrban(f.id)?head-150:clear-300;
+              const height=gate?4200:door?(passage?clear:urban&&exterior?head:civic&&entrance?2800:2200):civic?2600:industrial?1500:residential?1400:urban?head-150:clear-300;
               const sill=door||gate?0:civic?1000:industrial?3500:residential?900:150;
-              const o={id:w.id+":opening",wallId:w.id,type:(passage||gate?"passage":door?"door":"window") as "door"|"window"|"passage",offset:mid(free.u0,free.u1)-ow/2,width:ow,height,sill,connects:exterior?[adj[0].id,balconyDoor?prefix+"balcony"+start:"outside"]:adj.map(r=>r.id),glazed:balconyDoor||isUrban(f.id)&&entrance&&f.id!=="residential",fixed:!door&&!residential,baseY:y/1000,level};
-              w.openings.push(o);
+              const o={id:w.id+":opening",wallId:w.id,type:(passage||gate?"passage":door?"door":"window") as "door"|"window"|"passage",offset:mid(free.u0,free.u1)-ow/2,width:ow,height,sill,connects:exterior?[adj[0].id,balconyDoor?prefix+"balcony"+start:"outside"]:adj.map(r=>r.id),glazed:balconyDoor||urban&&entrance&&f.id!=="residential",fixed:!door&&!residential,baseY:y/1000,level};
+              w.openings.push(shaped&&o.type==="window"?{...o,maxPaneWidth:3200}:o);
               if(civic&&exterior&&level>=0&&o.type==="window") {
                 const count=Math.max(1,Math.floor(available/3000)),spacing=available/count,ww=Math.min(1800,spacing-700);
                 w.openings=Array.from({length:count},(_,i)=>({...o,id:o.id+":"+i,width:ww,offset:free.u0+(i+.5)*spacing-ww/2}));
@@ -233,8 +280,9 @@ function generateCatalogModel(preset:string,seed:number,settings:SiteSettings):S
       r.area=(r.clear.x1-r.clear.x0)*(r.clear.z1-r.clear.z0)/1e6;
       for(const [x,z] of columnPositions)r.area-=Math.max(0,Math.min(r.clear.x1,x+c/2)-Math.max(r.clear.x0,x-c/2))*Math.max(0,Math.min(r.clear.z1,z+c/2)-Math.max(r.clear.z0,z-c/2))/1e6;
     }
-    for(const [i,[x,z]] of (isUrban(f.id)?positions(level):columnPositions).entries())cube(prefix+"column"+i,"column",x,z,c,c,y,y+clear,g);
+    for(const [i,[x,z]] of columnPositions.entries())cube(prefix+"column"+i,"column",x,z,c,c,y,y+clear,g);
     for(const w of lw){
+      if(curtainFloor&&w.exterior)continue;
       const along=w.axis==="x";
       const cuts=w.openings.map(o=>({u0:o.offset,u1:o.offset+o.width,v0:o.sill,v1:o.sill+o.height}));
       for(const [x,z] of columnPositions)if(Math.abs((along?z:x)-w.at)<c/2+w.thickness/2-.1)cuts.push({u0:(along?x:z)-c/2,u1:(along?x:z)+c/2,v0:0,v1:clear});
@@ -257,8 +305,7 @@ function generateCatalogModel(preset:string,seed:number,settings:SiteSettings):S
         if(o.type==="window")add(o.id+":sill","frame",rect(o.offset+50,o.offset+o.width-50),y+o.sill,y+o.sill+50,g,{openingId:o.id,cutawayHidden:hidden});
       }
     }
-    for(const [i,h] of holes.entries()){
-      const shaft=shafts[i];
+    const emitLift=(i:number,shaft:Rect)=>{
       // Shaft perimeter with an actual landing doorway on the corridor face.
       const t=150;
       add(prefix+`lift${i}:left`,"wall",{...shaft,x1:shaft.x0+t},y,y+clear,g);
@@ -269,6 +316,9 @@ function generateCatalogModel(preset:string,seed:number,settings:SiteSettings):S
       cube(prefix+`lift${i}:door-left`,"frame",doorX-270,shaft.z0+75,530,60,y,y+2190,g);
       cube(prefix+`lift${i}:door-right`,"frame",doorX+270,shaft.z0+75,530,60,y,y+2190,g);
       if(level===0)add(prefix+`lift${i}:cabin-floor`,"floor",{x0:shaft.x0+t,x1:shaft.x1-t,z0:shaft.z0+t,z1:shaft.z1-t},y-120,y,g);
+    };
+    for(const [i,h] of holes.entries()){
+      coreShafts[i].forEach((shaft,j)=>emitLift(orthogonalSupertall?i*2+j:i,shaft));
       if(level<floors-1){
         for(let step=0;step<steps-1;step++){
           const h1=pitch*(step+1)/(2*steps),h2=pitch*(steps+step+1)/(2*steps);
@@ -284,7 +334,8 @@ function generateCatalogModel(preset:string,seed:number,settings:SiteSettings):S
         if(level===floors-1)rail(prefix+`guard${i}:lower`,{x0:h.x1,x1:h.x1+50,z0:h.z0-50,z1:h.z0+flight},y,g);
       }
       const core=lr.find(r=>r.id===prefix+"core"+coreIndices[i])!;
-      core.area-=((shaft.x1-shaft.x0)*(shaft.z1-shaft.z0)+(level>first?(h.x1-h.x0)*(h.z1-h.z0):0))/1e6;
+      const shaftArea=coreShafts[i].reduce((area,s)=>area+(s.x1-s.x0)*(s.z1-s.z0),0);
+      core.area-=(shaftArea+(level>first?(h.x1-h.x0)*(h.z1-h.z0):0))/1e6;
     }
     if(residential&&level>0)for(let i=1;i<xs.length-1;i++){
       if(!active(level,i,2))continue;
@@ -372,6 +423,18 @@ function generateCatalogModel(preset:string,seed:number,settings:SiteSettings):S
     {x0:footprint.x1,x1:bounds.x1,z0:footprint.z0,z1:footprint.z1}]:[];
   const yardBase=Math.min(minY,terrainMin-300);
   apron.forEach((r,i)=>{add("yard:base"+i,"foundation",r,yardBase,groundElevation-180,"yard");add("yard:slab"+i,"paving",r,groundElevation-180,groundElevation,"yard");});
+  if(form==="ring"){
+    const r={x0:xs[1]+c/2,x1:xs[cols-1]-c/2,z0:ys[2]+c/2,z1:ys[3]-c/2};
+    add("courtyard:base","foundation",r,minY+400,groundElevation-180,"foundation");
+    add("courtyard:slab","paving",r,groundElevation-180,groundElevation,"yard");
+  }else if(form==="cross"){
+    const sides=[[footprint.x0,xs[1]-c/2],[xs[cols-1]+c/2,footprint.x1]];
+    const ends=[[footprint.z0,ys[1]-c/2],[ys[rows-1]+c/2,footprint.z1]];
+    let court=0;
+    for(const [x0,x1] of sides)for(const [z0,z1] of ends){
+      add("forecourt:slab"+court++,"paving",{x0,x1,z0,z1},groundElevation-180,groundElevation,"yard");
+    }
+  }
   // External entrance stair meets the actual grade, on the corridor's right end.
   const entranceZ=industrial?mid(12000,depth):mid(ys[1],ys[2]);
   const siteCuts=[footprint,...apron,...(civic&&!settings.yard?[{x0:xs[centerBay]+c/2-100,x1:xs[centerBay+1]-c/2+100,z0:-3550,z1:-c/2}]:[])],ends:number[]=[];
@@ -385,16 +448,16 @@ function generateCatalogModel(preset:string,seed:number,settings:SiteSettings):S
     }
     if(settings.yard)for(const [i,z0,z1] of [[0,bounds.z0+30,entranceZ-700],[1,entranceZ+700,bounds.z1-30]])rail(`yard:guard-open${direction}:${i}`,{x0:edge-30,x1:edge+30,z0,z1},groundElevation,"yard");
   }
-  const frontX=civic?mid(xs[centerBay],xs[centerBay+1]):0;
-  if(civic) {
-    const edge=settings.yard?bounds.z0:-3550,count=Math.max(1,Math.ceil((groundElevation-terrainHeight(frontX,width,settings.slope))/170)),rise=(groundElevation-terrainHeight(frontX,width,settings.slope))/count;
+  const frontEntrance=civic||shaped,frontX=mid(xs[centerBay],xs[centerBay+1]),frontHalf=civic?2400:1300;
+  if(frontEntrance) {
+    const edge=settings.yard?bounds.z0:civic?-3550:footprint.z0,count=Math.max(1,Math.ceil((groundElevation-terrainHeight(frontX,width,settings.slope))/170)),rise=(groundElevation-terrainHeight(frontX,width,settings.slope))/count;
     for(let i=0;i<count;i++) {
-      const r={x0:frontX-2400,x1:frontX+2400,z0:edge-(i+1)*300,z1:edge-i*300};siteCuts.push(r);
+      const r={x0:frontX-frontHalf,x1:frontX+frontHalf,z0:edge-(i+1)*300,z1:edge-i*300};siteCuts.push(r);
       add(`entrance:front:${i}`,"stairs",r,Math.min(yardBase,terrainHeight(frontX,width,settings.slope)-300),groundElevation-(i+1)*rise,"yard");
     }
   }
   if(settings.yard)for(const z of [bounds.z0,bounds.z1]) {
-    const segments=civic&&z===bounds.z0?[[bounds.x0,frontX-2450],[frontX+2450,bounds.x1]]:[[bounds.x0,bounds.x1]];
+    const segments=frontEntrance&&z===bounds.z0?[[bounds.x0,frontX-frontHalf-50],[frontX+frontHalf+50,bounds.x1]]:[[bounds.x0,bounds.x1]];
     segments.forEach(([x0,x1],i)=>rail(`yard:guard-x${z}:${i}`,{x0,x1,z0:z-30,z1:z+30},groundElevation,"yard"));
   }
   const tx=[Math.min(bounds.x0,...ends)-2500,...new Set(siteCuts.flatMap(r=>[r.x0,r.x1])),Math.max(bounds.x1,...ends)+2500].sort((a,b)=>a-b);
@@ -412,7 +475,9 @@ function generateCatalogModel(preset:string,seed:number,settings:SiteSettings):S
     stairOpening:holes[0]??{x0:0,x1:0,z0:0,z1:0},stairOpenings:holes,shafts,balconies,massing,
     terrace:{x0:0,x1:0,z0:0,z1:0},circulation,family:f.id,floorCount:floors,profile:{pitch,frame:c,slab:f.slab,partition:f.partition},
     settings:{...settings,family:f.id,floors,form,institutionStyle:civic?style:undefined,attic:false}};
-  if(isUrban(f.id)){seatDomesticJoinery(model);addExteriorThresholds(model);finishUrbanDetails(model);}
+  if(orthogonalSupertall){
+    seatDomesticJoinery(model);addExteriorThresholds(model);dressOrthogonalSupertall(model);
+  }else if(isUrban(f.id)){seatDomesticJoinery(model);addExteriorThresholds(model);finishUrbanDetails(model);}
   if((isUrban(f.id)||f.id==="hotel")&&(settings.storefronts??f.id==="tower"))dressStorefronts(model);
   if(isUrban(f.id)||f.id==="hotel")dressUrbanFacade(model);
   return civic?dressInstitution(model):model;

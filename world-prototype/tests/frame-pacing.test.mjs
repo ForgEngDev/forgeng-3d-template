@@ -23,6 +23,25 @@ test("a prolonged missed budget scales the viewport, an idle pause resets timing
   clock.setTarget(60);assert.equal(clock.scale,1);
 });
 
+test("repeated frame stalls lower the scale even when the average meets the target",()=>{
+  const clock=new FramePacing();
+  let time=0,frame;
+  clock.submitted(time);
+  for(let i=1;i<=70;i++)frame=clock.submitted(time+=i%10===0?68:29)??frame;
+  assert.ok(frame.fps>=29);
+  assert.equal(frame.p95,68);
+  assert.equal(frame.scale,.9);
+});
+
+test("a steady 75 Hz display does not reduce the scale at a 60 FPS target",()=>{
+  const clock=new FramePacing();clock.setTarget(60);
+  for(let i=0;i<75*8;i++){
+    const now=i*1000/75;
+    if(clock.due(now))clock.submitted(now);
+  }
+  assert.equal(clock.scale,1);
+});
+
 test("a dense phone display can resolve finer edges within each frame budget and still fall back under load",()=>{
   const clock=new FramePacing();
   clock.setViewport(393,844,3);

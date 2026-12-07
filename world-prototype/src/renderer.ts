@@ -1,4 +1,9 @@
+import {StreetVisibility} from "./streetVisibility.ts";
+import {cascadeInstanceRanges} from "./cascadeInstances.ts";
+import {TurnSignalBlink,type TurnSignal} from "./turnSignals.ts";
 import {isSignPanel} from "./motorwaySign.ts";
+import {furnishMotorway} from "./motorwayNetwork.ts";
+import {citySignPanels} from "./cityFixtureMeshes.ts";
 import {lakeWaterTag} from "./lakeBasin.ts";
 import {signPages} from "./motorwaySignAtlas.ts";
 import {streamWork} from "./workSlices.ts";
@@ -8,9 +13,11 @@ import {motorwayFenceMaterial} from "./motorwayFenceMaterial.ts";
 import {regionalTrackbedMaterial} from "./regionalTrackbedMaterial.ts";
 import type {motorwayAsphalt} from "./motorwayAsphalt.ts";
 import {ferryPose} from "./bayFerry.ts";
+import {ferryReflection,type ReflectedFerry} from "./ferryReflection.ts";
 import {cityBusLines,harborBusService} from "./harborBus.ts";
 import {capeTrafficService} from "./capeTraffic.ts";
-import {crossingWalkerMesh,drawCrossingWalker} from "./crossingWalkerModel.ts";
+import {humanCrowdBatches,HUMAN_DETAIL_DISTANCE} from "./humansDelivery.ts";
+import {createForestWildlife,type WildlifeController} from "./animalsDelivery.ts";
 import {walkFromGrid,type CityWalkGrid} from "./cityWalkGrid.ts";
 import {createVehicleMaterials,vehicleFinishUv} from "./vehicleMaterials.ts";
 import type {RoadLightSolids} from "./headlampOcclusion.ts";
@@ -33,39 +40,56 @@ import {islandRailService} from "./islandRailService.ts";
 import {RailPassenger} from "./railPassenger.ts";
 import {regionalTrainCab} from "./regionalTrainCab.ts";
 import {railLineView} from "./railLineView.ts";
-import {airportAircraftMatrix,airportFlightPose} from "./islandAirService.ts";
+import {airportAircraftMatrix,airportPassengerService,type AirPose,type PassengerFlightStatus} from "./islandAirService.ts";
+import {coastalFleet,coastalVesselPose,planCoastalShipping,type CoastalVessel,type ShippingKind} from "./coastalShipping.ts";
 import {cityReflection,facadeRoughness,uploadCityReflection} from "./cityReflection.ts";
-import {tryBakedReflection} from "./reflectionPacket.ts";
+import {LocalReflections} from "./localReflections.ts";
+import {ReflectionGround} from "./reflectionGround.ts";
+import {loadReflectionGround,tryBakedReflection} from "./reflectionPacket.ts";
 import {TownGlass} from "./townGlass.ts";
+import {facadeGlassTrial} from "./facadeGlassTrial.ts";
+import {pavementTrial} from "./pavementTrial.ts";
+import {terrainDetailTrial} from "./terrainDetailTrial.ts";
 import {windowAtlas} from "./windowAtlas.ts";
 import {buildCityFixtureRenderer} from "./cityFixtureRenderer.ts";
 import {signalColor} from "./cityStreetFixtures.ts";
 import {riverStones} from "./riverStones.ts";
 import waterShader from "./islandWater.wgsl?raw";
 import {createIslandWater,type WaterMesh} from "./islandWater.ts";
+import {quayElevations,quayMatrix} from "./quayVista.ts";
+import {districtElevations} from "./quayDistrict.ts";
+import {quayGardens,quayStreetCanopy} from "./quayGardens.ts";
+import {fitAvenueCorners,avenueCanopy,avenueFronts,avenueRoadDetail} from "./avenueCorner.ts";
+import {mareaBalconies} from "./mareaBalconies.ts";
+import {bayCoverageAtlas} from "./bayCoverage.ts";
+import {quayHotel,lobbySigns,lobbyLight,rollingCase,quayCab,quayContacts,quayPaving} from "./quayHotel.ts";
+import {quayReflectionMesh} from "./quayReflectionMesh.ts";
 import {curtainAtlas,curtainFinish,landmarkFinish} from "./curtainAtlas.ts";
-import {acquireFacadeMaterial,facadeWeathering,proceduralFacadeFinish,sidewalkConcreteColor} from "./proceduralFacade.ts";
+import {acquireFacadeMaterial,cityCurbColor,facadeWeathering,proceduralFacadeFinish,sidewalkConcreteColor} from "./proceduralFacade.ts";
 import {sidewalkGuardColor} from "./sidewalkGuards.ts";
 import {palmFacadeParcel,palmFacadePoint} from "./palmFacadeSite.ts";
 import {terrainContact} from "./terrainContact.ts";
+import {restoreTerrainLod,type TerrainLodBatch} from "./terrainLod.ts";
+import {refineQuarryTile} from "./quarryDetail.ts";
 import { groundFlora, floraHeightRange, floraCapacity, farFloraCapacity, farMeadowRadius, type FloraSink, type GroundSpecies } from "./groundFlora.ts";
 import {groundSiteIndex,soilWeights} from "./groundSites.ts";
 import {islandClimate} from "./habitat.ts";
 import { meadowBlades } from "./meadowModel.ts";
 import {groundPlantCells} from "./groundPlantCells.ts";
 import {exteriorVisibleFrom,pavementDetailWidth,subpixelPavement,type PackedSurfaces} from "./surfacePatches.ts";
+import {setRoadPaintDepth} from "./roadPaintDepth.ts";
 import {rockShapes,rockMatrix,rockfallBounds,type Outcrop} from "./outcrops.ts";
 import { ForestLod, treeLodViewportScale } from "./forestLod.ts";
 import {createCameraFrustum,type OutsideSphere} from "./cameraFrustum.ts";
 import { townRenderer } from "./townRenderer.ts";
 import type { Scene, SceneCamera, InstancedMesh, GeometryData, StandardMesh, SpotLight } from "forgeng";
-import type { World, EntryHinge, WorldBuildingPart, V3, XZ } from "./contracts.ts";
+import {isPublishedIsland, type World, type BuildingOutput, type EntryHinge, type WorldBuildingPart, type V3, type XZ} from "./contracts.ts";
 import {drapeGeometry} from "./windowDrapes.ts";
 import {entryPose,entryOpenFraction} from "./entryDoors.ts";
 import { EAST, NORTH, SOUTH, Terrain, WEST } from "./terrain.ts";
 import { GroundDetail } from "./groundDetail.ts";
 import {planBlockGround} from "./blockGround.ts";
-import {daylight,terrainInShadowWindow} from "./sunlight.ts";
+import {daylight,terrainInShadowWindow,type SolarState} from "./sunlight.ts";
 import {fixtureHeads,TunnelIllumination,tunnelMaterials} from "./tunnelLighting.ts";
 import { terrainOverview, terrainBatches, type RenderTile } from "./geometry.ts";
 import { setInstance, setInstanceMatrix } from "../../src/scene/instances.ts";
@@ -77,12 +101,14 @@ import {
   applySurface,
   joinerySurface,
 } from "../../src/scene/materials.ts";
-import { seedOf, segment, transform } from "./math.ts";
+import { inside, seedOf, segment, transform } from "./math.ts";
 import { neighborhoodMaterials } from "./neighborhoodMaterials.ts";
 import {civicPavers,facadeColor} from "./exteriorMaterials.ts";
 import type { NeighborhoodFinishes } from "./buildingFinishes.ts";
 import { meadowFlowers, plantModels } from "./plantModels.ts";
 import {hasDetailedTreeCrown,loadTreesBinding,prepareTreesSurfaces} from "./treesAdapter.ts";
+import {retryAsset} from "./assetRetry.ts";
+import {startupBreakdown,type StartupReporter} from "./startupProgress.ts";
 import {groundSeasonTint,type Season} from "./vegetationSeason.ts";
 import { isShrub, isTree, type Plant } from "./planting.ts";
 import { streetFixtures,streetLamps,cooperativeStreetSpill,StreetLightPool,type StreetLamp,type TimeOfDay } from "./streetLighting.ts";
@@ -114,12 +140,17 @@ interface Batch {
   culled?: boolean;
   submerged?: boolean;
   seasonHidden?: boolean;
+  indoor?: BuildingOutput;
 }
 const IDENTITY = new Float32Array([
   1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1,
 ]);
 const SLOPES = ["#60996c", "#d3be67", "#d98b4e", "#b9514c"];
+import {cityCanopy,cityFronts,cityPocketTrees} from "./cityStreets.ts";
+import {avenueRows} from "./avenueRows.ts";
+import {protectedStreets,WalkingTrees} from "./walkingTrees.ts";
 export class WorldRenderer {
+  walkingTrees?:WalkingTrees;
   batches: Batch[] = [];
   private disposed = false;
   private slopeReady = false;
@@ -138,14 +169,26 @@ export class WorldRenderer {
   private updateTrain?: (seconds:number)=>void;
   railPassenger?:RailPassenger;
   private updateFerry?: (seconds:number)=>void;
+  private reflectedFerry?:ReflectedFerry;
+  ferryReplay?:{seconds:number;enabled:boolean};
+  get ferryReflectionDraws(){return this.reflectedFerry?.draws??0;}
+  private updateShipping?: (seconds:number)=>void;
+  trackTanker?: (seconds:number)=>V3;
   updateCivicLifts?: (travel:CivicLiftTravel)=>void;
   private updateBus?: (seconds:number)=>void;
   private updateCapeTraffic?: (seconds:number,eye:ArrayLike<number>,target:ArrayLike<number>,onFoot:boolean,outside:OutsideSphere)=>void;
+  private wildlife?: WildlifeController;
+  private lastWildlifeTime = 0;
   private capeTraffic?:ReturnType<typeof capeTrafficService>;
   motorwayTraffic?:MotorwayTraffic;
   private updateMotorwayTraffic?: (eye:ArrayLike<number>,outside:OutsideSphere,rider?:MotorwayVehicle,showRider?:boolean)=>void;
   private updateAircraft?: (seconds:number)=>void;
+  passengerFlight?: (seconds:number)=>PassengerFlightStatus;
+  trackHelicopter?: (seconds:number)=>AirPose;
   private facadeProbe?:GPUTexture;
+  private reflectionDevice?:GPUDevice;
+  private localReflections?:LocalReflections;
+  private gatherReflections?:LocalReflections;
   private facadeMaterial?:ReturnType<typeof acquireFacadeMaterial>;
   private sidewalkMaterial?:ReturnType<typeof acquireFacadeMaterial>;
   private vehicleMaterials?:ReturnType<typeof createVehicleMaterials>;
@@ -159,8 +202,10 @@ export class WorldRenderer {
   private staging=true;
   activate(){this.staging=false;}
   setRoadLightSolids(query:RoadLightSolids){this.vehicles?.setRoadLightSolids(query);}
-  setSunDirection(direction:readonly number[]) {
+  private waterSolar?:SolarState;
+  setSunDirection(direction:readonly number[],solar?:SolarState) {
     this.sunDirection=[direction[0],direction[1],direction[2]];
+    this.waterSolar=solar;this.water?.setSolar(solar);
   }
   setTime(time:TimeOfDay) {
     if(this.time===time && this.lastTime===time) return;
@@ -207,16 +252,23 @@ export class WorldRenderer {
     slots: Int32Array; heights: Float32Array;
   }[] = [];
   private townGlass?:TownGlass;
-  private updateTown?: (eye:ArrayLike<number>,outside:(x:number,y:number,z:number,r:number)=>boolean,shadowReach:number)=>void;
+  hotelTourSeconds?:number;
+  private hotelLamp?:ReturnType<typeof lobbyLight>;
+  private hotelVisitor?:{id:number;position:V3};
+  private hotelDoorMoved=false;
+  private updateTown?: Awaited<ReturnType<typeof townRenderer<Batch>>>;
   private entranceLeaves=new Map<EntryHinge,{fraction:number;pieces:{part:WorldBuildingPart;mesh:InstancedMesh;index:number}[]}>();
+  private houseInteriors=new Map<BuildingOutput,Batch[]>();
+  private occupiedHouse?:BuildingOutput;
   private quarterCenter=[0,0];
+  private houseBounds:BuildingOutput["bounds"][]=[];
   private quarterNear=true;
   private seaLevel=0;
   private water?:Awaited<ReturnType<typeof createIslandWater>>;
   private aboveSea=true;
   private rockViews:{batch:Batch;stones:Outcrop[];falls:ReturnType<typeof rockfallBounds>;matrices:Float32Array[];ids:Int32Array}[]=[];
   private pavementBounds:{batch:Batch;x:number;y:number;z:number;radius:number;hx:number;hy:number;hz:number;detailWidth:number;shadow:boolean;front?:(eye:ArrayLike<number>)=>boolean}[]=[];
-  private groundBounds:{batch:Batch;distant?:Batch;error:number;x:number;y:number;z:number;radius:number;halfSpan:number;top:number}[]=[];
+  private groundBounds:{batch:Batch;distant?:Batch;quarry?:Batch;error:number;x:number;y:number;z:number;radius:number;halfSpan:number;top:number}[]=[];
   private forests=new Map<Plant["kind"],ForestLod>();
   private motorwayFence?:ReturnType<typeof motorwayFenceMaterial>;
   private trackbed?:ReturnType<typeof regionalTrackbedMaterial>;
@@ -225,13 +277,24 @@ export class WorldRenderer {
   private lastTreeViewportHeight=0;
   private lastTime?:TimeOfDay;
   private lastWalking=false;
+  private readonly quarryTrial=import.meta.env.DEV && new URLSearchParams(location.search).get("quarryDetail")==="1";
+  private quarryDetailEnabled=true;
+  private lastQuarryDetail=false;
   private lastViewProjection=new Float32Array(16);
   private lastEye = [Infinity, Infinity, Infinity];
+  readonly streetVisibility=new StreetVisibility();
+  private readonly trimShadowInstances=new URLSearchParams(location.search).get("shadowInstances")==="1";
   updateVegetation(camera:SceneCamera, walking:boolean, viewportHeight:number,shadowExtent=144,rider?:MotorwayVehicle,showRider=false,drivingPosition?:XZ,treeViewportHeight=viewportHeight) {
     const {position:eye,target,viewProjectionMatrix,projectionMatrix}=camera;
+    pavementTrial?.setEye(eye,this.terrain);
+    terrainDetailTrial?.update(eye,this.layers.vegetation);
+    this.streetVisibility.savedTriangles=0;this.streetVisibility.drawDelta=0;
     const {outsideSphere}=createCameraFrustum(viewProjectionMatrix);
+    const now=performance.now();
+    const reflections=this.localReflections;
+    if(reflections?.begin(eye,now,this.layers.buildings,this.layers.roads,this.layers.vegetation))this.gatherReflections=reflections;
     for (const [hinge,leaf] of this.entranceLeaves) {
-      const fraction=entryOpenFraction(hinge,eye,walking);
+      const fraction=entryOpenFraction(hinge,eye,walking&&!drivingPosition);
       if(fraction===leaf.fraction)continue;
       leaf.fraction=fraction;
       for(const {part,mesh,index} of leaf.pieces)setInstanceMatrix(mesh,index,entryPose(part,fraction));
@@ -245,11 +308,28 @@ export class WorldRenderer {
     const covered=tunnelLights>0 && !!this.terrain && this.terrain.surface(eye[0],eye[2])>eye[1]+2;
     this.vehicleMaterials?.setCovered(covered);
     if(this.layers.roads)this.updateTrain?.(performance.now()/1000);
-    if(this.layers.roads)this.updateFerry?.(performance.now()/1000);
+    if(this.reflectedFerry)this.reflectedFerry.enabled=this.layers.roads&&(this.ferryReplay?.enabled??true);
+    this.water?.setReplaySeconds(this.ferryReplay?.seconds);
+    if(this.layers.roads){
+      const seconds=performance.now()/1000;
+      this.updateFerry?.(this.ferryReplay?.seconds??seconds);
+      this.updateShipping?.(seconds);
+    }
     if(this.layers.roads)this.updateBus?.(performance.now()/1000);
-    const trafficTime=performance.now()/1000;
+    const trafficTime=now/1000;
+    this.hotelLamp?.update(eye,this.time==="day",this.layers.buildings);
     if(this.layers.roads)this.updateCapeTraffic?.(trafficTime,eye,target,walking&&!drivingPosition,outsideSphere);
     if(this.layers.roads)this.updateMotorwayTraffic?.(eye,outsideSphere,rider,showRider);
+    if(this.wildlife&&this.layers.vegetation){
+      const wDt=this.lastWildlifeTime>0?Math.min(.05,Math.max(0,trafficTime-this.lastWildlifeTime)):.016;
+      this.lastWildlifeTime=trafficTime;
+      this.wildlife.update(trafficTime,wDt,[eye[0],eye[1],eye[2]],outsideSphere);
+    }
+    if(this.gatherReflections && this.facadeProbe){
+      if(this.layers.vegetation)this.gatherReflections.vegetation(this.season);
+      this.gatherReflections.upload(this.reflectionDevice!.queue,this.facadeProbe);
+      this.gatherReflections=undefined;
+    }
     if(this.vehicles){
       const beamsActive=this.time!=="day"&&this.layers.roads;
       if(beamsActive){
@@ -267,9 +347,12 @@ export class WorldRenderer {
     this.groundDetail?.update(walking?eye:target,groundVisible&&(walking||len<100),
       groundVisible&&!walking&&len<1250?Math.min(195,Math.max(40,len*.42)):0,drivingPosition);
     const moved=Math.hypot(eye[0]-this.lastEye[0],eye[1]-this.lastEye[1],eye[2]-this.lastEye[2])>=0.5;
-    if(moved || viewportHeight!==this.lastHeight || treeViewportHeight!==this.lastTreeViewportHeight || this.lastTime!==this.time || walking!==this.lastWalking ||
+    const quarryDetail=this.quarryTrial && this.quarryDetailEnabled && !walking && len<180;
+    if(moved || this.hotelDoorMoved || viewportHeight!==this.lastHeight || treeViewportHeight!==this.lastTreeViewportHeight || this.lastTime!==this.time || walking!==this.lastWalking ||
+      quarryDetail!==this.lastQuarryDetail ||
       viewProjectionMatrix.some((value,i)=>value!==this.lastViewProjection[i])) {
       this.lastViewProjection.set(viewProjectionMatrix);this.lastWalking=walking;
+      this.lastQuarryDetail=quarryDetail;
       this.lastHeight=viewportHeight;this.lastTreeViewportHeight=treeViewportHeight;this.lastTime=this.time;
       const fx=viewProjectionMatrix[3],fy=viewProjectionMatrix[7],fz=viewProjectionMatrix[11];
       const v=1/Math.abs(projectionMatrix[5]),u=1/Math.abs(projectionMatrix[0]),focal=viewportHeight/(2*v);
@@ -277,7 +360,9 @@ export class WorldRenderer {
       const shadowReach=this.time==="dusk"?5:2.5;
       for(const forest of this.forests.values())
         forest.update(eye,fx,fy,fz,treeLodViewportScale*treeViewportHeight/(2*v),outsideSphere,shadowReach);
-      this.updateTown?.(eye,outsideSphere,shadowReach);
+      this.updateTown?.(eye,outsideSphere,shadowReach,walking&&!drivingPosition,this.hotelVisitor);
+      this.hotelDoorMoved=false;
+      this.updateHouseInteriors(eye,walking&&!drivingPosition);
       this.water?.updateView(eye,fx,fy,fz,focal,outsideSphere);
       for(const view of this.rockViews){
         let count=0;
@@ -331,14 +416,18 @@ export class WorldRenderer {
           (b.mesh as InstancedMesh & {castShadows:boolean}).castShadows=caster&&!cull;
           if(cull!==b.culled){b.culled=cull;b.mesh.setInstanceCount(this.visibleCount(b));}
         };
-        setVisible(tile.batch,hidden || far);
+        const quarry=!!tile.quarry && quarryDetail;
+        setVisible(tile.batch,hidden || far || quarry);
         if(tile.distant)setVisible(tile.distant,hidden || !far);
+        if(tile.quarry)setVisible(tile.quarry,hidden || !quarry);
       }
     }
     if (!moved) return;
     this.lastEye = [eye[0],eye[1],eye[2]];
 
-    const near=Math.hypot(eye[0]-this.quarterCenter[0],eye[1],eye[2]-this.quarterCenter[1])<(this.quarterNear?360:315);
+    const near=Math.hypot(eye[0]-this.quarterCenter[0],eye[1],eye[2]-this.quarterCenter[1])<(this.quarterNear?360:315)
+      || this.houseBounds.some(({min,max})=>Math.hypot(Math.max(0,min[0]-eye[0],eye[0]-max[0]),
+        Math.max(0,min[1]-eye[1],eye[1]-max[1]),Math.max(0,min[2]-eye[2],eye[2]-max[2]))<=(this.quarterNear?76:65));
     if(near!==this.quarterNear){this.quarterNear=near;this.show();}
     for (const view of this.vegetationViews) {
       let count = 0;
@@ -375,7 +464,7 @@ export class WorldRenderer {
     const value=this.layers.vegetation ? .02+.30*this.windStrength : 0;
     if(value===this.terrainWind && this.windTileCount===this.groundBounds.length)return;
     this.terrainWind=value;this.windTileCount=this.groundBounds.length;
-    for(const tile of this.groundBounds)for(const batch of [tile.batch,tile.distant]){
+    for(const tile of this.groundBounds)for(const batch of [tile.batch,tile.distant,tile.quarry]){
       if(batch)(batch.mesh.getMaterial() as {setWindSwayMaxRadians(n:number):void}).setWindSwayMaxRadians(value);
     }
   }
@@ -413,7 +502,8 @@ export class WorldRenderer {
     prepared: NeighborhoodFinishes,
     plants: Plant[],
     cover: Uint8Array<ArrayBuffer>, geology: Uint8Array<ArrayBuffer>,
-    waterMesh:WaterMesh,initialView?:string,reflectionUrl?:URL,walkGrid?:CityWalkGrid,
+    waterMesh:WaterMesh,initialView?:string,reflectionUrl?:URL,walkGrid?:CityWalkGrid,report?:StartupReporter,
+    terrainLod?:TerrainLodBatch[],preparedGround=false,
   ): Promise<boolean> {
     let lastYield = performance.now();
     const scheduler=(globalThis as typeof globalThis & {scheduler?:{yield():Promise<void>}}).scheduler;
@@ -426,7 +516,12 @@ export class WorldRenderer {
     };
     this.terrain = await new Terrain(world.settings, world.earthworks).prepareCache(yieldFrame);
     const t = this.terrain;
+    const cityActive=new URLSearchParams(location.search).get("city")!=="before";
+    const avenueActive=new URLSearchParams(location.search).get("corner")!=="before"&&fitAvenueCorners(world.region);
+    const hotel=quayHotel(world,avenueActive);
+    let cab:Awaited<ReturnType<typeof quayCab>>;
     this.quarterCenter=world.centre;
+    this.houseBounds=world.buildings.map(building=>building.bounds);
     this.seaLevel=world.settings.water;
     const materials = await neighborhoodMaterials(scene);
     if (!current()) return false;
@@ -454,6 +549,10 @@ export class WorldRenderer {
       builder.skipCooperativeYield?.();
       const mesh = await builder.build();
       if (!current() || this.disposed) { mesh.destroy(); return; }
+      this.streetVisibility.attach(mesh as unknown as Parameters<StreetVisibility["attach"]>[0],layer);
+      if(this.trimShadowInstances&&(layer==="roads"||layer==="buildings")){
+        Object.assign(mesh,{obalaCascadeRanges:cascadeInstanceRanges(mesh as unknown as Parameters<typeof cascadeInstanceRanges>[0])});
+      }
       mesh.setInstanceCount(0);
       mesh.setColor(1, 1, 1, 1);
       applySurface(mesh, {
@@ -487,10 +586,16 @@ export class WorldRenderer {
         this.vehicleMaterials.apply(mesh,lamps,glass);
       }
     };
+    report?.({task:"traffic",detail:"Vozila, tramvaji, brodovi i ulična oprema"});
+    const trafficStarted=performance.now();
+    let vehicleGraphicsMs=0,vehicleMeshes=0,sharedVariants=0,sharedMeshes=0;
     const vehicles=this.vehicles=await createObalaVehicleAdapter(
       scene,
       async(geometry,matrices,colors,castShadows=true,deferred=false,capacity)=>{
+        const started=performance.now();
         const mesh=await batch(geometry,"roads","#ffffff",matrices,colors,castShadows,deferred,capacity);
+        vehicleGraphicsMs+=performance.now()-started;
+        if(mesh)vehicleMeshes++;
         return mesh?this.batches.at(-1):undefined;
       },
     );
@@ -500,20 +605,19 @@ export class WorldRenderer {
       if(!b||b.count===count)return;
       b.count=count;b.mesh.setInstanceCount(this.visibleCount(b as Batch));
     };
-    const resizeVehicleBatch=(group:VehicleModelBatch,count:number)=>{
+    const resizeVehicleBatch=(group:VehicleModelBatch,count:number,glassCount=count)=>{
       resizeSlot(group.details,count);
       resizeSlot(group.paint,count);
-      resizeSlot(group.glass,count);
+      resizeSlot(group.glass,glassCount);
       for(const wheel of group.wheels){
         resizeSlot(wheel.rotating,count*wheel.mounts.length);
         resizeSlot(wheel.caliper,count*wheel.steered.length);
       }
     };
-    const brakeWhite=[1,1,1,1] as const;
+    const signals=new TurnSignalBlink();
     const region=world.region;
     const airports=region?.airports;
-    const routeFlight=airports?.routes[0]?.flight;
-    const initialFlight=airportFlightPose(airports,0);
+    const passenger=airportPassengerService(airports);
     if(airports?.airports.length){
       const parkedIslandPlanes:Float32Array[]=[];
       const islandPlanePaints:string[]=[];
@@ -531,28 +635,21 @@ export class WorldRenderer {
           return airportAircraftMatrix(local,{position:p,yaw,pitch,bank:0});
         };
         if(major){
-          // Line up 2 airliners + 2 island planes nose-out on the regional apron.
-          parkedAirliners.push(makeStand(-18,d.apronStart+18,.78),makeStand(10,d.apronStart+18,.78));
-          airlinerPaints.push("#1e4f82","#a54c3e");
-          parkedIslandPlanes.push(makeStand(34,d.apronStart+15,1),makeStand(50,d.apronStart+15,1));
-          islandPlanePaints.push("#347880","#c69957");
-        }else{
-          // Line up 2 island planes waiting on the sport airfield apron.
-          parkedIslandPlanes.push(makeStand(-4,d.apronStart+12,.87),makeStand(14,d.apronStart+12,.87));
-          islandPlanePaints.push("#347880","#445f74");
+          parkedAirliners.push(makeStand(-6,d.apronStart+18,.78));
+          airlinerPaints.push("#1e4f82");
+          if(!passenger){
+            parkedIslandPlanes.push(makeStand(d.apronHalf-11,d.apronStart+16,1));
+            islandPlanePaints.push("#347880");
+          }
+        }else if(!passenger){
+          parkedIslandPlanes.push(makeStand(-7,d.apronStart+16,.87));
+          islandPlanePaints.push("#445f74");
         }
       }
-      // Two staggered island planes on the inter-airport shuttle route so at least one is always airborne.
-      const islandFlightOffsets=initialFlight&&routeFlight
-        ?[routeFlight.duration*.22,routeFlight.duration+16+routeFlight.duration*.22]
-        :initialFlight?[0]:[];
-      const islandFlightStart=parkedIslandPlanes.length;
-      for(const offset of islandFlightOffsets){
-        const pose=airportFlightPose(airports,offset);
-        if(pose){
-          parkedIslandPlanes.push(airportAircraftMatrix(IDENTITY,pose));
-          islandPlanePaints.push(parkedIslandPlanes.length%2===0?"#347880":"#a54c3e");
-        }
+      const islandFlightSlot=parkedIslandPlanes.length;
+      if(passenger){
+        parkedIslandPlanes.push(airportAircraftMatrix(IDENTITY,passenger.sample(5).pose));
+        islandPlanePaints.push("#347880");
       }
       const helipad=airportDimensions(true,majorAirport.length);
       const rescueStand=airportPoint(majorAirport,-helipad.apronHalf+9,helipad.back-14);
@@ -570,33 +667,46 @@ export class WorldRenderer {
         {cx:bayCenter[0],cz:bayCenter[1],
           rx:2350,rz:1650,alt:Math.max(majorAirport.center[1]+330,t.settings.water+350),omega:.034,phase:3.5,dir:-1,paint:"#e0ded5"},
       ];
-      const orbitPose=(o:typeof cruiseOrbits[number],seconds:number)=>{
+      const orbitPose=(o:typeof cruiseOrbits[number],seconds:number):AirPose=>{
         const a=o.phase+o.dir*o.omega*seconds;
         const ca=Math.cos(a),sa=Math.sin(a);
         const x=o.cx+o.rx*ca,z=o.cz+o.rz*sa;
         const vx=-o.rx*sa*o.dir*o.omega,vz=o.rz*ca*o.dir*o.omega;
         const yaw=Math.atan2(vz,vx);
         const bank=o.dir*.14;
-        return airportAircraftMatrix(IDENTITY,{position:[x,o.alt+8*Math.sin(a*2),z],yaw,pitch:0,bank});
+        return {position:[x,o.alt+8*Math.sin(a*2),z],yaw,pitch:0,bank};
       };
-      const [rx,rz]=[490,390];
-      const [cx,,cz]=majorAirport.center;
-      let rescueAltitude=majorAirport.center[1]+105;
-      for(let i=0;i<32;i++){
-        const angle=i*Math.PI/16;
-        const surface=t.surface(cx+rx*Math.cos(angle),cz+rz*Math.sin(angle));
-        rescueAltitude=Math.max(rescueAltitude,surface+85);
-      }
-      const rescueOrbit={cx,cz,rx,rz,alt:rescueAltitude,omega:.042,phase:2.4,dir:1,paint:"#bd482f"};
+      const ferryTerminals=region?.ferry?.terminals;
+      const coastalCenters=ferryTerminals?ferryTerminals.map(({berth},i)=>({
+        cx:berth[0]+(bayCenter[0]-berth[0])*.40,cz:berth[2]+(bayCenter[1]-berth[2])*.40,
+        rx:i===0?430:390,rz:i===0?270:245,phase:i===0?2.45:.7,dir:i===0?1:-1,
+        omega:i===0?.080:.077,paint:i===0?"#c65135":"#f2dfbe",
+      })):[{cx:bayCenter[0],cz:bayCenter[1],rx:360,rz:250,phase:2.45,dir:1,omega:.080,paint:"#c65135"}];
+      const patrols=[...coastalCenters,{
+        cx:majorAirport.center[0],cz:majorAirport.center[2],rx:475,rz:365,phase:0,dir:1,omega:.069,paint:"#b8433d",
+      }].map(patrol=>{
+        let alt=Math.max(t.settings.water+72,majorAirport.center[1]+35);
+        for(let i=0;i<36;i++){
+          const a=i/36*Math.PI*2,x=patrol.cx+patrol.rx*Math.cos(a),z=patrol.cz+patrol.rz*Math.sin(a);
+          alt=Math.max(alt,t.surface(x,z)+59);
+          const roof=region?.sites.find(site=>Math.abs(site.origin[0]-x)<50&&Math.abs(site.origin[2]-z)<50);
+          if(roof){
+            const shape=region!.models[roof.model];
+            alt=Math.max(alt,roof.origin[1]+(shape.floors??1)*3.65+36);
+          }
+        }
+        return {...patrol,alt};
+      });
       const rescueBatch=await vehicles.createModelBatch("helicopter",VEHICLE_SEEDS.helicopter[0],{
         matrices:[
           airportAircraftMatrix(IDENTITY,{position:rescueStand,yaw:rescueYaw,pitch:0,bank:0}),
-          orbitPose(rescueOrbit,0),
+          ...patrols.map(patrol=>airportAircraftMatrix(IDENTITY,orbitPose(patrol,0))),
         ],
+        paints:["#b8433d",...patrols.map(patrol=>patrol.paint)],
       });
       const airlinerFlightStart=parkedAirliners.length;
       for(const orbit of cruiseOrbits){
-        parkedAirliners.push(orbitPose(orbit,0));
+        parkedAirliners.push(airportAircraftMatrix(IDENTITY,orbitPose(orbit,0)));
         airlinerPaints.push(orbit.paint);
       }
       const islandBatch=parkedIslandPlanes.length
@@ -611,22 +721,21 @@ export class WorldRenderer {
           paints:airlinerPaints,
         })
         :undefined;
-      if(rescueBatch||(islandBatch&&islandFlightOffsets.length)||(airlinerBatch&&cruiseOrbits.length)){
+      if(rescueBatch||(islandBatch&&passenger)||airlinerBatch){
         const epoch=performance.now()/1000;
+        if(rescueBatch)this.trackHelicopter=now=>orbitPose(patrols[0],now-epoch);
+        const scheduled=islandBatch&&passenger
+          ?(now:number)=>passenger.sample(now-epoch+5):undefined;
+        if(scheduled)this.passengerFlight=now=>scheduled(now).status;
         this.updateAircraft=now=>{
           const elapsed=now-epoch;
-          if(rescueBatch)vehicles.setInstancePose(rescueBatch,1,orbitPose(rescueOrbit,elapsed));
-          if(islandBatch){
-            for(let i=0;i<islandFlightOffsets.length;i++){
-              const pose=airportFlightPose(airports,elapsed+islandFlightOffsets[i]);
-              if(pose)vehicles.setInstancePose(islandBatch,islandFlightStart+i,airportAircraftMatrix(IDENTITY,pose));
-            }
+          if(rescueBatch)patrols.forEach((patrol,i)=>
+            vehicles.setInstancePose(rescueBatch,i+1,airportAircraftMatrix(IDENTITY,orbitPose(patrol,elapsed))));
+          if(islandBatch&&scheduled){
+            vehicles.setInstancePose(islandBatch,islandFlightSlot,airportAircraftMatrix(IDENTITY,scheduled(now).pose));
           }
-          if(airlinerBatch){
-            for(let i=0;i<cruiseOrbits.length;i++){
-              vehicles.setInstancePose(airlinerBatch,airlinerFlightStart+i,orbitPose(cruiseOrbits[i],elapsed));
-            }
-          }
+          if(airlinerBatch)cruiseOrbits.forEach((orbit,i)=>
+            vehicles.setInstancePose(airlinerBatch,airlinerFlightStart+i,airportAircraftMatrix(IDENTITY,orbitPose(orbit,elapsed))));
         };
       }
     }
@@ -689,6 +798,21 @@ export class WorldRenderer {
         junction=>this.capeTraffic?.junctionOccupied(junction)??false,
         (road,forward,lane)=>this.capeTraffic?.vehiclesOnLane(road,forward,lane)??[],
         (head,seconds,turn)=>(this.capeTraffic?.signals?.vehicleColor??signalColor)(head,seconds,turn));
+      const traffic=capeTrafficService(region,(x,z)=>t.surface(x,z),motorway?.junctionOccupied,motorway?.vehiclesOnLane,
+        motorway?.signalRequests,world.settings.seed);
+      type CityCars=NonNullable<typeof traffic>["cars"];
+      const grouped=new Map<string,{kind:VehicleKind;seed:number;paintable:boolean;cars:CityCars}>();
+      traffic?.cars.forEach((car,index)=>{
+        const kind=car.kind==="sedan"||car.kind==="wagon"?resolvePassengerKind(car.kind,index):car.kind;
+        const seed=pickVehicleSeed(kind,index),key=`${kind}:${seed}`;
+        let bucket=grouped.get(key);
+        if(!bucket){
+          const paintable=car.kind==="sedan"||car.kind==="wagon"||car.kind==="van"||car.kind==="boxTruck"||car.kind==="scooter";
+          bucket={kind,seed,paintable,cars:[]};grouped.set(key,bucket);
+        }
+        bucket.cars.push(car);
+      });
+      const sharedRoadBatches=new Map<string,VehicleModelBatch>();
       if(motorway){
         this.motorwayTraffic=motorway;
         const capacity=48;
@@ -700,11 +824,16 @@ export class WorldRenderer {
           motorwaySpecs.push({kind,seed,part:"body"});
         for(const seed of VEHICLE_SEEDS.tractor)motorwaySpecs.push({kind:"tractor",seed,part:"tractor"});
         for(const seed of VEHICLE_SEEDS.trailer)motorwaySpecs.push({kind:"trailer",seed,part:"trailer"});
-        type MotorwayBatch={batch:VehicleModelBatch;part:"body"|"tractor"|"trailer";slot:number;brakeSlot:number};
+        type MotorwayBatch={batch:VehicleModelBatch;part:"body"|"tractor"|"trailer";cityCount:number;slot:number;owners:MotorwayVehicle[]};
         const streams=new Map<string,MotorwayBatch>();
         for(const spec of motorwaySpecs){
-          const group=await vehicles.createModelBatch(spec.kind,spec.seed,{capacity,brakeLights:true,animateWheels:true});
-          if(group)streams.set(`${spec.kind}:${spec.seed}`,{batch:group,part:spec.part,slot:0,brakeSlot:0});
+          const key=`${spec.kind}:${spec.seed}`,cityCount=grouped.get(key)?.cars.length??0;
+          const group=await vehicles.createModelBatch(spec.kind,spec.seed,{
+            capacity:cityCount+capacity,glassCapacity:capacity,trafficLights:true,animateWheels:true,
+          });
+          if(!group)continue;
+          streams.set(key,{batch:group,part:spec.part,cityCount,slot:0,owners:[]});
+          if(cityCount)sharedRoadBatches.set(key,group);
         }
         const assignments=new WeakMap<MotorwayVehicle,{bodyKey?:string;tractorKey?:string;trailerKey?:string}>();
         let nextVariant=0;
@@ -728,39 +857,49 @@ export class WorldRenderer {
           return assigned;
         };
         for(const car of motorway.cars)assignMotorway(car);
+        const retained=new Set<MotorwayVehicle>();
         this.updateMotorwayTraffic=(eye,outside,rider,showRider)=>{
           const visible:{car:MotorwayVehicle;distance:number}[]=[];
           for(const car of motorway.cars){
             if(car===rider?!showRider:!car.active)continue;
             const [x,y,z]=motorway.point(car),distance=(x-eye[0])**2+(y-eye[1])**2+(z-eye[2])**2;
             // Leave room for near vehicle shadows at the edge of frame.
-            if(distance<=1800**2&&(distance<=120**2||!outside(x,y+1,z,24)))visible.push({car,distance});
+            const renderRange=retained.has(car)?2850:2500;
+            if(distance<=renderRange**2&&(distance<=120**2||!outside(x,y+1,z,30)))visible.push({car,distance});
           }
+          retained.clear();
+          for(const {car} of visible)retained.add(car);
           visible.sort((a,b)=>Number(b.car===rider)-Number(a.car===rider)||a.distance-b.distance);
-          for(const s of streams.values())s.slot=s.brakeSlot=0;
-          const place=(s:MotorwayBatch,car:MotorwayVehicle,paint:readonly number[])=>{
+          const now=performance.now()/1000;
+          for(const s of streams.values())s.slot=0;
+          const place=(s:MotorwayBatch,car:MotorwayVehicle,paint:readonly number[],direction:TurnSignal|undefined)=>{
             if(s.slot>=capacity)return;
-            const pose=motorway.matrix(car,s.part);
-            vehicles.writeDynamicSlot(s.batch,s.slot++,pose,paint,motorway.wheelMotion(car,s.part));
-            if(car.braking&&s.batch.brake)setInstance(s.batch.brake.mesh,s.brakeSlot++,pose,brakeWhite);
+            // City vehicles fill a fixed prefix in the opaque batch. The motorway's glass has independent slots.
+            const slot=s.slot++,index=s.cityCount+slot,pose=motorway.matrix(car,s.part),motion=motorway.wheelMotion(car,s.part);
+            this.gatherReflections?.vehicle(pose,s.batch.asset,paint);
+            if(s.owners[slot]===car){
+              vehicles.setInstancePose(s.batch,index,pose,undefined,motion,slot);
+              vehicles.setTrafficLamps(s.batch,index,car.braking,direction);
+            }else{
+              vehicles.writeDynamicSlot(s.batch,index,pose,paint,motion,car.braking,direction,slot);
+              s.owners[slot]=car;
+            }
           };
-          for(const {car} of visible){
+          for(const {car,distance} of visible){
+            const direction=distance<=230**2?signals.visible(car,motorway.turnSignal(car),now):undefined;
             const assigned=assignMotorway(car);
             const paint=colors[car.tint%colors.length];
             if(assigned.bodyKey){
               const s=streams.get(assigned.bodyKey);
-              if(s)place(s,car,paint);
+              if(s)place(s,car,paint,direction);
             }else{
               const tractor=assigned.tractorKey?streams.get(assigned.tractorKey):undefined;
-              if(tractor)place(tractor,car,paint);
+              if(tractor)place(tractor,car,paint,direction);
               const trailer=assigned.trailerKey?streams.get(assigned.trailerKey):undefined;
-              if(trailer)place(trailer,car,trailerColors[car.tint%trailerColors.length]);
+              if(trailer)place(trailer,car,trailerColors[car.tint%trailerColors.length],direction);
             }
           }
-          for(const s of streams.values()){
-            resizeVehicleBatch(s.batch,s.slot);
-            resizeSlot(s.batch.brake,s.brakeSlot);
-          }
+          for(const s of streams.values())resizeVehicleBatch(s.batch,s.cityCount+s.slot,s.slot);
         };
         this.headlampSources.push((eye,outside,out,rider)=>{
           const maxDistSq=vehicleBeamVisibilityDistance**2;
@@ -778,61 +917,123 @@ export class WorldRenderer {
           }
         });
       }
-      const traffic=capeTrafficService(region,(x,z)=>t.surface(x,z),motorway?.junctionOccupied,motorway?.vehiclesOnLane,
-        motorway?.signalRequests);
       if(traffic){
         this.capeTraffic=traffic;
-        const grouped=new Map<string,{kind:VehicleKind;seed:number;paintable:boolean;cars:typeof traffic.cars}>();
-        traffic.cars.forEach((car,index)=>{
-          const resolved:VehicleKind=
-            car.kind==="sedan"||car.kind==="wagon"?resolvePassengerKind(car.kind,index):car.kind;
-          const seed=pickVehicleSeed(resolved,index);
-          const paintable=car.kind==="sedan"||car.kind==="wagon"||car.kind==="van"||car.kind==="boxTruck"||car.kind==="scooter";
-          const key=`${resolved}:${seed}`;
-          let bucket=grouped.get(key);
-          if(!bucket){
-            bucket={kind:resolved,seed,paintable,cars:[]};
-            grouped.set(key,bucket);
-          }
-          bucket.cars.push(car);
-        });
         const streams:{kind:VehicleKind;batch:VehicleModelBatch;cars:typeof traffic.cars;
-          poses:Float32Array[];changed:{edge:number;d:number;turning:boolean}[]}[]=[];
-        for(const {kind,seed,paintable,cars} of grouped.values()){
+          poses:Float32Array[];paints:number[][];changed:{edge:number;d:number;turning:boolean}[]}[]=[];
+        for(const [key,{kind,seed,paintable,cars}] of grouped){
           const poses=cars.map(traffic.matrix);
-          const group=await vehicles.createModelBatch(kind,seed,{
+          const shared=sharedRoadBatches.get(key);
+          const group=shared?{...shared,glass:await vehicles.createGlassBatch(shared.asset,poses)}:await vehicles.createModelBatch(kind,seed,{
             matrices:poses,
             paints:paintable?cars.map(c=>c.paint):undefined,
-            brakeLights:true,
+            trafficLights:true,
             animateWheels:true,
           });
-          if(group)streams.push({kind,batch:group,cars,poses,changed:cars.map(()=>({edge:-1,d:-Infinity,turning:false}))});
+          if(!group)continue;
+          if(shared){
+            const defaultPaint=vehicles.paintRgba(shared.asset.defaultPaint);
+            cars.forEach((car,index)=>vehicles.writeDynamicSlot(group,index,poses[index],paintable?vehicles.paintRgba(car.paint):defaultPaint));
+            resizeVehicleBatch(group,cars.length);
+            sharedVariants++;
+            sharedMeshes+=1+Number(!!shared.paint)+shared.wheels.reduce((count,wheel)=>count+1+Number(!!wheel.caliper),0);
+          }
+          streams.push({kind,batch:group,cars,poses,paints:cars.map(car=>rgb(paintable?car.paint:group.asset.defaultPaint)),
+            changed:cars.map(()=>({edge:-1,d:-Infinity,turning:false}))});
         }
         const walkers=traffic.pedestrians;
-        type WalkerPart=Parameters<typeof crossingWalkerMesh>[0];
-        const figures=new Map<WalkerPart,{batch:Batch;count:number}>();
-        const sidewalkFloor=walkers&&walkGrid?.surveyed?walkFromGrid(walkGrid.surveyed,true):undefined;
-        if(walkers)for(const part of ["head","coat","arm","leg"] as const){
-          const capacity=walkers.capacity*(part==="arm"||part==="leg"?2:1);
-          const mesh=await batch(crossingWalkerMesh(part),"roads","#ffffff",[],undefined,true,true,capacity);
-          if(mesh)figures.set(part,{batch:this.batches.at(-1)!,count:0});
+        const taxi=cab=hotel&&walkers?await quayCab(vehicles,hotel.taxiPose):undefined;
+        const contacts=hotel&&walkers?await quayContacts(hotel,scene,batch):undefined;
+        if(contacts)this.signTextures.push(contacts.tex);
+        const updateCase=hotel&&walkers?await rollingCase(hotel,batch):undefined;
+        type HumanMap={view:GPUTextureView};
+        const humanMaps=new Map<string,Promise<HumanMap>>();
+        let humanSampler:GPUSampler|undefined;
+        const textureManager=(scene.getEngine() as unknown as {textureManager:{
+          load(url:string,options:{srgb:boolean;generateMipmaps:boolean}):Promise<HumanMap>;
+        }}).textureManager;
+        function loadHumanMap(url:string|undefined,srgb:boolean){
+          if(!url)return;
+          let pending=humanMaps.get(url);
+          if(!pending){
+            pending=retryAsset(()=>textureManager.load(url,{srgb,generateMipmaps:true}));
+            humanMaps.set(url,pending);
+          }
+          return pending;
         }
+        const population=walkers&&hotel?{capacity:walkers.capacity+hotel.actors.length,walkers:[...walkers.walkers,...hotel.actors]}:walkers;
+        const figures=population?await humanCrowdBatches(population,async(geometry,capacity,surface)=>{
+          const [colorMap,finishMap]=await Promise.all([
+            loadHumanMap(surface.texture,true),loadHumanMap(surface.finishTexture,false),
+          ]);
+          const created:Batch[]=[];
+          const mesh=await batch(geometry,"roads","#ffffff",[],undefined,!surface.cutout,true,capacity,created);
+          if(!mesh)return;
+          if(!current()||this.disposed){mesh.destroy();return;}
+          this.batches.push(created[0]);
+          const material=mesh.getMaterial() as {
+            setRoughness(value:number):void;setAlbedoTexture(view:GPUTextureView):void;
+            setNormalTexture(view:GPUTextureView):void;setTextureSampler(sampler:GPUSampler):void;
+          };
+          material.setRoughness(surface.roughness);
+          if(colorMap||finishMap){
+            if(colorMap)material.setAlbedoTexture(colorMap.view);
+            if(finishMap)material.setNormalTexture(finishMap.view);
+            humanSampler??=scene.getEngine().getDevice().createSampler({
+              addressModeU:"repeat",addressModeV:"repeat",magFilter:"linear",minFilter:"linear",mipmapFilter:"linear",
+            });
+            material.setTextureSampler(humanSampler);
+            const textured=mesh as InstancedMesh&{refreshMaterialBindings():void;setAlphaCutoff(value:number):void};
+            if(surface.cutout)textured.setAlphaCutoff(.35);
+            textured.refreshMaterialBindings();
+          }
+          return created[0];
+        },(figure,slot,matrix,color)=>setInstance(figure.mesh,slot,matrix,color),resizeSlot,report,()=>current()&&!this.disposed).catch(error=>{
+          console.warn("Obala Humans API:",error);
+          traffic.disablePedestrians();
+          report?.({task:"pedestrians",done:true,detail:"Model pešaka nije učitan"});
+        }):undefined;
+        if(!current()){this.destroy();return false;}
+        const sidewalkFloor=figures&&walkGrid?.surveyed?walkFromGrid(walkGrid.surveyed,true,96):undefined;
+        const nearby:{person:NonNullable<typeof walkers>["walkers"][number];floor:number;distance:number}[]=[];
         this.updateCapeTraffic=(now,eye,target,onFoot,outside)=>{
           traffic.tick(now,onFoot?eye:undefined,onFoot?target:undefined);
-          for(const figure of figures.values())figure.count=0;
-          for(const person of walkers?.walkers??[]){
-            const [x,y,z]=person.position;
-            if((x-eye[0])**2+(y-eye[1])**2+(z-eye[2])**2>240**2||outside(x,y+.9,z,2))continue;
-            const floor=sidewalkFloor?.(x,z,y)||t.surface(x,z)+.035;
-            drawCrossingWalker(person,floor,(part,m,tint)=>{
-              const figure=figures.get(part);
-              if(figure)setInstance(figure.batch.mesh,figure.count++,m,tint);
-            });
+          if(figures&&walkers){
+            figures.begin();
+            nearby.length=0;
+            const atHotel=hotel&&Math.hypot(eye[0]-hotel.site.origin[0],eye[2]-hotel.site.origin[2])<415;
+            if(atHotel){
+              hotel.step(this.hotelTourSeconds??now);taxi?.update(hotel.taxiPose,hotel.motion);
+              const door=hotel.point(0,0,0),p=hotel.guest.position;
+              if(Math.hypot(p[0]-door[0],p[2]-door[2])<5){
+                const last=this.hotelVisitor?.position;
+                if(!last||Math.hypot(p[0]-last[0],p[2]-last[2])>.12){
+                  this.hotelVisitor={id:hotel.id,position:p};this.hotelDoorMoved=true;
+                }
+              }else if(this.hotelVisitor){this.hotelVisitor=undefined;this.hotelDoorMoved=true;}
+              if(taxi)this.gatherReflections?.vehicle(hotel.taxiPose,taxi.asset,[.87,.65,.27]);
+            }
+            else if(this.hotelVisitor){this.hotelVisitor=undefined;this.hotelDoorMoved=true;}
+            for(let i=atHotel?-hotel.actors.length:0;i<walkers.walkers.length;i++){
+              const person=i<0?hotel!.actors[-i-1]:walkers.walkers[i];
+              if(i===-1&&!hotel!.motion.visible)continue;
+              const [x,y,z]=person.position;
+              const distanceSquared=(x-eye[0])**2+(y-eye[1])**2+(z-eye[2])**2;
+              const visible=distanceSquared<=210**2&&!outside(x,y+.9,z,2);
+              const reflection=this.gatherReflections?.within(x,y,z);
+              if(!visible&&!reflection)continue;
+              const floor=i<0?y:(sidewalkFloor?.(x,z,y)||t.surface(x,z)+.035);
+              if(reflection)this.gatherReflections?.person(x,floor,z,-person.heading,figures.appearance(person.variant));
+              if(!visible)continue;
+              if(distanceSquared<=HUMAN_DETAIL_DISTANCE**2)nearby.push({person,floor,distance:distanceSquared});
+              else figures.draw(person,floor,distanceSquared,now);
+            }
+            nearby.sort((a,b)=>a.distance-b.distance);
+            for(const {person,floor,distance} of nearby)figures.draw(person,floor,distance,now);
+            figures.end();
+            if(atHotel){updateCase?.();contacts?.update();}
           }
-          for(const figure of figures.values())resizeSlot(figure.batch,figure.count);
-          for(const {batch:group,cars,poses,changed} of streams){
-            const brake=group.brake;
-            let brakeSlot=0;
+          for(const {batch:group,cars,poses,paints,changed} of streams){
             cars.forEach((car,i)=>{
               const old=changed[i];
               if(old.edge!==car.edge||old.turning!==car.turning||Math.abs(old.d-car.d)>=.018){
@@ -840,9 +1041,12 @@ export class WorldRenderer {
                 poses[i]=traffic.matrix(car);
                 vehicles.setInstancePose(group,i,poses[i],undefined,traffic.wheelMotion(car));
               }
-              if(car.braking&&brake)setInstance(brake.mesh,brakeSlot++,poses[i],brakeWhite);
+              const pose=poses[i];
+              this.gatherReflections?.vehicle(pose,group.asset,paints[i]);
+              const near=(pose[12]-eye[0])**2+(pose[13]-eye[1])**2+(pose[14]-eye[2])**2<=230**2;
+              const direction=near?signals.visible(car,traffic.turnSignal(car),now):undefined;
+              vehicles.setTrafficLamps(group,i,car.braking,direction);
             });
-            resizeSlot(brake,brakeSlot);
           }
         };
         this.headlampSources.push((eye,outside,out)=>{
@@ -857,6 +1061,9 @@ export class WorldRenderer {
       }
       this.vehicleMaterials?.setLights(this.time!=="day");
       vehicles.setLightsOn(this.time!=="day");
+      void createForestWildlife(scene,world,t,()=>current()&&!this.disposed)
+        .then(ctrl=>{if(ctrl&&current()&&!this.disposed)this.wildlife=ctrl;else ctrl?.destroy();})
+        .catch(error=>console.warn("Obala Animals API:",error));
       const lines=cityBusLines(region);
       if(lines.length){
         const services=lines.flatMap(line=>{
@@ -867,13 +1074,12 @@ export class WorldRenderer {
         const busPoses=services.map(({bus,delay})=>bus.matrix(bus.position(delay)));
         const fleet=await vehicles.createModelBatch("bus",VEHICLE_SEEDS.bus[0],{
           matrices:busPoses,
-          brakeLights:true,
+          trafficLights:true,
           animateWheels:true,
         });
         if(fleet){
+          const paint=rgb(fleet.asset.defaultPaint);
           this.updateBus=now=>{
-            const brake=fleet.brake;
-            let brakeSlot=0;
             services.forEach((service,i)=>{
               const {bus,delay}=service,time=now-epoch+delay,d=bus.position(time);
               if(Math.abs(d-service.last)>=.04){
@@ -882,16 +1088,13 @@ export class WorldRenderer {
                 busPoses[i]=bus.matrix(d);
                 vehicles.setInstancePose(fleet,i,busPoses[i],undefined,{distance:service.distance,curvature:bus.curvature(d)});
               }
-              if(brake){
-                const previous=bus.position(time-.1);
-                const recent=(d-previous+bus.length)%bus.length;
-                const earlier=(previous-bus.position(time-.2)+bus.length)%bus.length;
-                if(recent<.012||earlier-recent>.0065){
-                  setInstance(brake.mesh,brakeSlot++,busPoses[i],brakeWhite);
-                }
-              }
+              this.gatherReflections?.vehicle(busPoses[i],fleet.asset,paint);
+              const previous=bus.position(time-.1);
+              const recent=(d-previous+bus.length)%bus.length;
+              const earlier=(previous-bus.position(time-.2)+bus.length)%bus.length;
+              const braking=recent<.012||earlier-recent>.0065;
+              vehicles.setTrafficLamps(fleet,i,braking,signals.visible(service,bus.turnSignal(d),now));
             });
-            resizeSlot(brake,brakeSlot);
           };
           this.headlampSources.push((eye,outside,out)=>{
             const maxDistSq=vehicleBeamVisibilityDistance**2;
@@ -912,57 +1115,50 @@ export class WorldRenderer {
       }
     }
     const ferry=world.region?.ferry;
+    const seaLevel=ferry?.water??t.settings.water;
+    // Collect all road & rail bridge spans over water with actual underside air-draft clearance.
+    type BridgeSpan={a:V3;b:V3;halfWidth:number;clearance:number};
+    const bridgeSpans:BridgeSpan[]=[];
+    for(const road of world.region?.roads??[]){
+      for(const [start,end] of road.bridges??[]){
+        for(let i=Math.max(1,start);i<=Math.min(road.points.length-1,end);i++){
+          const a=road.points[i-1],b=road.points[i];
+          bridgeSpans.push({a,b,halfWidth:road.width/2,clearance:Math.min(a[1],b[1])-seaLevel-1.4});
+        }
+      }
+    }
+    for(const line of world.region?.islandRail?.lines??[]){
+      for(let i=1;i<line.points.length;i++){
+        const a=line.points[i-1],b=line.points[i];
+        const mx=(a[0]+b[0])*.5,mz=(a[2]+b[2])*.5;
+        if(t.surface(mx,mz)<seaLevel-.5){
+          bridgeSpans.push({a,b,halfWidth:6,clearance:Math.min(a[1],b[1])-seaLevel-1.4});
+        }
+      }
+    }
+    const bridgeBlocks=(x:number,z:number,beam:number,airDraft:number)=>{
+      for(const s of bridgeSpans){
+        if(s.clearance>=airDraft)continue;
+        if(segment(x,z,s.a,s.b).distance<s.halfWidth+beam)return true;
+      }
+      return false;
+    };
+    const openWaterAt=(x:number,z:number,minDepth:number,beam:number,airDraft:number)=>{
+      if(x<WEST+80||x>EAST-80||z<NORTH+80||z>SOUTH-80)return false;
+      if(t.surface(x,z)>seaLevel-minDepth||t.landscape.waterAt(x,z)>seaLevel+.2)return false;
+      return !bridgeBlocks(x,z,beam,airDraft);
+    };
+    const writeVessel=(group:VehicleModelBatch,slot:number,x:number,y:number,z:number,heading:number,mat:Float32Array)=>{
+      const c=Math.cos(heading),s=Math.sin(heading);
+      mat[0]=c;mat[2]=s;mat[8]=-s;mat[10]=c;
+      mat[12]=x;mat[13]=y;mat[14]=z;
+      vehicles.setInstancePose(group,slot,mat);
+    };
     if(ferry){
       const ferryBatch=await vehicles.createModelBatch("touristShip",VEHICLE_SEEDS.touristShip[0],{
         matrices:[IDENTITY],
       });
-      // Collect all road & rail bridge spans over water with actual underside air-draft clearance.
-      type BridgeSpan={a:V3;b:V3;halfWidth:number;clearance:number};
-      const bridgeSpans:BridgeSpan[]=[];
-      for(const road of world.region?.roads??[]){
-        for(const [start,end] of road.bridges??[]){
-          for(let i=Math.max(1,start);i<=Math.min(road.points.length-1,end);i++){
-            const a=road.points[i-1],b=road.points[i];
-            bridgeSpans.push({a,b,halfWidth:road.width/2,clearance:Math.min(a[1],b[1])-ferry.water-1.4});
-          }
-        }
-      }
-      for(const line of world.region?.islandRail?.lines??[]){
-        for(let i=1;i<line.points.length;i++){
-          const a=line.points[i-1],b=line.points[i];
-          const mx=(a[0]+b[0])*.5,mz=(a[2]+b[2])*.5;
-          if(t.surface(mx,mz)<ferry.water-.5){
-            bridgeSpans.push({a,b,halfWidth:6,clearance:Math.min(a[1],b[1])-ferry.water-1.4});
-          }
-        }
-      }
-      const bridgeBlocks=(x:number,z:number,beam:number,airDraft:number)=>{
-        for(const s of bridgeSpans){
-          if(s.clearance>=airDraft)continue;
-          if(segment(x,z,s.a,s.b).distance<s.halfWidth+beam)return true;
-        }
-        return false;
-      };
-      const openWaterAt=(x:number,z:number,minDepth:number,beam:number,airDraft:number)=>{
-        if(x<WEST+80||x>EAST-80||z<NORTH+80||z>SOUTH-80)return false;
-        if(t.surface(x,z)>ferry.water-minDepth||t.landscape.waterAt(x,z)>ferry.water+.2)return false;
-        return !bridgeBlocks(x,z,beam,airDraft);
-      };
-      // Verify unobstructed open-sea exit to map boundary so large cargo vessels never spawn in enclosed bays.
-      const reachesOpenSea=(x:number,z:number,minDepth:number,beam:number,airDraft:number)=>{
-        const dirs:[number,number][]=[[1,0],[-1,0],[0,1],[0,-1],[.707,.707],[-.707,.707],[.707,-.707],[-.707,-.707]];
-        for(const [dx,dz] of dirs){
-          let clear=true;
-          for(let d=120;;d+=140){
-            const px=x+dx*d,pz=z+dz*d;
-            if(px<=WEST+90||px>=EAST-90||pz<=NORTH+90||pz>=SOUTH-90)break;
-            if(t.surface(px,pz)>ferry.water-minDepth||t.landscape.waterAt(px,pz)>ferry.water+.2||
-               bridgeBlocks(px,pz,beam,airDraft)){clear=false;break;}
-          }
-          if(clear)return true;
-        }
-        return false;
-      };
+      if(ferryBatch)this.reflectedFerry=ferryReflection(ferryBatch.asset,vehicles.paintRgba(ferryBatch.asset.defaultPaint));
       const [fa,fb]=ferry.terminals.map(term=>term.berth);
       const fairwayLen=Math.hypot(fb[0]-fa[0],fb[2]-fa[2])||1;
       const fdx=(fb[0]-fa[0])/fairwayLen,fdz=(fb[2]-fa[2])/fairwayLen;
@@ -998,53 +1194,6 @@ export class WorldRenderer {
         carFerryLoop=boatLoop(lateral,.53,90,35,3.1,14,8,4.8,1.3,1);
         if(carFerryLoop)break;
       }
-      // Cargo ships (14 m air-draft, 38 m length) cruise ONLY along one-way open-ocean shipping lanes
-      // outside enclosed bays and well clear of all bridges, never reversing or flipping 180°.
-      type ShippingLane={a:[number,number];b:[number,number];speed:number;phase:number};
-      const cargoShipLanes:ShippingLane[]=[];
-      const laneCandidates:{a:[number,number];b:[number,number]}[]=[];
-      for(const inset of [520,860,1240,1650]){
-        laneCandidates.push(
-          {a:[WEST+600,SOUTH-inset],b:[EAST-600,SOUTH-inset]},
-          {a:[EAST-600,SOUTH-inset-220],b:[WEST+600,SOUTH-inset-220]},
-          {a:[WEST+inset,SOUTH-600],b:[WEST+inset,NORTH+600]},
-          {a:[EAST-inset,NORTH+600],b:[EAST-inset,SOUTH-600]},
-          {a:[EAST-600,NORTH+inset],b:[WEST+600,NORTH+inset]},
-        );
-      }
-      const validOpenSeaLane=(a:[number,number],b:[number,number])=>{
-        const len=Math.hypot(b[0]-a[0],b[1]-a[1]);
-        if(len<2400)return false;
-        const steps=Math.ceil(len/90);
-        const lnx=-(b[1]-a[1])/len,lnz=(b[0]-a[0])/len;
-        for(let i=0;i<=steps;i++){
-          const f=i/steps,cx=a[0]+(b[0]-a[0])*f,cz=a[1]+(b[1]-a[1])*f;
-          for(const s of [-36,0,36]){
-            if(!openWaterAt(cx+lnx*s,cz+lnz*s,5.0,42,18))return false;
-          }
-        }
-        const mid:[number,number]=[(a[0]+b[0])*.5,(a[1]+b[1])*.5];
-        return reachesOpenSea(a[0],a[1],5.0,42,18)&&reachesOpenSea(mid[0],mid[1],5.0,42,18)&&reachesOpenSea(b[0],b[1],5.0,42,18);
-      };
-      for(const cand of laneCandidates){
-        if(cargoShipLanes.length>=2)break;
-        if(validOpenSeaLane(cand.a,cand.b)){
-          cargoShipLanes.push({a:cand.a,b:cand.b,speed:3.8+cargoShipLanes.length*.45,phase:.28+cargoShipLanes.length*.42});
-        }
-      }
-      let cargoLoop:BoatLoop|undefined;
-      if(!cargoShipLanes.length){
-        // Some coastlines have clear offshore water without a map-wide straight lane.
-        cargoLoopSearch: for(const lateral of [440,-440,620,-620,820,-820,1120,-1120,1460,-1460]){
-          for(const fraction of [1,.5,1.5,2,2.75,0,-.5]){
-            const loop=boatLoop(lateral,fraction,420,140,4,36,16,5.3,1.3,1);
-            if(loop&&reachesOpenSea(loop.cx,loop.cz,4,36,16)){
-              cargoLoop=loop;
-              break cargoLoopSearch;
-            }
-          }
-        }
-      }
       const bayBoatBatch=bayBoatLoops.length
         ?await vehicles.createModelBatch("bayBoat",VEHICLE_SEEDS.bayBoat[0],{
           matrices:bayBoatLoops.map(()=>IDENTITY),
@@ -1054,22 +1203,7 @@ export class WorldRenderer {
       const carFerryBatch=carFerryLoop
         ?await vehicles.createModelBatch("carFerry",VEHICLE_SEEDS.carFerry[0],{matrices:[IDENTITY]})
         :undefined;
-      const cargoCount=cargoShipLanes.length+Number(!!cargoLoop);
-      const cargoBatch=cargoCount
-        ?await vehicles.createModelBatch("cargoShip",VEHICLE_SEEDS.cargoShip[0],{
-          matrices:Array.from({length:cargoCount},()=>IDENTITY),
-          paints:["#243d54","#6e3028"].slice(0,cargoCount),
-        })
-        :undefined;
-      const writeVessel=(group:VehicleModelBatch,slot:number,x:number,y:number,z:number,heading:number,mat:Float32Array)=>{
-        const c=Math.cos(heading),s=Math.sin(heading);
-        mat[0]=c;mat[1]=0;mat[2]=s;mat[3]=0;
-        mat[4]=0;mat[5]=1;mat[6]=0;mat[7]=0;
-        mat[8]=-s;mat[9]=0;mat[10]=c;mat[11]=0;
-        mat[12]=x;mat[13]=y;mat[14]=z;mat[15]=1;
-        vehicles.setInstancePose(group,slot,mat);
-      };
-      if(ferryBatch||bayBoatBatch||carFerryBatch||cargoBatch){
+      if(ferryBatch||bayBoatBatch||carFerryBatch){
         const vesselTransform=IDENTITY.slice();
         const writeBoatLoop=(batch:VehicleModelBatch,slot:number,b:BoatLoop,seconds:number)=>{
           const ang=b.phase+b.dir*b.omega*seconds,ca=Math.cos(ang),sa=Math.sin(ang);
@@ -1082,7 +1216,7 @@ export class WorldRenderer {
         };
         this.updateFerry=seconds=>{
           if(ferryBatch){
-            const {point,yaw,period,half}=ferryPose(ferry,seconds);
+            const {point,yaw,period,half}=ferryPose(ferry,seconds,this.windStrength);
             const clock=((seconds%period)+period)%period;
             const reverse=clock>=half,phase=clock-(reverse?half:0);
             // Smoothly swing heading during dock dwell rather than snapping 180° in a single frame.
@@ -1090,24 +1224,47 @@ export class WorldRenderer {
             const smoothSwing=swing*swing*(3-2*swing);
             const heading=reverse?yaw+Math.PI*smoothSwing:yaw+Math.PI*(1-smoothSwing);
             writeVessel(ferryBatch,0,point[0],point[1],point[2],heading,vesselTransform);
+            this.reflectedFerry?.matrix.set(vesselTransform);
           }
           if(bayBoatBatch){
             bayBoatLoops.forEach((loop,i)=>writeBoatLoop(bayBoatBatch,i,loop,seconds));
           }
           if(carFerryBatch&&carFerryLoop)writeBoatLoop(carFerryBatch,0,carFerryLoop,seconds);
-          if(cargoBatch&&cargoLoop)writeBoatLoop(cargoBatch,0,cargoLoop,seconds);
-          if(cargoBatch){
-            for(let i=0;i<cargoShipLanes.length;i++){
-              const l=cargoShipLanes[i],dx=l.b[0]-l.a[0],dz=l.b[1]-l.a[1],len=Math.hypot(dx,dz)||1;
-              const duration=len/l.speed;
-              const f=(((seconds/duration+l.phase)%1)+1)%1;
-              const x=l.a[0]+dx*f,z=l.a[1]+dz*f;
-              const y=ferry.water+.03+.05*Math.sin(seconds*.85+i*2.1);
-              writeVessel(cargoBatch,i,x,y,z,Math.atan2(dz,dx),vesselTransform);
-            }
-          }
         };
         this.updateFerry(performance.now()/1000);
+      }
+    }
+    if(region){
+      const seaRoutes=planCoastalShipping({west:WEST,east:EAST,north:NORTH,south:SOUTH},
+        (x,z)=>openWaterAt(x,z,5.2,46,19));
+      const fleet=coastalFleet(seaRoutes);
+      const paints={tanker:["#713d36","#344d56","#774237"],cargoShip:["#243d54","#354e45"],touristShip:["#1e4f73","#247f7e"]};
+      const draft={tanker:2.7,cargoShip:1.35,touristShip:.65};
+      const batches:{kind:ShippingKind;ships:CoastalVessel[];batch:VehicleModelBatch}[]=[];
+      for(const kind of ["tanker","cargoShip","touristShip"] as const){
+        const ships=fleet.filter(ship=>ship.kind===kind);
+        if(!ships.length)continue;
+        const batch=await vehicles.createModelBatch(kind,VEHICLE_SEEDS[kind][0],{
+          matrices:ships.map(()=>IDENTITY),
+          paints:ships.map((_,i)=>paints[kind][i%paints[kind].length]),
+        });
+        if(batch)batches.push({kind,ships,batch});
+      }
+      if(batches.length){
+        const epoch=performance.now()/1000;
+        const vesselTransform=IDENTITY.slice();
+        const tanker=batches.find(group=>group.kind==="tanker")?.ships[0];
+        if(tanker)this.trackTanker=now=>{
+          const p=coastalVesselPose(tanker,now-epoch);
+          return [p.x,seaLevel+4,p.z];
+        };
+        this.updateShipping=now=>{
+          for(const {kind,ships,batch} of batches)ships.forEach((ship,i)=>{
+            const {x,z,yaw}=coastalVesselPose(ship,now-epoch);
+            writeVessel(batch,i,x,seaLevel-draft[kind]+.06*Math.sin((now-epoch)*.8+i),z,yaw,vesselTransform);
+          });
+        };
+        this.updateShipping(epoch);
       }
     }
     const facility=civicFacilities(world);
@@ -1151,7 +1308,7 @@ export class WorldRenderer {
       if(mesh)return this.batches.at(-1);
     },b=>b.mesh.setInstanceCount(this.visibleCount(b)),
     junction=>Boolean(this.capeTraffic?.junctionOccupied(junction)||this.motorwayTraffic?.junctionOccupied(junction)),
-    this.capeTraffic?.signals);
+    this.capeTraffic?.signals,region?.roads);
     const {bodies,lenses}=streetFixtures(lamps);
     if(lamps.length) {
       await batch("cube","roads","#58605e",bodies.map(p=>partMatrix(p,0)),bodies.map(p=>p.tint!),true);
@@ -1237,8 +1394,30 @@ export class WorldRenderer {
         prepareLampGlow(scene,this.roomLight,[1,0.64,0.31]);
       }
     }
-    const builtGround=terrainContact(world,t.landscape.channels);
-    for (const {tile,span} of terrainBatches(tiles)) {
+    const vehicleModelsMs=vehicles.modelPreparationMs;
+    const otherTrafficMs=performance.now()-trafficStarted-vehicleGraphicsMs-vehicleModelsMs;
+    performance.mark("obala-traffic-prepare",{detail:{vehicleModelsMs,vehicleGraphicsMs,otherTrafficMs,
+      vehicleMeshes,sharedVariants,sharedMeshes}});
+    if(!this.capeTraffic?.pedestrians)report?.({task:"pedestrians",done:true,detail:"Ova mapa nema modele pešaka"});
+    report?.({task:"traffic",done:true,detail:startupBreakdown({
+      "Modeli vozila":vehicleModelsMs,"Grafičke grupe vozila":vehicleGraphicsMs,"Oprema i ostalo":otherTrafficMs,
+    })+` · Dijeljene varijante ${sharedVariants}`});
+    report?.({task:"pavement",loaded:0,total:3,detail:terrainLod?"Detaljni i daleki teren iz paketa":"Priprema terenskih mreža"});
+    const terrainStarted=performance.now();
+    const builtGround=terrainLod?undefined:terrainContact(world,t.landscape.channels);
+    const quarryTrial=import.meta.env.DEV && this.quarryTrial && !!terrainLod && isPublishedIsland(world.settings);
+    let terrainBatchIndex=0,terrainLodMs=0,terrainMergeMs=0;
+    const groundBatches=terrainBatches(tiles);
+    for(;;){
+      const mergeStarted=performance.now();
+      const next=groundBatches.next();
+      terrainMergeMs+=performance.now()-mergeStarted;
+      if(next.done)break;
+      const {tile,span}=next.value;
+      const started=performance.now();
+      const overview=terrainLod?restoreTerrainLod(terrainLod[terrainBatchIndex],tile,span):terrainOverview(tile,span,builtGround);
+      terrainLodMs+=performance.now()-started;
+      terrainBatchIndex++;
       const ground = await batch(tile,"terrain","#ffffff");
       if (ground) {
         materials.applyLandscape(ground,this.landscape);
@@ -1246,7 +1425,6 @@ export class WorldRenderer {
         for(let i=1;i<tile.positions.length;i+=3){min=Math.min(min,tile.positions[i]);max=Math.max(max,tile.positions[i]);}
         const primary=this.batches.at(-1)!;
         primary.submerged=max<this.seaLevel-.15;
-        const overview=terrainOverview(tile,span,builtGround);
         let distant:Batch|undefined;
         if(overview){
           const proxy=await batch(overview.mesh,"terrain","#ffffff");
@@ -1255,8 +1433,31 @@ export class WorldRenderer {
             distant=this.batches.at(-1)!;distant.submerged=primary.submerged;distant.culled=true;proxy.setInstanceCount(0);
           }
         }
-        this.groundDetail.add(ground,tile.positions[0],tile.positions[2],span,distant?.mesh);
-        this.groundBounds.push({batch:primary,distant,error:overview?.error??0,x:tile.positions[0]+span/2,
+        let quarry:Batch|undefined;
+        if(quarryTrial && !distant){
+          const started=performance.now();
+          const refined=refineQuarryTile(tile,span,t);
+          if(refined){
+            const mesh=await batch(refined,"terrain","#ffffff");
+            if(mesh){
+              materials.applyLandscape(mesh,this.landscape);
+              quarry=this.batches.at(-1)!;
+              quarry.submerged=primary.submerged;
+              quarry.culled=true;
+              for(let i=1;i<refined.positions.length;i+=3){
+                min=Math.min(min,refined.positions[i]);max=Math.max(max,refined.positions[i]);
+              }
+              performance.mark("obala-quarry-detail",{detail:{
+                baseTriangles:primary.triangles,trialTriangles:quarry.triangles,preparationMs:performance.now()-started,
+              }});
+            }
+          }
+        }
+        this.groundDetail.add(ground,tile.positions[0],tile.positions[2],span,(distant??quarry)?.mesh);
+        terrainDetailTrial?.track(ground);
+        if(distant)terrainDetailTrial?.track(distant.mesh);
+        if(quarry)terrainDetailTrial?.track(quarry.mesh);
+        this.groundBounds.push({batch:primary,distant,quarry,error:overview?.error??0,x:tile.positions[0]+span/2,
           y:(min+max)/2,z:tile.positions[2]+span/2,radius:Math.hypot(span,span,max-min)/2+2,halfSpan:span/2,top:max});
       }
       if (!current()) {
@@ -1264,6 +1465,9 @@ export class WorldRenderer {
         return false;
       }
     }
+    if(terrainLod && terrainLod.length!==terrainBatchIndex)throw Error("Incomplete island terrain LOD catalog");
+    performance.mark("obala-terrain-lod",{detail:{source:terrainLod?"baked":"generated",batches:terrainBatchIndex,ms:terrainLodMs}});
+    const terrainGraphicsMs=performance.now()-terrainStarted-terrainMergeMs-terrainLodMs;
     this.loadSlopes = async () => {
       for (const tile of [...tiles,...surfaces.streetBed]) {
         if (!current() || this.disposed) return;
@@ -1283,10 +1487,14 @@ export class WorldRenderer {
       this.slopeReady = true;
       this.show();
     };
+    report?.({task:"pavement",loaded:1,total:3,detail:"Površine ulica, mostova i pruga"});
+    const streetsStarted=performance.now();
     const surfaceBatches=async(name:keyof PackedSurfaces,color:string,apply?:(mesh:InstancedMesh)=>void,layer:Layer="roads",shadow=false)=>{
       for(const patch of surfaces[name]){
-        const mesh=await batch(patch,layer,color,undefined,undefined,shadow);
+        const mesh=await batch(apply?patch:surfaceGeometry(patch,false),layer,color,undefined,undefined,shadow);
         if(!mesh)continue;
+        setRoadPaintDepth(mesh,name);
+        pavementTrial?.attach(mesh,name,patch,scene.getEngine().getDevice());
         const {x,y,z,radius}=patch;
         this.pavementBounds.push({batch:this.batches.at(-1)!,x,y,z,radius,shadow,detailWidth:pavementDetailWidth(name),
           front:name==="tunnelExterior"?exteriorVisibleFrom(patch):undefined,
@@ -1321,7 +1529,7 @@ export class WorldRenderer {
       }
     });
     await surfaceBatches("sidewalkJoints","#67727a");
-    await surfaceBatches("curbs","#b6bfc3");
+    await surfaceBatches("curbs",cityCurbColor);
     await surfaceBatches("access","#c6bda7");
     await surfaceBatches("marks","#e9d9a0");
     await surfaceBatches("cityCrossings","#e5e4db");
@@ -1379,8 +1587,45 @@ export class WorldRenderer {
     await surfaceBatches("sportsPaint","#fff5de");
     await surfaceBatches("sportsStone","#a7aaa4");
     await surfaceBatches("villaPaving","#bcb8ab");
+    const streetsMs=performance.now()-streetsStarted;
+    report?.({task:"pavement",loaded:2,total:3,detail:"Voda i završni slojevi terena"});
+    const waterStarted=performance.now();
+    const elevations=world.region?quayElevations(world.region,new URLSearchParams(location.search).get("block")!=="before"):[];
+    const gardens=quayGardens(world.region,walkGrid?.surveyed?walkFromGrid(walkGrid.surveyed,true,96):undefined);
+    if(world.region){
+      const groups=districtElevations(world.region);
+      groups.forEach((group,i)=>group.push(...gardens.beds[i]));
+      elevations.push(...groups);
+      if(cityActive){
+        const fronts=cityFronts(world.region);
+        elevations.push(...fronts.groups);gardens.plants.push(...fronts.plants,...cityPocketTrees(world.region,(x,z)=>t.surface(x,z)));
+      }
+      if(avenueActive){
+        const corners=avenueFronts(world.region);
+        elevations.push(...corners.groups);
+        gardens.plants.push(...corners.plants);
+        hotel?.street.signs.push(...corners.signs);
+        avenueRoadDetail(world.region,gardens.ground);
+      }
+    }
+    if(hotel&&elevations[0]){
+      elevations[0].push(...hotel.boxes);
+      if(hotel.street.boxes.length)await batch("cube","buildings","#ffffff",hotel.street.boxes.map(quayMatrix),hotel.street.boxes.map(b=>b.tint),true);
+      await quayPaving(hotel,batch,walkGrid?.surveyed?walkFromGrid(walkGrid.surveyed,true,96):undefined,gardens.ground);
+      const sign=await lobbySigns(hotel,scene,batch);
+      if(sign)this.signTextures.push(sign);
+      if(!current()||this.disposed)return false;
+      this.hotelLamp=lobbyLight(hotel,scene);
+    }
+    const balcony=hotel&&world.region&&new URLSearchParams(location.search).get("balcony")!=="before"
+      ?await mareaBalconies(world.region,elevations,scene.getEngine().getDevice(),batch):undefined;
+    if(balcony)this.signTextures.push(balcony);
+    for(const group of elevations.map(g=>balcony?g.filter(b=>!b.balcony):g))if(group.length)
+      await batch("cube","buildings","#ffffff",group.map(quayMatrix),group.map(box=>box.tint),true);
     try{
-      this.water=await createIslandWater(scene,waterMesh,world.settings.water,waterShader);
+      const coast=world.region?quayReflectionMesh(world.region,t,surfaces,elevations):undefined;
+      this.water=await createIslandWater(scene,waterMesh,world.settings.water,waterShader,coast&&{...coast,ferry:this.reflectedFerry});
+      this.water.setSolar(this.waterSolar);
       this.lastHeight=0;
     }catch(error){
       // Devices without the optional water pipeline still render the full island.
@@ -1396,14 +1641,27 @@ export class WorldRenderer {
       }
       await batch(waterMesh,"water","#ffffff");
     }
+    const waterMs=performance.now()-waterStarted;
+    const roadFurnitureStarted=performance.now();
     if(!current()){this.destroy();return false;}
     for (const status of ["parcels", "zones", "rejected"] as const) {
       await surfaceBatches(status,status==="rejected"?"#e9655b":status==="zones"?"#e5b95c":"#7cdbcb",undefined,status);
     }
     const separateLenses=new Set([...transport.runway,...lamps.flatMap(l=>l.fixture?[l.fixture]:[])]);
-    const furniture=world.region?.furniture??[];
-    for(const page of signPages(furniture.filter(isSignPanel),scene.getEngine().getDevice())){
+    let furniture=region?.furniture??[];
+    // Published maps retain their original survey and may still carry the retired roadside signs.
+    if(region?.settlements&&!furniture.some(part=>isSignPanel(part)&&part.signFace.kind==="ledSpeed")){
+      const legacy=new Set(furniture.filter(isSignPanel)
+        .filter(part=>part.signFace.kind!=="station"&&part.id.endsWith("-face")).map(part=>part.id.slice(0,-5)));
+      furniture=[
+        ...furniture.filter(part=>!legacy.has(part.id.replace(/-(face|postd*|bracket|arm)$/,""))),
+        ...furnishMotorway(region.roads,region.settlements,t,region.regionalRoutes),
+      ];
+    }
+    const panels=[...furniture.filter(isSignPanel),...citySignPanels(fixtures)];
+    for(const page of signPages(panels,scene.getEngine().getDevice())){
       this.signTextures.push(page.texture);
+      if(page.emission)this.signTextures.push(page.emission);
       const mesh=await batch(surfaceGeometry(page.mesh,false),"roads","#ffffff",undefined,undefined,true);
       if(mesh)page.apply(mesh);
     }
@@ -1452,32 +1710,54 @@ export class WorldRenderer {
 
     }
 
+    const roadFurnitureMs=performance.now()-roadFurnitureStarted;
+    performance.mark("obala-pavement-prepare",{detail:{terrainMergeMs,terrainLodMs,terrainGraphicsMs,streetsMs,waterMs,roadFurnitureMs}});
+    report?.({task:"pavement",done:true,detail:startupBreakdown({
+      "Spajanje terena":terrainMergeMs,"Daleki teren":terrainLodMs,"Mreže i materijali terena":terrainGraphicsMs,
+      "Ulice i pruge":streetsMs,"Voda":waterMs,"Oprema":roadFurnitureMs,
+    })});
+    report?.({task:"city",detail:"Geometrija fasada, materijali i staklo"});
     if(world.region) {
-      const device=scene.getEngine().getDevice();
+      const device=this.reflectionDevice=scene.getEngine().getDevice();
+      const ground=new ReflectionGround(t,surfaces);
       this.facadeProbe=reflectionUrl?await tryBakedReflection(reflectionUrl,
-        packet=>uploadCityReflection(device,packet.field,packet.volumes)):undefined;
+        packet=>{
+          if(preparedGround)void loadReflectionGround(reflectionUrl,packet.groundUrl,ground);
+          return avenueActive?cityReflection(device,world.region!,t):uploadCityReflection(device,packet.field,packet.volumes);
+        }):undefined;
       if(!current()){this.destroy();return false;}
       this.facadeProbe??=await cityReflection(device,world.region,t);
       if(!current()){this.destroy();return false;}
-      const probe=this.facadeProbe.createView();
+      const probe=this.facadeProbe.createView();cab?.coat(probe);
+      this.localReflections=new LocalReflections(ground);
       this.vehicleMaterials?.setReflection(probe);
       const windows=windowAtlas(scene.getEngine().getDevice());
       this.curtainAtlases.set("street-glazing",windows);
-      const townGlass=this.townGlass=new TownGlass(scene,world.region,mesh=>{
+      const townGlass=this.townGlass=new TownGlass(scene,hotel?.glassRegion??world.region,mesh=>{
+        facadeGlassTrial?.track(mesh,"entry-glazing");
         const material=mesh.getMaterial() as {setRoughness(v:number):void;setMetallic(v:number):void;setEmissiveTexture(v:GPUTextureView):void;
           setAlbedoTexture(v:GPUTextureView):void;setTextureSampler(s:GPUSampler):void};
         material.setRoughness(facadeRoughness);material.setMetallic(.121);material.setEmissiveTexture(probe);
         material.setAlbedoTexture(windows.view);material.setTextureSampler(windows.sampler);
         (mesh as unknown as {refreshMaterialBindings():void}).refreshMaterialBindings();
       });
-      this.updateTown=await townRenderer(world.region,async(shape,finish,capacity,geometry)=>{
+      this.updateTown=await townRenderer(hotel?.solidRegion??world.region,async(shape,finish,capacity,geometry)=>{
         // Scanned masonry geometry already has an aperiodic color field and
         // balcony contact in its vertices. Apply the field to plain skins too.
-        const finishedGeometry=geometry&&finish===proceduralFacadeFinish&&!("tangents" in geometry)?facadeWeathering(geometry):geometry;
+        const bakedSurface=geometry&&!shape.startsWith("contact-box-");
+        const finishedGeometry=bakedSurface&&finish===proceduralFacadeFinish&&!("tangents" in geometry)?facadeWeathering(geometry):geometry;
         const mesh=await batch(finishedGeometry??(shape==="cube"?"cube":prismGeometry(shape as NonNullable<BuildingPart["shape"]>)),
-          "buildings","#ffffff",[],undefined,true,true,capacity);
+          "buildings","#ffffff",[],undefined,finish!=="door-glazing",true,capacity);
         if(!mesh)return;
-        if(finish===curtainFinish || finish===landmarkFinish || finish==="street-glazing"){
+        facadeGlassTrial?.track(mesh,finish);
+        if(finish==="skyline-bays"){
+          applySurface(mesh,{color:"#ffffff",metallic:.129,roughness:facadeRoughness});
+          let atlas=this.curtainAtlases.get(finish);
+          if(!atlas){atlas=bayCoverageAtlas(device);this.curtainAtlases.set(finish,atlas);}
+          const mat=mesh.getMaterial() as {setAOTexture(v:GPUTextureView):void;setEmissiveTexture(v:GPUTextureView):void;setTextureSampler(s:GPUSampler):void};
+          mat.setAOTexture(atlas.view);mat.setTextureSampler(atlas.sampler);mat.setEmissiveTexture(probe);
+          (mesh as unknown as {refreshMaterialBindings():void}).refreshMaterialBindings();
+        }else if(finish===curtainFinish || finish===landmarkFinish || finish==="street-glazing"){
           let atlas=this.curtainAtlases.get(finish);
           if(!atlas){
             atlas=curtainAtlas(scene.getEngine().getDevice(),finish===landmarkFinish);
@@ -1488,11 +1768,11 @@ export class WorldRenderer {
           mat.setEmissiveTexture(probe);mat.setAlbedoTexture(atlas.view);mat.setTextureSampler(atlas.sampler);
           (mesh as unknown as {refreshMaterialBindings():void}).refreshMaterialBindings();
         }else if(finish===proceduralFacadeFinish){
-          mineral(mesh,!!geometry);
+          mineral(mesh,!!bakedSurface);
         }else if(finish==="window-sashes" || finish==="entry-leaves" || finish==="interior-lining"){
           const matte=finish==="interior-lining";
           applySurface(mesh,{color:"#ffffff",metallic:finish==="window-sashes"?.28:0,roughness:matte?.87:.48});
-        }else if(finish==="glass" || finish==="villa-glazing" || finish==="metal"){
+        }else if(finish==="glass" || finish==="door-glazing" || finish==="villa-glazing" || finish==="metal"){
           const metallic=finish==="metal"?.48:finish==="villa-glazing"?.124:geometry?.indices?.length ? .12:.123;
           applySurface(mesh,{color:"#ffffff",metallic,roughness:finish==="metal"?.34:facadeRoughness});
           if(finish!=="metal"){
@@ -1508,9 +1788,14 @@ export class WorldRenderer {
         return this.batches.at(-1);
       },b=>b.mesh.setInstanceCount(this.visibleCount(b)),ids=>townGlass.update(ids));
     }
+    report?.({task:"city",done:true});
+    report?.({task:"plants",detail:"LOD stabala i pokrivač tla"});
     const species=new Map<Plant["kind"],Plant[]>(),plantCells=new Map<Plant["kind"],ReturnType<typeof groundPlantCells>>();
     const soilSites=await streamWork(groundSiteIndex(world,allRocks,landscape.fields.blocks),yieldFrame),soil=soilWeights(cover);
-    for(const plant of plants){
+    const streetPlants=quayStreetCanopy(world.region,plants);
+    const avenuePlants=avenueActive?avenueCanopy(world.region,streetPlants):streetPlants;
+    const cityPlants=cityActive?avenueRows(world.region,cityCanopy(world.region,avenuePlants),surfaces.gardens):avenuePlants;
+    for(const plant of cityPlants){
       if(!isTree(plant.kind) && !plant.plantedMedian){
         const [x,y,z]=plant.origin,kind=plant.kind;
         const radius=plant.scale*(kind==="grass"?.9:isShrub(kind)?.86:.59);
@@ -1522,6 +1807,11 @@ export class WorldRenderer {
       const group=species.get(plant.kind);
       if(group)group.push(plant);else species.set(plant.kind,[plant]);
     }
+    for(const plant of gardens.plants){
+      const group=species.get(plant.kind);
+      if(group)group.push(plant);else species.set(plant.kind,[plant]);
+    }
+    if(this.localReflections)this.localReflections.setTrees([...species.values()].flatMap(group=>isTree(group[0].kind)?group:[]));
     const bindWind=(mesh:InstancedMesh,amplitude:number,profile:number,wind=this.windMaterials)=>{
       const material=mesh.getMaterial() as {setGpuInstanceAnimation(mode:number,speed:number):void;setWindSwayMaxRadians(value:number):void};
       // All plants use one clock. The spare animation parameter identifies their response.
@@ -1537,15 +1827,18 @@ export class WorldRenderer {
     const getModels=async(season:Season)=>{
       const models=await plantModels(treesBinding?.api,season,plantedKinds);
       if(!treesBinding)return models;
-      try {await prepareTreesSurfaces(treesBinding.materials,models);return models;}
+      try {await retryAsset(()=>prepareTreesSurfaces(treesBinding.materials,models));return models;}
       catch(error){
         console.warn("Trees API textures unavailable, using native plants",error);
         return plantModels(undefined,season);
       }
     };
     const models=await getModels(this.season);
+    const passages=cityActive?protectedStreets(world.region,this.capeTraffic?.pedestrians?.routes,hotel):undefined;
     const isWoody=(kind:Plant["kind"])=>isTree(kind)||isShrub(kind);
     const buildWoody=async(models:Awaited<ReturnType<typeof getModels>>,active:()=>boolean)=>{
+      const walking=passages?new WalkingTrees():undefined;
+      const planting=walking?walking.select(species,models,passages!,isTree):species;
       const batches:Batch[]=[],wind:typeof this.windMaterials=[];
       const forests=new Map<Plant["kind"],ForestLod>();
       let committed=false;
@@ -1553,7 +1846,7 @@ export class WorldRenderer {
         for(const model of models){
           if(!active() || !current() || this.disposed)return false;
           if(!isWoody(model.kind))continue;
-          const selected=species.get(model.kind);
+          const selected=planting.get(model.kind);
           if(!selected?.length)continue;
           const far=model.far || model.texture==="crown";
           const mesh=await batch(model.mesh,"vegetation","#ffffff",[],undefined,!far && model.texture!=="trees-blossom",true,selected.length,batches);
@@ -1579,6 +1872,9 @@ export class WorldRenderer {
           else bindWind(mesh,isShrub(kind)?.19:.135,1,wind);
         }
         if(!active() || !current() || this.disposed)return false;
+        this.walkingTrees=walking;
+        if(walking)this.localReflections?.setTrees(walking.trees);
+        this.localReflections?.shapes.setTrees(models);
         const old=new Set(this.woodyBatches);
         this.batches=this.batches.filter(group=>!old.has(group));
         this.batches.push(...batches);
@@ -1759,6 +2055,7 @@ export class WorldRenderer {
         ),
       );
       if (mesh) {
+        const buildingBatch=this.batches.at(-1)!;
         for (const [index,part] of parts.entries()) {
           if(!part.entryHinge)continue;
           const leaf=this.entranceLeaves.get(part.entryHinge)??{fraction:0,pieces:[]};
@@ -1768,8 +2065,14 @@ export class WorldRenderer {
         const distantEntry = sample.entryHinge && sample.id.endsWith(":panel");
         const nearOnly = group.textureId ? distantFinishes.has(group.textureId)
           : !distantEntry && !["timber","joinery","terrace"].includes(group.role ?? "");
-        if(nearOnly)this.batches.at(-1)!.quarter="near";
-        this.batches[this.batches.length - 1].sectionCount = retained.length;
+        if(nearOnly)buildingBatch.quarter="near";
+        buildingBatch.sectionCount=retained.length;
+        if(group.indoorBuilding!==undefined){
+          const owner=world.buildings[group.indoorBuilding];
+          buildingBatch.indoor=owner;
+          const batches=this.houseInteriors.get(owner);
+          if(batches)batches.push(buildingBatch);else this.houseInteriors.set(owner,[buildingBatch]);
+        }
         applySurface(
           mesh,
           group.role === "interior"
@@ -1796,6 +2099,7 @@ export class WorldRenderer {
       const glass=pane.getMaterial() as {setAlbedo(r:number,g:number,b:number,a:number):void;setRoughness(n:number):void;setIOR(n:number):void;setTransmission(n:number):void};
       glass.setAlbedo(.77,.86,.9,.18);glass.setRoughness(.115);glass.setIOR(1.5);glass.setTransmission(.88);
       this.panes.push(pane);
+      facadeGlassTrial?.track(pane,"glass");
       if (p.hidden) this.hiddenSectionPanes.add(pane);
       this.glassTriangles += p.mesh.indices.length/3;
       if (!p.hidden) this.sectionGlassTriangles += p.mesh.indices.length/3;
@@ -1828,10 +2132,27 @@ export class WorldRenderer {
         this.layers.buildings && (this.quarterNear || this.layers.section) && !(this.layers.section && this.hiddenSectionPanes.has(pane));
     for (const b of this.batches) b.mesh.setInstanceCount(this.visibleCount(b));
   }
+  private updateHouseInteriors(eye:ArrayLike<number>,walking:boolean){
+    let occupied:BuildingOutput|undefined;
+    if(walking){
+      for(const house of this.houseInteriors.keys()){
+        const {min,max}=house.bounds,[x,y,z]=[eye[0],eye[1],eye[2]];
+        if(x<min[0]||x>max[0]||y<min[1]||y>max[1]||z<min[2]||z>max[2])continue;
+        if(inside([x,z],house.footprint)||house.wings.some(wing=>inside([x,z],wing))){occupied=house;break;}
+      }
+    }
+    if(occupied===this.occupiedHouse)return;
+    const previous=this.occupiedHouse;
+    this.occupiedHouse=occupied;
+    for(const house of [previous,occupied]){
+      if(house)for(const batch of this.houseInteriors.get(house)!)batch.mesh.setInstanceCount(this.visibleCount(batch));
+    }
+  }
   private visibleCount(b: Batch) {
     if(this.staging || b.seasonHidden)return 0;
     if(b.streetBed && this.layers.roads)return 0;
     if(b.culled || (b.quarter && (b.quarter==="near")!==(this.quarterNear || this.layers.section))) return 0;
+    if(b.indoor && b.indoor!==this.occupiedHouse && !this.layers.section)return 0;
     if(b.afterDark && this.time==="day") return 0;
     if(b.submerged && this.aboveSea && this.layers.water)return 0;
     if (b.layer === "slope" && !this.slopeReady) return 0;
@@ -1860,6 +2181,7 @@ export class WorldRenderer {
     this.loadSlopes = undefined;
     this.groundDetail?.destroy();
     this.facadeProbe?.destroy();this.facadeProbe=undefined;
+    this.localReflections=undefined;this.gatherReflections=undefined;this.reflectionDevice=undefined;
     this.facadeMaterial?.release();this.facadeMaterial=undefined;
     this.sidewalkMaterial?.release();this.sidewalkMaterial=undefined;
     this.vehicleMaterials?.destroy();this.vehicleMaterials=undefined;
@@ -1868,7 +2190,9 @@ export class WorldRenderer {
     this.palmLamp?.destroy();this.palmLamp=undefined;
     for(const atlas of this.curtainAtlases.values())atlas.texture.destroy();this.curtainAtlases.clear();
     this.updateCityFixtures=undefined;
+    this.hotelLamp?.destroy();this.hotelLamp=undefined;
     this.updateCapeTraffic=undefined;
+    this.wildlife?.destroy();this.wildlife=undefined;this.lastWildlifeTime=0;
     this.capeTraffic=undefined;
     this.updateMotorwayTraffic=undefined;
     this.motorwayTraffic=undefined;
@@ -1878,12 +2202,17 @@ export class WorldRenderer {
     this.motorwayFence?.destroy();
     this.trackbed?.destroy();
     this.motorwaySurface?.destroy();
-    for (const b of this.batches) b.mesh.destroy();
+    for (const b of this.batches) {
+      (b.mesh as InstancedMesh & {obalaReleasePavement?:()=>void}).obalaReleasePavement?.();
+      terrainDetailTrial?.release(b.mesh);
+      b.mesh.destroy();
+    }
     this.batches = [];
     for (const pane of this.panes) pane.destroy();
     this.panes = [];
     this.hiddenSectionPanes.clear();
     this.entranceLeaves.clear();
+    this.houseInteriors.clear();this.occupiedHouse=undefined;
     this.landscape?.destroy();
     this.landscape=undefined;
     this.windMaterials=[];this.woodyBatches=[];this.woodyWind=[];this.buildSeason=undefined;this.groundSeason=[];this.updateUnderstorey=undefined;

@@ -1,4 +1,17 @@
+import {FerryTrial} from "./ferryTrial.ts";
+import {quayTour,quayView} from "./quayVista.ts";
+import {districtTour} from "./quayDistrict.ts";
+import {mareaTour} from "./mareaBalconies.ts";
+import {hotelArrivalCamera} from "./quayHotel.ts";
+import {ferryPose} from "./bayFerry.ts";
+import {pixelLoadTrial} from "./pixelLoadTrial.ts";
+import {desktopProfileReport} from "./desktopProfile.ts";
+import {shadowMapTrial} from "./shadowMapTrial.ts";
 import {restoreLandSurvey} from "./terrain.ts";
+import {cityCamera} from "./cityStreets.ts";
+import {avenueCamera} from "./avenueCorner.ts";
+import {isAssetNetworkError} from "./assetRetry.ts";
+import {publishStartup} from "./startupProgress.ts";
 import {capeCentralLakeId,capeCentralParkId,capeCentralParkName} from "./capeCentralPark.ts";
 import {capeWaterfrontId,capeWaterfrontName} from "./capeWaterfront.ts";
 import {palmFacadeParcel,palmFacadeView} from "./palmFacadeSite.ts";
@@ -12,7 +25,7 @@ import {capeSideDistricts} from "./capeCoreStreets.ts";
 import { Scene } from "forgeng";
 import type { DirectionalLight } from "forgeng";
 import type { TimeOfDay } from "./streetLighting.ts";
-import cloudPanorama from "./assets/landscape/alpine-clouds.webp?url";
+import cloudPanorama from "./assets/landscape/tropical-cumulus.webp?url";
 import skyLighting from "./assets/landscape/alpine-lighting.webp?url";
 
 import {
@@ -25,7 +38,6 @@ import {
 import { WorldRenderer } from "./renderer.ts";
 import {neighborhoodMaterials} from "./neighborhoodMaterials.ts";
 import {loadOpening} from "./islandOpening.ts";
-import {groundTransferSnapshot} from "./groundTransfers.ts";
 import {loadTreesBinding,releaseTreesBinding} from "./treesAdapter.ts";
 import {treeLodViewportScale} from "./forestLod.ts";
 import {readSeason} from "./vegetationSeason.ts";
@@ -76,8 +88,10 @@ export class NeighborhoodScene extends Scene {
   }
   private revision = 0;
   private timer?: ReturnType<typeof setTimeout>;
+  private reloadOnRetry=false;
   private disposed = false;
   private ferryLabel="";
+  private flightBoardKey="";
   private abort = new AbortController();
   private uploadMs = 0;
   private sun?:DirectionalLight;
@@ -88,7 +102,7 @@ export class NeighborhoodScene extends Scene {
   private solar:SolarState=sunStateAt(presetHours.day);
   private sunPlaying=false;
   private clearAir=true;
-  constructor() {
+  constructor(private readonly prototypeControls=true) {
     super("neighborhood");
     this.usesSkybox = true;
   }
@@ -206,7 +220,7 @@ export class NeighborhoodScene extends Scene {
       environment.configureShadows({primaryShadowOnly:solar.mode==="day",maxShadowLights:solar.mode==="day"?1:2});
     }
     api.updateShadowSettings();
-    this.renderer?.setSunDirection(solar.direction);
+    this.renderer?.setSunDirection(solar.direction,solar);
     this.renderer?.setTime(solar.mode);
     this.syncSunUI();
   }
@@ -296,6 +310,7 @@ export class NeighborhoodScene extends Scene {
     wind.addEventListener("input", () => {
       element("wind-value").textContent=wind.value+"%";
       this.windLevel=Number(wind.value)/100;
+      this.orbit.ferryWind=this.windLevel;
       this.renderer?.setWind(this.windLevel);
     },{signal});
     for (const id of ["seed", "relief", "water", "density", "grade"])
@@ -320,6 +335,10 @@ export class NeighborhoodScene extends Scene {
       () => this.requestGeneration(0),
       { signal },
     );
+    element("retry-world").addEventListener("click",()=>{
+      if(this.reloadOnRetry)location.reload();
+      else this.requestGeneration(0,true);
+    },{signal});
     for (const box of document.querySelectorAll<HTMLInputElement>(
       "[data-layer]",
     ))
@@ -348,6 +367,24 @@ export class NeighborhoodScene extends Scene {
       this.syncWalking();
     },{signal});
     const settlements=element<HTMLSelectElement>("settlement");
+    const flightBoard=element<HTMLDialogElement>("flight-board");
+    element("flights-view").addEventListener("click",()=>{
+      this.syncFlightBoard(performance.now()/1000);
+      flightBoard.showModal();
+    },{signal});
+    element("flight-airport").addEventListener("click",()=>{
+      const fields=this.world?.region?.airports?.airports;
+      const airport=fields?.find(a=>a.id==="airport")??fields?.[0];
+      if(!airport)return;
+      flightBoard.close();
+      settlements.value=airport.id;
+      settlements.dispatchEvent(new Event("change"));
+    },{signal});
+    element("flight-helicopter").addEventListener("click",()=>{
+      flightBoard.close();
+      settlements.value="helicopter-patrol";
+      settlements.dispatchEvent(new Event("change"));
+    },{signal});
     this.transportMap=new TransportMap((id,block,address)=>{
       if(address){
         settlements.value=address.district==="garden-villas"?capeWaterfrontId:address.district;
@@ -387,7 +424,8 @@ export class NeighborhoodScene extends Scene {
     document.addEventListener("keydown",e=>{
       if(e.code==="KeyE" && !e.repeat && this.orbit.walking && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement))useTransport();
     },{signal});
-    settlements.addEventListener("change",()=>{const id=settlements.value;if(this.orbit.focusTransportPlace(id)||this.orbit.focusHarbor(id)||this.orbit.focusPublicSpace(id)||this.orbit.focusFoliage(id)){this.syncWalking();return;}
+    settlements.addEventListener("change",()=>{const id=settlements.value;
+      if(this.focusTraffic(id)||this.orbit.focusTransportPlace(id)||this.orbit.focusHarbor(id)||this.orbit.focusPublicSpace(id)||this.orbit.focusFoliage(id)){this.syncWalking();return;}
       if(id==="boulevard"||id==="headwater"||id==="frontage"||id==="civic-square"||id==="civic-garden"||id==="civic-station"||id==="city-hall"||id==="commerce-house"||id==="market-hall")this.orbit.focusAtEyeLevel(id);
       else if(id==="shore")this.orbit.focusBeach();
       else if(id==="dry"||id==="tropical")this.orbit.focusClimate(id);
@@ -439,6 +477,9 @@ export class NeighborhoodScene extends Scene {
   private syncWalking() {
     this.landscapeAudio.setWalking(this.orbit.walking && !this.orbit.ridingFerry && !this.orbit.ridingTrain && !this.orbit.drivingMotorway && element<HTMLInputElement>("landscape-sound").checked && !document.hidden);
     element("walk").classList.toggle("active", this.orbit.walking);
+    const touchWalk=element<HTMLButtonElement>("touch-walk");
+    touchWalk.hidden=!this.world||this.orbit.ridingFerry||this.orbit.ridingTrain||this.orbit.drivingMotorway;
+    touchWalk.textContent=this.orbit.walking?"Leti":"Hodaj";
     element("walk-pad").hidden = (!this.world && !this.opening) || this.orbit.ridingFerry || this.orbit.ridingTrain || this.orbit.drivingMotorway;
     element("flight-height").hidden = element("walk-pad").hidden || this.orbit.walking;
     const motorwayCamera=element<HTMLButtonElement>("motorway-camera");
@@ -472,9 +513,11 @@ export class NeighborhoodScene extends Scene {
     const text=`${this.orbit.motorwayRideLabel} · ${this.orbit.motorwaySpeed} km/h${look} · Izaberi drugo odredište za kraj vožnje`;
     if(hint.textContent!==text)hint.textContent=text;
   }
-  private requestGeneration(delay = 180) {
+  private requestGeneration(delay = 180,keepOpening=false) {
     document.dispatchEvent(new Event("world-generating"));
-    this.closeOpening();
+    element("retry-world").hidden=true;
+    this.reloadOnRetry=false;
+    if(!keepOpening || !this.opening)this.closeOpening();
     this.syncWalking();
     this.revision++;
     const revision = this.revision;
@@ -482,7 +525,8 @@ export class NeighborhoodScene extends Scene {
     this.worker = undefined;
     clearTimeout(this.timer);
     const query=new URLSearchParams(location.search);
-    const view=query.get("view");
+    const firstPerson=query.get("mode")==="fps";
+    const view=query.get("view")??(firstPerson?"cape-core-rear":null);
     const cityOpening=!view || view==="cape-core";
     const roadLabel=view==="drive-white-city"?"White City · vožnja do tornja":
       view==="tunnel"?"A1 · ulaz u tunel":view==="bridge"?"A1 · most preko zaliva":
@@ -505,16 +549,12 @@ export class NeighborhoodScene extends Scene {
       let plan:World|undefined,protection:Parameters<typeof this.orbit.fit>[6];
       worker.onmessage = async (e) => {
         if (revision !== this.revision || this.disposed) return;
-        if(e.data.requestTransfers && presetUrl){
-          const port=e.ports[0];
-          port.postMessage(groundTransferSnapshot(new URL(presetUrl)));port.close();
-          return;
-        }
+        if(e.data.startup){publishStartup(e.data.startup);return;}
         if(e.data.plan){plan=e.data.plan;return;}
         if(e.data.protection){protection=e.data.protection;return;}
         if(e.data.model){models[e.data.index]=e.data.model;return;}
         if(e.data.progress){
-          if(!this.opening)element("status").textContent=e.data.progress;
+          element("status").textContent=e.data.progress;
           if(!this.world)element("loading").textContent=loadingText(e.data.progress);
           return;
         }
@@ -532,11 +572,11 @@ export class NeighborhoodScene extends Scene {
         world.timings=e.data.timings;
         performance.mark("obala-worker-ground",{detail:{source:e.data.groundSource,timings:world.timings}});
         if(world.region)world.region.models=models;
-        if(!this.opening)element("status").textContent = "Priprema 3D prikaza…";
+        element("status").textContent = "Priprema 3D prikaza…";
         if (!this.world) element("loading").textContent = loadingText("Učitavanje zgrada, vode i vegetacije…");
         try {
           restoreLandSurvey(world.settings,e.data.survey);
-          if(!this.world){
+          if(!this.world && (this.prototypeControls||view==="plan"||view==="network")){
             this.transportMap?.setWorld(world,e.data.geology);
             this.transportMap?.enableTravel(false);
             if(query.get("view")==="network")this.transportMap?.open(query.get("route"));
@@ -555,6 +595,8 @@ export class NeighborhoodScene extends Scene {
               e.data.cover, e.data.geology,e.data.waterMesh,query.get("view")??undefined,
               presetUrl && isPublishedIsland(settings)?new URL("island-reflection.bin",presetUrl):undefined,
               e.data.walkGrid,
+              update=>{if(revision===this.revision&&!this.disposed)publishStartup(update);},
+              e.data.terrainLod,e.data.groundSource==="sectors",
             ))
           )
             return;
@@ -577,17 +619,21 @@ export class NeighborhoodScene extends Scene {
           void next.setSeason(this.season).catch(error=>console.warn("Promena godišnjeg doba nije primenjena",error));
           this.world = world;
           this.landscapeAudio.setRoads([...world.roads,...world.region?.roads??[]]);
-          next.setWind(Number(element<HTMLInputElement>("wind").value)/100);
-          next.setSunDirection(this.solar.direction);
+          this.orbit.ferryWind=Number(element<HTMLInputElement>("wind").value)/100;
+          next.setWind(this.orbit.ferryWind);
+          next.setSunDirection(this.solar.direction,this.solar);
           next.setTime(this.time);
           old?.destroy();
           this.uploadMs = performance.now() - started;
-          this.orbit.fit(world, next.terrain, e.data.plants,tiles,surfaces,e.data.walkGrid,protection);
+          this.orbit.fit(world, next.terrain, next.walkingTrees?.trees??e.data.plants,tiles,surfaces,e.data.walkGrid,protection);
+          this.orbit.walkingTrees=()=>next.walkingTrees;
           next.setRoadLightSolids(this.orbit.roadLightSolids);
           this.orbit.railPassenger=next.railPassenger;
           this.orbit.motorwayTraffic=next.motorwayTraffic;
-          this.transportMap?.setWorld(world,e.data.geology);
-          this.transportMap?.enableTravel(true);
+          if(this.prototypeControls||view==="plan"||view==="network"||view?.startsWith("address-")){
+            this.transportMap?.setWorld(world,e.data.geology);
+            this.transportMap?.enableTravel(true);
+          }
           element<HTMLButtonElement>("mountain-view").disabled=world.region?.lookoutTrailIndex===undefined;
           const menu=element<HTMLSelectElement>("settlement");
           const places=world.region?.settlements??[];
@@ -631,9 +677,19 @@ export class NeighborhoodScene extends Scene {
             menu.add(new Option(title+" · "+(v.district==="cape"?"Rt":"Terase"),publicSpaceId(v)));
           }
           element("harbor-view").hidden=!world.region?.ferry;
+          element("flights-view").hidden=!next.passengerFlight&&!next.trackHelicopter;
+          element("flight-helicopter").hidden=!next.trackHelicopter;
+          this.flightBoardKey="";
+          if(next.trackHelicopter)menu.add(new Option("Helikopter · pratnja iz vazduha","helicopter-patrol"));
+          if(next.trackTanker)menu.add(new Option("Tankeri · plovidba duž obale","coastal-tanker"));
           element("coastal-heights-view").hidden=!world.region?.vipCoast;
           if(world.region?.ferry){
             menu.add(new Option("Dva grada · panorama zaliva","harbor"));
+            menu.add(new Option("Riva · pogled preko zaliva","riva"));
+            menu.add(new Option("Riva · hotel","riva-hotel"));
+            menu.add(new Option("Riva · od zaliva do izloga","riva-tour"));
+            menu.add(new Option("Riva · poslovna kula","riva-office"));
+            menu.add(new Option("Riva · stanovi sa lođama","riva-residence"));
             menu.add(new Option("Pristanište · "+whiteCityName,"quay"));
             menu.add(new Option("Pristanište · Grad na terasama","terrace-quay"));
             menu.add(new Option("Putnički brod · pogled sa palube","ferry"));
@@ -677,7 +733,7 @@ export class NeighborhoodScene extends Scene {
             menu.add(new Option("Kuća · pogled sa ulice","frontage"));
           if(next.terrain.landscape.channels.length)menu.add(new Option("Planinski potok","headwater"));
           menu.disabled=menu.options.length<2;
-          const requested=openingDestination??query.get("view");
+          const requested=openingDestination??view;
           const streetAddress=requested?.startsWith("address-")?this.transportMap?.findAddress(requested):undefined;
           const destination=requested==="cape-core-west"?"cape-core-north":
             requested&&!requested.startsWith("address-")?requested:
@@ -691,7 +747,7 @@ export class NeighborhoodScene extends Scene {
           if(destination===capeWaterfrontId&&world.region?.capeWaterfront){this.orbit.focusSettlement(destination);menu.value=destination;}
           if(destination===gardenHeightsId&&world.region?.capeGardenHeights){this.orbit.focusSettlement(destination);menu.value=destination;}
           if(destination==="urban-court"&&this.orbit.hasUrbanCourts){this.orbit.focusSettlement(destination);menu.value=destination;}
-          if(this.orbit.focusHarbor(destination)||this.orbit.focusPublicSpace(destination)||this.orbit.focusFoliage(destination))menu.value=destination;
+          if(this.focusTraffic(destination)||this.orbit.focusHarbor(destination)||this.orbit.focusPublicSpace(destination)||this.orbit.focusFoliage(destination))menu.value=destination;
           if(destination==="dry"||destination==="tropical"){this.orbit.focusClimate(destination);menu.value=destination;}
           if(places.some(p=>p.id===destination)||neighborhoods.some(n=>n.id===destination)||destination==="transit"&&world.region?.transit||destination==="skyline"&&places.some(p=>p.id==="cape")){this.orbit.focusSettlement(destination);menu.value=destination;}
           const km=query.get("km")?.trim();
@@ -722,11 +778,14 @@ export class NeighborhoodScene extends Scene {
               this.orbit.focusPlanBlock(destination,polygon);
             }
           }
-          if(avenue && !openingDestination && !query.get("view")){this.orbit.openAvenue(avenue);menu.value=world.region?.capeCorePreview?"cape-core":"cape";}
+          if(avenue && !openingDestination && !view){this.orbit.openAvenue(avenue);menu.value=world.region?.capeCorePreview?"cape-core":"cape";}
           resumeFlight?.();
+          if(firstPerson&&destination==="cape-core-rear"&&!this.orbit.walking)this.orbit.walk(false);
           this.orbit.update(0);
           this.syncWalking();
-          this.showParcels(world);
+          if(this.prototypeControls)this.showParcels(world);
+          publishStartup({task:"plants",done:true});
+          performance.mark("obala-world-ready");
           document.dispatchEvent(new Event("world-ready"));
           element("loading").textContent = "";
           element("status").textContent =
@@ -734,15 +793,12 @@ export class NeighborhoodScene extends Scene {
             (world.warnings.length ? " · " + world.warnings.join(" ") : "");
         } catch (error) {
           next.destroy();
-          if (revision === this.revision && !this.disposed)
-            this.reportError(
-              error instanceof Error ? error.message : String(error),
-            );
+          if (revision === this.revision && !this.disposed)this.reportError(error);
         }
       };
       const presetUrl=!new URLSearchParams(location.search).has("fresh")?new URL(import.meta.env.BASE_URL+"island-plan.bin",document.baseURI).href:undefined;
       const settings=this.settings();
-      if(!this.world && cityOpening && presetUrl && isPublishedIsland(settings) && typeof DecompressionStream!=="undefined"){
+      if(this.prototypeControls && !this.world && !this.opening && cityOpening && presetUrl && isPublishedIsland(settings) && typeof DecompressionStream!=="undefined"){
         const controller=this.openingRequest=new AbortController();
         void loadOpening(this,new URL("island-overview.bin",presetUrl),controller.signal,true,pose=>{
           if(controller.signal.aborted)return;
@@ -752,20 +808,25 @@ export class NeighborhoodScene extends Scene {
           this.opening=opening;this.openingTime=undefined;
           void opening.setSeason(this.season).catch(error=>console.warn("Promena godišnjeg doba nije primenjena",error));
           element("harbor-view").hidden=false;
-          element("status").textContent="Centar grada · Slobodan let";
           element("viewport").dataset.opening="true";
           this.syncWalking();
           document.dispatchEvent(new Event("island-overview-ready"));
         }).catch(()=>{controller.abort();});
       }
-      worker.postMessage({revision,settings,presetUrl,pageTransfers:true});
+      worker.postMessage({revision,settings,presetUrl});
       if(!this.world)void Promise.allSettled([neighborhoodMaterials(this),loadTreesBinding(this)]);
     }, delay);
   }
-  private reportError(message: string) {
-    if(!this.world){this.closeOpening();this.syncWalking();}
+  private reportError(error: unknown) {
+    console.warn("Priprema ostrva",error);
+    const detail=error instanceof Error?error:new Error(String(error));
+    // Browsers remember a failed module import until the document is reloaded.
+    this.reloadOnRetry=/dynamically imported module|module script failed/i.test(detail.message);
+    const message=isAssetNetworkError(detail)?"Prekinuto učitavanje 3D detalja.":"Učitavanje 3D prikaza nije završeno.";
     element("status").textContent = message;
-    if (!this.world) element("loading").textContent = message;
+    element("retry-world").hidden=false;
+    document.dispatchEvent(new CustomEvent("obala-startup-error",{detail:message}));
+    if (!this.world && !this.opening) element("loading").textContent = message;
   }
   private showParcels(world: World) {
     const list = element("plots");
@@ -830,15 +891,59 @@ export class NeighborhoodScene extends Scene {
     this.orbit.focus(p.coordinates.origin[0], p.coordinates.origin[2], p.id);
     this.syncWalking();
   }
+  private focusTraffic(id:string) {
+    const now=performance.now()/1000;
+    const helicopter=id==="helicopter-patrol"?this.renderer?.trackHelicopter?.(now):undefined;
+    const point=helicopter?.position??(id==="coastal-tanker"?this.renderer?.trackTanker?.(now):undefined);
+    if(!point)return false;
+    this.orbit.focus(point[0],point[2],id);
+    this.orbit.target=[...point];
+    this.orbit.distance=helicopter?37:160;
+    this.orbit.pitch=helicopter ? .29 : .39;
+    if(helicopter)this.orbit.yaw=1.1-helicopter.yaw;
+    return true;
+  }
+  private syncFlightBoard(now:number){
+    const flight=this.renderer?.passengerFlight?.(now);
+    if(!flight){
+      this.flightBoardKey="";
+      element("flight-code").textContent="—";
+      element("flight-phase").textContent="Nema zakazanog putničkog leta";
+      element("flight-time").textContent="—";
+      return;
+    }
+    const phase={
+      boarding:"Priprema i ukrcavanje",taxiOut:"Taksiranje ka pisti",hold:"Čekanje na poletanje",
+      takeoff:"Poletanje",cruise:"U letu",landing:"Sletanje",taxiIn:"Taksiranje do stajanke",
+    }[flight.phase];
+    const departed=["cruise","landing","taxiIn"].includes(flight.phase);
+    const seconds=Math.ceil(departed?flight.nextDepartureIn:flight.secondsToTakeoff);
+    const key=[flight.code,flight.phase,seconds].join("/");
+    if(this.flightBoardKey===key)return;
+    this.flightBoardKey=key;
+    element("flight-code").textContent=flight.code+" · "+flight.from.name+" → "+flight.to.name;
+    element("flight-phase").textContent=phase;
+    element("flight-time-label").textContent=departed?"Sledeće poletanje za":"Poletanje za";
+    element("flight-time").textContent=Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0");
+  }
+  public getShadowReuseKey(){return shadowMapTrial?.key??null;}
+  public reportShadowReuse(counts:{rendered:number;reused:number}){shadowMapTrial?.record(counts);}
   public override update(dt: number) {
+    if(shadowMapTrial?.active)return;
     super.update(dt);
     if(this.sunPlaying) this.setSunHour((this.sunHour+dt*.65)%24);
     this.renderer?.motorwayTraffic?.tick(dt);
+    const now=performance.now()/1000;
+    const destination=this.orbit?.destination;
+    const followed=destination==="helicopter-patrol"?this.renderer?.trackHelicopter?.(now)?.position:
+      destination==="coastal-tanker"?this.renderer?.trackTanker?.(now):undefined;
+    if(followed&&!this.orbit.walking)this.orbit.target=[...followed];
+    if(element<HTMLDialogElement>("flight-board").open)this.syncFlightBoard(now);
     this.orbit?.update(dt);
+    if(this.ferryTrial||this.ferryShot)this.prepareFerryReplay();
     if(this.orbit?.drivingMotorway)this.showMotorwaySpeed();
     if(this.orbit?.civicLift)this.renderer?.updateCivicLifts?.(this.orbit.civicLift);
     if(this.orbit && this.world){
-      const now=performance.now()/1000;
       const label=this.orbit.liftAction()||this.orbit.trainAction(now)||this.orbit.ferryAction(now);
       if(label!==this.ferryLabel){
         this.ferryLabel=label;
@@ -854,8 +959,16 @@ export class NeighborhoodScene extends Scene {
   get visitingRail(){return this.orbit?.ridingTrain||!!this.orbit?.trainAction(performance.now()/1000);}
   get drivingMotorway(){return this.orbit?.drivingMotorway??false;}
   get liftInTransit(){return this.orbit?.civicLift?.active??false;}
-  get movingCamera(){return (this.orbit?.keys.size ?? 0) > 0;}
+  get movingCamera(){
+    if(this.orbit?.destination==="riva-tour"&&this.orbit.followingTour&&!this.tourFinished)return true;
+    const destination=this.orbit?.destination;
+    return (this.orbit?.keys.size??0)>0||destination==="helicopter-patrol"||destination==="coastal-tanker"||
+      element<HTMLDialogElement>("flight-board").open;
+  }
   prepareDraw(){
+    if(shadowMapTrial?.active)return;
+    this.prepareFerryReplay();
+    this.prepareQuayTour();
     if(this.sun && (this.renderer||this.opening)){
       const close=streetShadowView(this.orbit.walking,this.orbit.distance,this.streetCascades);
       if(close!==this.streetCascades){
@@ -868,14 +981,83 @@ export class NeighborhoodScene extends Scene {
       this.shadowWindow.update(this.sun,this.orbit.walking,this.camera.position,
         this.orbit.target,this.orbit.distance,this.camera.aspect||1,this.camera.fov,close);
     }
-    this.renderer?.updateVegetation(this.camera,this.orbit.walking,this.canvas?.height || 720,this.sun?.shadowExtent,
+    this.renderer?.updateVegetation(this.camera,this.orbit.walking,pixelLoadTrial?.geometryHeight || this.canvas?.height || 720,this.sun?.shadowExtent,
       this.orbit.motorwayRider,this.orbit.motorwayChase,this.orbit.drivingMotorway?this.orbit.position:undefined,this.canvas?.clientHeight || 720);
+  }
+  sampleStreetBenchmark(bench:import("./streetBenchmark.ts").StreetBenchmark,now:number){
+    if(this.renderer)bench.frame(now,this.renderer.streetVisibility);
+  }
+  readonly ferryTrial=new URLSearchParams(location.search).get("bench")==="ferry"?new FerryTrial():undefined;
+  private tourRoute?:ReturnType<typeof quayTour>;
+  private readonly districtRide=new URLSearchParams(location.search).get("route")==="blocks";
+  private readonly avenueRide=new URLSearchParams(location.search).get("route")==="avenue";
+  private readonly mareaRide=new URLSearchParams(location.search).get("route")==="marea";
+  private tourStart?:number;
+  private tourFinished=false;
+  private readonly hotelArrivalView=new URLSearchParams(location.search).get("arrival")==="walk";
+  private hotelCamera?:ReturnType<typeof hotelArrivalCamera>;
+  private prepareQuayTour(){
+    if(this.orbit?.destination!=="riva-tour"||!this.world?.region){
+      if(this.renderer)this.renderer.hotelTourSeconds=undefined;
+      this.tourRoute=undefined;this.tourStart=undefined;this.tourFinished=false;return;
+    }
+    if(!this.tourRoute){
+      this.tourRoute=(new URLSearchParams(location.search).get("route")==="city"&&cityCamera(this.world.region))||(this.avenueRide&&avenueCamera(this.world.region))||(this.mareaRide&&mareaTour(this.world.region))||(this.districtRide&&districtTour(this.world.region,quayView(this.world.region)))||quayTour(this.world.region);
+      if(!this.tourRoute)return;
+      const light=new URLSearchParams(location.search).get("light");
+      if(light==="noon"||light==="dusk")this.setSunHour(light==="dusk"?18.55:12);
+    }
+    if(document.getElementById("startup-screen")?.hidden!==false)this.tourStart??=performance.now();
+    const moment=location.hash.match(/^#t=(\d+(?:\.\d+)?)(?:&guest=(\d+(?:\.\d+)?))?$/);
+    const seconds=moment?Number(moment[1]):this.tourStart===undefined?0:(performance.now()-this.tourStart)/1000-2.5;
+    const action=moment?.[2]?Number(moment[2]):this.hotelArrivalView&&this.tourStart!==undefined?(performance.now()-this.tourStart)/1000:seconds;
+    if(this.renderer)this.renderer.hotelTourSeconds=action;
+    if(!this.orbit.acceptTourPose(moment?.[0]??"",this.tourFinished))return;
+    const camera=this.hotelArrivalView?(this.hotelCamera??=hotelArrivalCamera(this.world.region)):undefined;
+    const {eye,look}=camera?camera(action):this.tourRoute(seconds);
+    const floor=this.renderer?.terrain?.surface(eye[0],eye[2]);
+    if(floor!==undefined)eye[1]=Math.max(eye[1],floor+1.65);
+    const dx=eye[0]-look[0],dy=eye[1]-look[1],dz=eye[2]-look[2];
+    this.orbit.target=look;this.orbit.distance=Math.hypot(dx,dy,dz);
+    this.orbit.yaw=Math.atan2(dx,dz);this.orbit.pitch=Math.atan2(dy,Math.hypot(dx,dz));
+    this.camera.setPosition(...eye);this.camera.setTarget(...look);this.camera.updateMatrix();
+    this.tourFinished=!this.hotelArrivalView&&seconds>=(new URLSearchParams(location.search).get("route")==="city"?80:this.mareaRide?12:this.districtRide?32:30);
+  }
+  private ferryShot=new URLSearchParams(location.search).get("ferryShot");
+  setFerryComparison(value:string){this.ferryShot=value;this.orbit?.update(0);}
+  get ferryDraws(){return this.renderer?.ferryReflectionDraws??0;}
+  private prepareFerryReplay(){
+    if(!this.renderer)return;
+    const trial=this.ferryTrial,shot=this.ferryShot,region=this.world?.region;
+    if((!trial||trial.result)&&shot!=="on"&&shot!=="off"){this.renderer.ferryReplay=undefined;return;}
+    if(!region?.ferry)return;
+    const view=quayView(region);
+    if(!view)return;
+    const elapsed=trial&&!trial.result?trial.elapsed:3;
+    const seconds=ferryPose(region.ferry,0).half+29+elapsed;
+    const boat=ferryPose(region.ferry,seconds,this.orbit.ferryWind).point;
+    const [x,y,z]=view.point,dx=boat[0]-x,dz=boat[2]-z,len=Math.hypot(dx,dz)||1;
+    const offset=2*Math.sin(elapsed*Math.PI/7.5);
+    this.camera.setPosition(x+offset*dz/len,y+3.1,z-offset*dx/len);
+    this.camera.setTarget(boat[0],region.ferry.water+1.1,boat[2]);
+    this.camera.updateMatrix();
+    this.renderer.ferryReplay={seconds,enabled:trial&&!trial.result?trial.enabled:shot==="on"};
+  }
+  desktopTelemetry(canvas:HTMLCanvasElement){
+    return desktopProfileReport(this.getEngine(),canvas,this.renderer?.stats(),this.world?.timings.total,this.uploadMs);
   }
   frameMetrics(frame:FrameWindow){
     if(!this.renderer || !this.world)return;
     const s=this.renderer.stats();
+    const first=performance.getEntriesByName("obala-first-city-frame","mark")[0]?.startTime;
+    const ready=performance.getEntriesByName("obala-world-ready","mark")[0]?.startTime;
+    const startup=first!==undefined&&ready!==undefined?`\nPrvi kadar ${(first/1000).toFixed(1)} s · 3D spreman ${(ready/1000).toFixed(1)} s`:"";
     element("metrics").textContent =
-      `${frame.fps.toFixed(0)} / ${frame.target} FPS · p95 ${frame.p95.toFixed(1)} ms · rezolucija ${Math.round(frame.scale*100)}%\nGenerisanje ${this.world.timings.total.toFixed(0)} ms · priprema prikaza ${this.uploadMs.toFixed(0)} ms\n${s.batches} grupa · ${(s.triangles/1000).toFixed(0)}k trouglova · ${s.instances} instanci${s.staticWater?"\nVoda u osnovnom režimu · animacija nije dostupna":""}`;
+      `${frame.fps.toFixed(0)} / ${frame.target} FPS · p95 ${frame.p95.toFixed(1)} ms · rezolucija ${Math.round(frame.scale*100)}%${startup}\nGenerisanje ${this.world.timings.total.toFixed(0)} ms · priprema prikaza ${this.uploadMs.toFixed(0)} ms\n${s.batches} grupa · ${(s.triangles/1000).toFixed(0)}k trouglova · ${s.instances} instanci${s.staticWater?"\nVoda u osnovnom režimu · animacija nije dostupna":""}`;
+    if(new URLSearchParams(location.search).has("bench")){
+      const {savedTriangles,drawDelta}=this.renderer.streetVisibility;
+      element("metrics").textContent+="\n−"+savedTriangles+" trouglova · Δ poziva "+drawDelta;
+    }
   }
   public override destroy() {
     this.disposed = true;

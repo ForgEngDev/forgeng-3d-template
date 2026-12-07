@@ -48,8 +48,8 @@ test('supertall: rotated wing frame and partitions do not intersect; stair openi
 
 test('supertall: entrance and room doors swing clear of structure',()=>{
  const m=generateSuperTall('compact',1,settings());
- for(const n of [0,79]){
-  const solids=m.parts.filter(p=>p.level===n&&!p.shape&&p.kind!=='terrain').map(solid);
+ for(const n of [0,1,24,79]){
+  const solids=m.parts.filter(p=>(p.level===n||p.level===undefined)&&!p.shape&&p.kind!=='terrain').map(solid);
   for(const o of m.customJoinery.openings.filter(o=>!o.fixed&&o.level===n))for(const leaf of o.leaves)for(const angle of [0,15,30,45,60,75,90]){
    const b=polygon(leafMatrix(leaf,angle*Math.PI/180,[leaf.width/2,leaf.height/2,0],[leaf.width,leaf.height,leaf.thickness]));
    for(const p of solids)assert.ok(!hit(b,p),`${o.id} at ${angle} hits ${p.id}`);
@@ -85,6 +85,11 @@ test('supertall: mitred shaft walls are disjoint and roots reach below sloped te
   assert.ok(m.minY<m.terrainMin);
   const walls=m.parts.filter(p=>p.id.startsWith('L0:shaft')).map(solid);
   for(let i=0;i<walls.length;i++)for(let j=i+1;j<walls.length;j++)assert.ok(!hit(walls[i],walls[j]),`${walls[i].id} intersects ${walls[j].id}`);
+  for(const wing of [0,1,2]){
+   const threshold=m.parts.find(p=>p.id===`entry:landing${wing}`);
+   const support=m.parts.find(p=>p.id===(basement?`L-1:W${wing}:retaining-tip`:`root:edge-tip${wing}`));
+   assert.ok(!hit(solid(threshold),solid(support)));
+  }
  }
 });
 

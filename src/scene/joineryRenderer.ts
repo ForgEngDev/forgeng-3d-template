@@ -15,6 +15,12 @@ export interface JoineryView {
   joineryMaterial:JoineryMaterial; textures:BuildingTextures;
 }
 const COLORS={door:[.64,.43,.27],sash:[.79,.83,.78],hardware:[.27,.35,.38]};
+type OpaqueKind=keyof typeof COLORS;
+type OpaquePiece=JoineryPiece&{kind:OpaqueKind};
+const GROUPS=['leaves','construction-sash','hardware'] as const;
+type OpaqueGroup=typeof GROUPS[number];
+const KINDS_BY_GROUP={leaves:['door','sash'],'construction-sash':['sash'],hardware:['hardware']} as const;
+const MAX_PIECES_PER_KIND=20000;
 /** Single optical interface at Z=0 with Obala's dark, slightly translucent, reflective architectural glazing (roughness 0.17317 triggers Obala WGSL optics). */
 const CLEAR_GLASS={albedo:[.10,.15,.19,.68] as const,roughness:.17317,metallic:.121,transmission:.38,ior:1.52};
 function glassPaneGeometry(){
@@ -46,9 +52,9 @@ function applyGlassMaterial(mesh:StandardMesh,style:'clear'|'curtain',reflection
   }
 }
 export class JoineryRenderer {
-  private meshes=new Map<Exclude<JoineryPiece["kind"],"glass">,InstancedMesh>();
-  private capacities=new Map<string,number>();
-  private pending=new Map<Exclude<JoineryPiece["kind"],"glass">,{mesh:InstancedMesh;capacity:number}>();
+  private meshes=new Map<OpaqueGroup,InstancedMesh>();
+  private capacities=new Map<OpaqueGroup,number>();
+  private pending=new Map<OpaqueGroup,{mesh:InstancedMesh;capacity:number}>();
   private lastDefinitions?:OperableOpening[];private lastPieces?:JoineryPiece[];private lastView='';
   private animated=new Map<string,{angle:number;apply:((angle:number)=>void)[]}>();
   private disposed=false;
@@ -63,25 +69,29 @@ export class JoineryRenderer {
   }
   async build(scene:Scene):Promise<void> {
     this.scene=scene;
-    for(const kind of ["door","sash","hardware"] as const) {
-      const builder=scene.add.instancedMesh("cube",optimizeRendering?1:20000,1).name("joinery-"+kind);
+    for(const group of GROUPS) {
+      const capacity=optimizeRendering?1:KINDS_BY_GROUP[group].length*MAX_PIECES_PER_KIND;
+      const builder=scene.add.instancedMesh("cube",capacity,1).name("joinery-"+group);
       const mesh=await builder.build();
       mesh.setColor(1,1,1,1);
-      mesh.setInstanceCount(0);this.meshes.set(kind,mesh);this.capacities.set(kind,optimizeRendering?1:20000);
+      mesh.setInstanceCount(0);this.meshes.set(group,mesh);this.capacities.set(group,capacity);
     }
   }
   async ensureCapacity(pieces:JoineryPiece[],isCurrent:()=>boolean=()=>true):Promise<void> {
-    for(const kind of ['door','sash','hardware'] as const){
-      const count=pieces.filter(p=>p.kind===kind).length;
-      if(count>20000)throw new Error('Previše delova stolarije: '+kind);
-      if(count<=(this.pending.get(kind)?.capacity??this.capacities.get(kind)??0))continue;
-      const capacity=instanceCapacity(count),builder=this.scene.add.instancedMesh('cube',capacity,1).name('joinery-'+kind);
+    const counts={door:0,sash:0,hardware:0,glass:0};
+    for(const piece of pieces)counts[piece.kind]++;
+    for(const group of GROUPS){
+      const kinds=KINDS_BY_GROUP[group];
+      for(const kind of kinds)if(counts[kind]>MAX_PIECES_PER_KIND)throw new Error('Previše delova stolarije: '+kind);
+      const count=kinds.reduce((total,kind)=>total+counts[kind],0);
+      if(count<=(this.pending.get(group)?.capacity??this.capacities.get(group)??0))continue;
+      const capacity=instanceCapacity(count),builder=this.scene.add.instancedMesh('cube',capacity,1).name('joinery-'+group);
       builder.skipCooperativeYield?.();const mesh=await builder.build();mesh.setInstanceCount(0);mesh.setColor(1,1,1,1);
       if(!isCurrent()||this.disposed){mesh.destroy();return;}
-      if(capacity<=(this.pending.get(kind)?.capacity??this.capacities.get(kind)??0)){mesh.destroy();continue;}
-      this.pending.get(kind)?.mesh.destroy();this.pending.set(kind,{mesh,capacity});
+      if(capacity<=(this.pending.get(group)?.capacity??this.capacities.get(group)??0)){mesh.destroy();continue;}
+      this.pending.get(group)?.mesh.destroy();this.pending.set(group,{mesh,capacity});
     }
-    const count=pieces.filter(p=>p.kind==="glass").length;
+    const count=counts.glass;
     if(count>3200)throw new Error("Previše staklenih ploča.");
     // Individual single-face optical panes preserve per-pane transparent sorting without double-blending.
     const addApi=this.scene.add as unknown as {meshFromGeometryData?:(g:ReturnType<typeof glassPaneGeometry>)=>ReturnType<Scene['add']['cube']>;cube:Scene['add']['cube']};
@@ -117,17 +127,26 @@ export class JoineryRenderer {
     const visible=new Map(definitions.filter(d=>view.enabled&&view.mode!=="frame"&&!!visiblePaneSlice(d,d.leaves[0],{size:[1,d.leaves[0].height,1],local:[0,d.leaves[0].height/2,0]},view.level,view.groups,view.walkingLevel??null)&&
       !(view.mode==="cutaway"&&d.cutawayHidden)).map(d=>[d.id,d]));
     this.visibleCount=0;
-    for(const [kind,mesh] of this.meshes) {
-      const items=pieces.filter(p=>p.kind===kind&&visible.has(p.openingId));
-      if(items.length>20000)throw new Error("Previše delova stolarije: "+kind);
+    for(const [group,mesh] of this.meshes) {
+      const construction=view.finish==='construction';
+      if(group==='construction-sash'&&!construction){mesh.setInstanceCount(0);continue;}
+      // The construction finish uses different roughness and metalness on sashes.
+      const kinds=group==='leaves'&&construction?['door'] as const:KINDS_BY_GROUP[group];
+      const items=kinds.flatMap(kind=>{
+        const selected=pieces.filter((p):p is OpaquePiece=>p.kind===kind&&visible.has(p.openingId));
+        if(selected.length>MAX_PIECES_PER_KIND)throw new Error("Previše delova stolarije: "+kind);
+        return selected;
+      });
+      const isHardware=group==='hardware';
+      const materialKind=isHardware?'hardware':group==='construction-sash'?'sash':'door';
       items.forEach((p,i)=>{
         const d=visible.get(p.openingId)!,leaf=d.leaves.find(l=>l.id===p.leafId)!;
-        const color=view.finish==='construction'?COLORS[kind]:kind==='hardware'?rgb(surface(kind,view.finish).color):view.joineryMaterial==='wood'&&view.textures.active('joinery')?[1,1,1]:rgb(joinerySurface(view.joineryMaterial).color);
+        const color=construction?COLORS[p.kind]:isHardware?rgb(surface('hardware',view.finish).color):view.joineryMaterial==='wood'&&view.textures.active('joinery')?[1,1,1]:rgb(joinerySurface(view.joineryMaterial).color);
         setInstance(mesh,i,leafMatrix(leaf,state.getAngle(d.id),p.local,p.size,view.separation),[...color,1]);
         track(d,angle=>setInstanceMatrix(mesh,i,leafMatrix(leaf,angle,p.local,p.size,view.separation)));
       });
-      applySurface(mesh,kind!=='hardware'&&view.finish!=='construction'?joinerySurface(view.joineryMaterial):surface(kind,view.finish));
-      view.textures.apply(mesh,kind!=='hardware'?'joinery':undefined,view.finish!=='construction'&&view.joineryMaterial==='wood');
+      applySurface(mesh,!isHardware&&!construction?joinerySurface(view.joineryMaterial):surface(materialKind,view.finish));
+      view.textures.apply(mesh,isHardware?undefined:'joinery',!construction&&view.joineryMaterial==='wood');
       mesh.setInstanceCount(items.length);this.visibleCount+=items.length;
     }
     const panes=pieces.filter(p=>p.kind==="glass"&&view.glass&&visible.has(p.openingId));

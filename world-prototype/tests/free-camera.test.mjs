@@ -3,6 +3,28 @@ import assert from "node:assert/strict";
 import { WorldCamera } from "../src/camera.ts";
 import { testCamera } from "./testCamera.mjs";
 
+test("a bookmarked tour pose is applied once and a live tour yields to free flight", () => {
+  const controller = new WorldCamera(testCamera([0,0,0], [0,0,-1]));
+  controller.focus(20,40,"riva-tour");
+  assert.equal(controller.acceptTourPose("#t=0",false),true);
+  assert.equal(controller.acceptTourPose("#t=0",false),false);
+  controller.keys.add("w");
+  controller.update(.05);
+  controller.keys.clear();
+  assert.equal(controller.acceptTourPose("#t=0",false),false);
+  assert.equal(controller.acceptTourPose("#t=10",false),true);
+  assert.equal(controller.acceptTourPose("",false),true);
+  assert.equal(controller.acceptTourPose("",false),true);
+  controller.keys.add("d");
+  controller.update(.05);
+  controller.keys.clear();
+  assert.equal(controller.acceptTourPose("",false),false);
+  assert.equal(controller.acceptTourPose("#t=0",true),true);
+  controller.focus(20,40,"riva-tour");
+  assert.equal(controller.acceptTourPose("#t=0",false),true);
+  controller.destroy();
+});
+
 test("free flight starts at the preset eye, turns in place and translates on three independent axes", () => {
   const camera = testCamera([0,0,0], [0,0,-1]);
   const controller = new WorldCamera(camera);

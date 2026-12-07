@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {TurnSignalBlink} from "../src/turnSignals.ts";
 import {motorwayTrafficService} from "../src/motorwayTraffic.ts";
 import {roadCurvature,steerAngle,wheelMatrix} from "../src/wheelMotion.ts";
 import {motorwayRoute} from "../src/motorwayNetwork.ts";
@@ -32,7 +33,13 @@ test("motorway fleet observes both carriageways, metres per second and the signe
   assert.ok(out.point(600)[1]<out.point(600,1)[1]);
   const trucks=traffic.cars.filter(car=>car.kind==="truck");
   assert.ok(trucks.length>0&&trucks.every(car=>car.lane===0&&car.cruise*3.6<=90));
-  assert.ok(traffic.cars.filter(car=>car.kind!=="truck").every(car=>car.cruise*3.6>=120&&car.cruise*3.6<=130));
+  const speeds=traffic.cars.filter(car=>car.kind!=="truck").map(car=>car.cruise*3.6);
+  assert.ok(speeds.some(speed=>speed<117));
+  assert.ok(speeds.some(speed=>speed>=126&&speed<=135));
+  assert.ok(speeds.some(speed=>speed>140));
+  assert.ok(speeds.some(speed=>speed>154));
+  assert.ok(speeds.every(speed=>speed>=98.8&&speed<=177));
+  assert.ok(Math.abs(out.openRoadSpeed(3650)*3.6-80)<.001);
   assert.ok(trucks.every(car=>traffic.matrix(car,"tractor").every(Number.isFinite)&&traffic.matrix(car,"trailer").every(Number.isFinite)));
   assert.ok(Math.abs(out.speed(3650)*3.6-80)<.001);
   traffic.cars.length=0;
@@ -47,6 +54,20 @@ test("motorway fleet observes both carriageways, metres per second and the signe
   }
 });
 
+test("open collector ends do not create or remove autonomous cars",()=>{
+  const traffic=motorwayTrafficService(roads,()=>7.75,"open collector ends");
+  const fleet=[...traffic.cars];
+  const off=traffic.ramps.find(ramp=>ramp.from&&!ramp.to);
+  assert.ok(off);
+  const chosen=fleet.find(car=>car.path===off.from.line&&car.lane===off.from.lane);
+  chosen.d=off.from.d-600;chosen.exitAfter=0;chosen.speed=22;
+  for(let i=0;i<1800;i++){
+    traffic.tick(.075,i*.075);
+    assert.ok(traffic.cars.every(car=>car.active&&traffic.lines.includes(car.path)));
+  }
+  assert.deepEqual(traffic.cars,fleet);
+});
+
 test("an entering vehicle waits for a blocked lane, then merges and accelerates",()=>{
   const traffic=motorwayTrafficService(roads,()=>7.75,"traffic merge");
   traffic.cars.length=0;
@@ -58,11 +79,13 @@ test("an entering vehicle waits for a blocked lane, then merges and accelerates"
   for(let i=0;i<240;i++)traffic.tick(.075);
   assert.equal(rider.path,ramp);
   assert.ok(rider.d<=ramp.gate+.001&&rider.speed<.1);
+  assert.equal(traffic.turnSignal(rider),"left");
   traffic.release(truck);
   for(let i=0;i<150;i++)traffic.tick(.075);
   assert.equal(rider.path,ramp.to.line);
   assert.ok(rider.speed>15);
   assert.equal(rider.lane,0);
+  assert.equal(traffic.turnSignal(rider),undefined);
 });
 
 test("switching the A1 camera follows the same interpolated rider without restarting the drive",()=>{
@@ -194,4 +217,29 @@ test("road wheel distance follows motion and the steering reverses during a lane
   }
   assert.ok(previous>500&&min<-.0002&&max>.0002);
   assert.equal(traffic.wheelMotion(truck,"trailer").curvature,0);
+});
+
+test("motorway signals follow the intended lane change and exit, with an independent blink phase",()=>{
+  const traffic=motorwayTrafficService(roads,()=>7.75,"turn signals");
+  traffic.cars.length=0;
+  const rider=traffic.ride("exit"),ramp=rider.exit;
+  const blink=new TurnSignalBlink();
+  const status=time=>blink.visible(rider,traffic.turnSignal(rider),time);
+  rider.change={to:1,time:.3};
+  assert.equal(status(5),"left");
+  assert.equal(status(5.2),"left");
+  assert.equal(status(5.44),undefined);
+  assert.equal(status(5.77),"left");
+  assert.equal(blink.visible({}, "left", 5.44),"left");
+  rider.lane=1;rider.change={to:0,time:.2};
+  assert.equal(status(5.80),"right");
+  rider.lane=ramp.from.lane;rider.change=undefined;
+  rider.d=ramp.from.d-100;
+  assert.equal(status(6),undefined);
+  rider.d=ramp.from.d-12;
+  assert.equal(status(6.01),"right");
+  rider.path=ramp;rider.d=18;
+  assert.equal(status(6.06),"right");
+  rider.d=40;
+  assert.equal(status(6.1),undefined);
 });

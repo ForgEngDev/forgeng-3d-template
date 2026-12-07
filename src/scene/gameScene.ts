@@ -114,8 +114,12 @@ export class GameScene extends Scene {
     await this.runtime.build();
     this.panel.setup(this.building, this.orbit);
     if(new URLSearchParams(location.search).get('profile')==='1'){
-      this.frameProfile=new FrameProfile();
-      const report=document.createElement('output');report.id='geometry-report';report.style.cssText='position:fixed;bottom:6px;left:8px;background:#10232e;color:white;font:12px monospace;padding:6px;z-index:20';document.body.append(report);this.geometryReport=report;
+      const statistics=document.getElementById('runtime-metrics')!.parentElement!;
+      this.frameProfile=new FrameProfile(statistics);
+      const report=document.createElement('output');
+      report.id='geometry-report';
+      statistics.append(report);
+      this.geometryReport=report;
     }
   }
   public override update(dt: number): void {

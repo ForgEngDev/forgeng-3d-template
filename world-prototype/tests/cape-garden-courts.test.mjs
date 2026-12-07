@@ -221,4 +221,13 @@ test("sloping courts join both public roads and every bay, with level pedestrian
       assert.ok(Math.abs(sample(foot,u+du,v+side*dv)-floor)<.01,"the landing should stay level through the entrance");
     assert.equal(Math.sign(floor-y(u,mid)),side);
   }
+  for(const [street,side,v] of [[outer,-1,-563.2],[inner,1,-463.2]]){
+    const [a,b]=sites.filter(s=>s.model===0&&s.frontStreet===street.id).map(s=>local(s.origin)[0]);
+    const u=a+models[0].width/2+.2;
+    assert.ok(u<b-models[0].width/2);
+    const front=v-side*7.5,face=front-side*models[0].depth;
+    assert.ok(Math.abs(sample(foot,u,front+side*.025)-sample(foot,u,front-side*.025))<.015);
+    assert.ok(Math.abs(sample(foot,u,face+side*.025)-sample(foot,u,face-side*.025))<.015,
+      "the passage joins the courtyard without a step at the rear wall");
+  }
 });

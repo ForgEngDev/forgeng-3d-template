@@ -7,6 +7,10 @@ import type {TimeOfDay} from "./streetLighting.ts";
 
 import {waterSpectrum} from "./waterSpectrum.ts";
 import {seaFoam} from "./seaFoam.ts";
+import {createQuayReflection} from "./quayReflection.ts";
+import type {ReflectedFerry} from "./ferryReflection.ts";
+import {ferryDraft} from "./ferryWaterline.ts";
+import {coastalAirWGSL} from "./coastalAir.ts";
 
 export type WaterMesh=Pick<ReturnType<typeof waterSurface>,"flowReference"|"mouthWidth"|"sectors"> & {
   positions:Float32Array;normals:Float32Array;uvs:Float32Array;colors:Float32Array;indices:Uint32Array;coarseIndices:Uint32Array;
@@ -18,9 +22,9 @@ type WaterEngine=ReturnType<Scene["getEngine"]> & {
   getIBLManager():{getEnvEquirectView():GPUTextureView;getEnvSampler():GPUSampler};
 };
 
-export async function createIslandWater(scene:Scene,mesh:WaterMesh,level:number,wgsl:string){
+export async function createIslandWater(scene:Scene,mesh:WaterMesh,level:number,wgsl:string,coast?:{vertices:Float32Array;indices:Uint32Array;ferry?:ReflectedFerry}){
   const engine=scene.getEngine() as WaterEngine,device=engine.getDevice();
-  const shader=device.createShaderModule({label:"island water",code:wgsl});
+  const shader=device.createShaderModule({label:"island water",code:coastalAirWGSL+"\n"+wgsl});
   const layout=device.createBindGroupLayout({entries:[
     {binding:0,visibility:3,buffer:{type:"uniform"}},
     {binding:1,visibility:2,texture:{sampleType:"float"}},
@@ -28,6 +32,7 @@ export async function createIslandWater(scene:Scene,mesh:WaterMesh,level:number,
     {binding:3,visibility:3,texture:{sampleType:"float"}},
     {binding:4,visibility:3,sampler:{type:"filtering"}},
     {binding:5,visibility:2,texture:{sampleType:"float"}},
+    {binding:6,visibility:2,texture:{sampleType:"float"}},
   ]});
   const pipelineLayout=device.createPipelineLayout({bindGroupLayouts:[layout]});
   function descriptor(samples:number,velocity:boolean):GPURenderPipelineDescriptor{
@@ -65,14 +70,23 @@ export async function createIslandWater(scene:Scene,mesh:WaterMesh,level:number,
   function allocate(descriptor:GPUBufferDescriptor){
     const buffer=device.createBuffer(descriptor);allocated.push(buffer);return buffer;
   }
-  function release(){for(const buffer of allocated)buffer.destroy();allocated.length=0;}
+  let reflection:Awaited<ReturnType<typeof createQuayReflection>>|undefined;
+  function release(){reflection?.destroy();for(const buffer of allocated)buffer.destroy();allocated.length=0;}
   function upload(array:Float32Array|Uint32Array,usage:number){
     const buffer=allocate({size:array.byteLength,usage,mappedAtCreation:true});
     new Uint8Array(buffer.getMappedRange()).set(new Uint8Array(array.buffer,array.byteOffset,array.byteLength));buffer.unmap();return buffer;
   }
   try{
     const vertexBuffer=upload(data,0x20),indexBuffer=upload(indices,0x10);
-    const uniforms=new Float32Array(32),uniform=allocate({size:128,usage:0x48});
+    const uniforms=new Float32Array(48),uniform=allocate({size:uniforms.byteLength,usage:0x48});
+    if(coast?.indices.length){
+      try{reflection=await createQuayReflection(device,coast);}catch(error){console.warn("Quay reflection unavailable",error);}
+    }
+    let coastView=reflection?.view;
+    if(!coastView){
+      const empty=device.createTexture({size:[1,1],format:"rgba8unorm",usage:0x04});
+      allocated.push(empty);coastView=empty.createView();
+    }
     function uploadField(label:string,levels:ReturnType<typeof waterSpectrum>,format:GPUTextureFormat,channels:number){
       const size=levels[0].size,texture=device.createTexture({label,size:[size,size],
         mipLevelCount:levels.length,format,usage:0x06});
@@ -88,10 +102,12 @@ export async function createIslandWater(scene:Scene,mesh:WaterMesh,level:number,
     const ibl=engine.getIBLManager();
     uniforms.set([WEST,NORTH,EAST,SOUTH],28);
     uniforms[26]=mesh.flowReference;uniforms[27]=mesh.mouthWidth;
-    const group=device.createBindGroup({layout,entries:[
+    const waterGroup=(coastView:GPUTextureView)=>device.createBindGroup({layout,entries:[
       {binding:0,resource:{buffer:uniform}},{binding:1,resource:ibl.getEnvEquirectView()},{binding:2,resource:ibl.getEnvSampler()},
-      {binding:3,resource:waves},{binding:4,resource:repeat},{binding:5,resource:bubbles},
+      {binding:3,resource:waves},{binding:4,resource:repeat},{binding:5,resource:bubbles},{binding:6,resource:coastView},
     ]});
+    const group=waterGroup(coastView),ferryGroup=reflection?.ferryView&&waterGroup(reflection.ferryView);
+    let replaySeconds:number|undefined;
     let binding=bindings.get(scene);
     if(!binding){
       const slot:{water?:WaterPass}={};
@@ -100,6 +116,7 @@ export async function createIslandWater(scene:Scene,mesh:WaterMesh,level:number,
       binding=slot;bindings.set(scene,binding);
     }
     let time:TimeOfDay="day",wind=.7,visible=false,destroyed=false;
+    let solar:{direction:readonly number[];sun:readonly number[];ibl:number;intensity?:number;fog?:readonly number[]}|undefined;
     let ranges:[number,number][]=[[0,fineCount]],visibleTriangles=fineCount/3;
     function updateView(eye:ArrayLike<number>,fx:number,fy:number,fz:number,focal:number,
       outsideSphere:OutsideSphere){
@@ -131,17 +148,29 @@ export async function createIslandWater(scene:Scene,mesh:WaterMesh,level:number,
       let pipeline=pipelines.get(key);
       if(!pipeline){pipeline=device.createRenderPipeline(descriptor(samples,velocity));pipelines.set(key,pipeline);}
       uniforms.set(camera.viewProjectionMatrix,0);uniforms.set(camera.position,16);
-      uniforms[19]=(performance.now()/1000)%65536;
-      uniforms[20]=-light.direction[0];uniforms[21]=-light.direction[1];uniforms[22]=-light.direction[2];
-      uniforms[23]=time==="day"?1:time==="dusk"?.32:.012;
+      uniforms[19]=(replaySeconds??performance.now()/1000)%65536;
+      const direction=solar?.direction??light.direction,tint=solar?.sun??light.sun;
+      uniforms[20]=-direction[0];uniforms[21]=-direction[1];uniforms[22]=-direction[2];
+      uniforms[23]=solar?Math.min(1,solar.ibl/.51):time==="day"?1:time==="dusk"?.32:.012;
+      uniforms.set(tint,32);
+      uniforms.set(solar?.fog??light.sky,44);
+      uniforms[47]=solar?.intensity??light.intensity;
+      uniforms[35]=Number(reflection?.refresh(camera.viewProjectionMatrix,camera.position,uniforms.subarray(20,23),level,tint,uniforms[23],solar?.fog??light.sky,uniforms[47])??false);
+      const hull=coast?.ferry?.matrix;
+      uniforms[41]=Number(!!hull&&!!reflection?.ferryVisible);
+      if(hull&&uniforms[41]){
+        uniforms[36]=hull[12];uniforms[37]=hull[14];uniforms[38]=hull[0];uniforms[39]=hull[2];
+        uniforms[40]=hull[13]+ferryDraft;
+      }
       uniforms[24]=level;uniforms[25]=.28+.90*wind;
       device.queue.writeBuffer(uniform,0,uniforms);
-      pass.setPipeline(pipeline);pass.setBindGroup(0,group);pass.setVertexBuffer(0,vertexBuffer);
+      pass.setPipeline(pipeline);pass.setBindGroup(0,ferryGroup&&reflection?.ferryVisible?ferryGroup:group);pass.setVertexBuffer(0,vertexBuffer);
       pass.setIndexBuffer(indexBuffer,"uint32");
       for(const [first,count] of ranges)pass.drawIndexed(count,1,first);
     }};
     return {get triangles(){return visibleTriangles;},get batches(){return ranges.length;},updateView,
-      setWind(v:number){wind=v;},setTime(v:TimeOfDay){time=v;},
+      setReplaySeconds(v:number|undefined){replaySeconds=v;},
+      setWind(v:number){wind=v;},setTime(v:TimeOfDay){time=v;},setSolar(v:typeof solar){solar=v;},
       show(v:boolean){visible=v;binding.water=draw;},
       destroy(){if(destroyed)return;destroyed=true;if(binding.water===draw)binding.water=undefined;
         release();}};

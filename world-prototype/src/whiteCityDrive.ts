@@ -95,7 +95,7 @@ export function whiteCityStreetPath(roads:Road[],exit:Road,nose:V3,before:V3,
   }
   const points=[nose];
   const stops:{index:number;signal:Signal;turn:CapeTurn}[]=[];
-  const segments:(WhiteCityLaneSegment&{first:number;last:number})[]=[];
+  const segments:(WhiteCityLaneSegment&{first:number;last:number;turn:CapeTurn})[]=[];
   let from=heading(before,nose);
   for(const [i,lane] of lanes.entries()){
     const start=starts[i],end=ends[i],first=lane.point(start);
@@ -115,7 +115,7 @@ export function whiteCityStreetPath(roads:Road[],exit:Road,nose:V3,before:V3,
       points.push(lane.point(d));
     }
     const {road,forward}=route[i];
-    segments.push({roadId:road.id,forward,side:sides[i],start,end,first:firstIndex,last:points.length-1});
+    segments.push({roadId:road.id,forward,side:sides[i],start,end,first:firstIndex,last:points.length-1,turn:turns[i]});
     from=heading(lane.point(end-.5),points.at(-1)!);
   }
   return {points,stops,segments};

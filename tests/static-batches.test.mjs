@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {generateCatalog} from '../src/scene/catalogData.ts';
 import {FAMILIES} from '../src/scene/families.ts';
+import {isArchitecturalFamily} from '../src/scene/architecturalFamilies.ts';
 import {DEFAULT_SITE} from '../src/scene/siteData.ts';
 import {partMatrix} from '../src/scene/buildingData.ts';
 import {FrameFinishRenderer,frameFinishPlan,instanceCapacity} from '../src/scene/frameFinish.ts';
@@ -39,8 +40,8 @@ test('static compiler preserves every active triangle and UV for every family an
   const model=generateCatalog('family',1,{...DEFAULT_SITE,family:f.id,floors:f.floors,form:'rectangle',attic:false,slope:0,basement:f.belowMax>0,basementFloors:Math.min(1,f.belowMax)});prepareLifts(model);
   const plan=frameFinishPlan(model),compiled=compileStaticBatches(plan);
   if(f.id==='supertall'){assert.equal(compiled.length,0,'large repeated geometry must retain instancing');continue;}
-  assert.ok(shouldUseStaticBatches(plan,compiled),f.id);
-  assert.deepEqual(triangleBag(compiled,true),triangleBag(plan,false),f.id);
+  if(!isArchitecturalFamily(f.id))assert.ok(shouldUseStaticBatches(plan,compiled),f.id);
+  if(compiled.length)assert.deepEqual(triangleBag(compiled,true),triangleBag(plan,false),f.id);
   for(const b of compiled){assert.ok(b.geometry.indices.length<=36000);for(let i=0;i<b.geometry.normals.length;i+=3)assert.ok(Math.abs(Math.hypot(...b.geometry.normals.slice(i,i+3))-1)<1e-6);}
  }
  for(const form of ['oval','rotunda']){

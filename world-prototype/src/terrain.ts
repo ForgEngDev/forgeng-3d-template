@@ -480,18 +480,31 @@ export class Terrain {
     }
     return this.height(x,z);
   }
-  private surfacePlane(x:number,z:number) {
+  private surfacePlane(x:number,z:number,heightAt=this.detailHeight) {
     const bx=terrainStep(x),bz=terrainStep(z);
     const step=Math.min(this.detailStep(Math.floor(x/bx)*bx,Math.floor(z/bz)*bz),this.plinthStep(x,z));
     const sx=Math.min(step,bx),sz=Math.min(step,bz);
     const x0=Math.floor(x/sx)*sx,z0=Math.floor(z/sz)*sz;
     const u=(x-x0)/sx,v=(z-z0)/sz,first=u+v<=1;
-    const b=this.detailHeight(x0+sx,z0),c=this.detailHeight(x0,z0+sz);
-    const pivot=first?this.detailHeight(x0,z0):this.detailHeight(x0+sx,z0+sz);
+    const b=heightAt.call(this,x0+sx,z0),c=heightAt.call(this,x0,z0+sz);
+    const pivot=first?heightAt.call(this,x0,z0):heightAt.call(this,x0+sx,z0+sz);
     const dx=first?b-pivot:pivot-c,dz=first?c-pivot:pivot-b;
     return {y:pivot+dx*(first?u:u-1)+dz*(first?v:v-1),dx:dx/sx,dz:dz/sz};
   }
   surface(x:number,z:number) {return this.surfacePlane(x,z).y;}
+  /** A dense raster queries the same mesh corners many times. Scope the
+   * cache to one synchronous sampling operation so edits are always visible. */
+  rasterSurfaceSampler(){
+    const rows=new Map<number,Map<number,number>>();
+    const heightAt=(x:number,z:number)=>{
+      let row=rows.get(z);
+      if(!row){row=new Map();rows.set(z,row);}
+      let height=row.get(x);
+      if(height===undefined){height=this.detailHeight(x,z);row.set(x,height);}
+      return height;
+    };
+    return (x:number,z:number)=>this.surfacePlane(x,z,heightAt).y;
+  }
   surfaceWithNormal(x:number,z:number){
     const {y,dx,dz}=this.surfacePlane(x,z),len=Math.hypot(dx,1,dz);
     return {y,nx:-dx/len,ny:1/len,nz:-dz/len};

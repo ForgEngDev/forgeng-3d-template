@@ -23,6 +23,7 @@ export interface TrafficLine extends TrafficPath {
   code:"A1"|"A4";
   direction:number;
   closed:boolean;
+  openRoadSpeed(d:number):number;
   exits:TrafficRamp[];
 }
 interface Connection {line:TrafficLine;d:number;lane:number;length:number}
@@ -35,7 +36,7 @@ export interface TrafficRamp extends TrafficPath {
 export interface TrafficStreet extends TrafficPath {
   entry:TrafficRamp;
   stops:{d:number;signal:Signal;turn:CapeTurn}[];
-  segments:(WhiteCityLaneSegment&{first:number;last:number})[];
+  segments:(WhiteCityLaneSegment&{first:number;last:number;turn:CapeTurn})[];
 }
 
 // Work backwards from each bend, portal and junction at a comfortable
@@ -122,7 +123,8 @@ export function motorwayTrafficRoads(roads:Road[],surface:(x:number,z:number)=>n
     const closed=code==="A1";
     const limit=(d:number)=>[-35,-15,0,25,50,75,90].some(offset=>tunnel(d+offset))?kmh(80):kmh(130);
     const speed=speedProfile(length,closed,d=>point(d,0),limit,12);
-    const line:TrafficLine={code,length,direction,closed,point,speed,exits:[]};
+    const openRoadSpeed=speedProfile(length,closed,d=>point(d,0),d=>limit(d)===kmh(80)?kmh(80):kmh(180),12);
+    const line:TrafficLine={code,length,direction,closed,point,speed,openRoadSpeed,exits:[]};
     lines.push(line);
     return line;
   }

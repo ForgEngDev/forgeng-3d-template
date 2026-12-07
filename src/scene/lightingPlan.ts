@@ -1,7 +1,7 @@
 import {partSolids,heightAt} from './physics.ts';
 import type {SiteModel} from './siteData.ts';
 import type {Vec3,PartGroup} from './buildingData.ts';
-import {isDomestic,isUrban,isAuxiliary} from './families.ts';
+import {isDomestic,isUrban,isAuxiliary,isYTower} from './families.ts';
 
 export const EXTERIOR_LIGHT_LIMIT=12;
 export interface ExteriorLamp {
@@ -10,16 +10,18 @@ export interface ExteriorLamp {
 }
 /** Fixtures are derived from real exterior doors and paving, not from the camera. */
 export function exteriorLampPlan(model:SiteModel):ExteriorLamp[]{
- if(model.family==='supertall')return (model.customJoinery?.openings??[]).filter(d=>d.id.startsWith('entry:')).map(d=>{
-  const leaf=d.leaves[0],position=leaf.pivot.map((v,i)=>v+leaf.along[i]*leaf.width/2-leaf.outward[i]*.22+(i===1?2.4:0)) as Vec3;
+ if(isYTower(model))return (model.customJoinery?.openings??[]).filter(d=>d.id.startsWith('entry:')).map(d=>{
+  const leaf=d.leaves[0],position=leaf.pivot.map((_,i)=>d.leaves.reduce((sum,l)=>sum+l.pivot[i]+l.along[i]*l.width/2,0)/d.leaves.length
+   -leaf.outward[i]*.22+(i===1?leaf.height+.2:0)) as Vec3;
   return {id:'exterior:'+d.id,type:'spot' as const,position,direction:[0,-1,0] as Vec3,level:0,group:'ground' as const,range:8,intensity:6,shadow:d.id==='entry:0',baseY:leaf.pivot[1],cutawayHidden:false};
  });
- if(!isDomestic(model.family??'')&&!isUrban(model.family??'')&&!isAuxiliary(model.family??''))return [];
+ if(model.family!=='supertall'&&!isDomestic(model.family??'')&&!isUrban(model.family??'')&&!isAuxiliary(model.family??''))return [];
  const lamps:ExteriorLamp[]=[];
- const doors=model.openings.filter(o=>o.type==='door'&&model.walls.find(w=>w.id===o.wallId)?.exterior&&(o.level??0)>=0)
+ const walls=new Map(model.walls.map(w=>[w.id,w]));
+ const doors=model.openings.filter(o=>o.type==='door'&&(o.level??0)>=0&&walls.get(o.wallId)?.exterior)
   .sort((a,b)=>(a.level??0)-(b.level??0)||Number(!!a.glazed)-Number(!!b.glazed)||a.id.localeCompare(b.id)).slice(0,isUrban(model.family??'')?200:8);
  for(const o of doors){
-  const w=model.walls.find(w=>w.id===o.wallId),r=model.rooms.find(r=>w?.rooms.includes(r.id));if(!w?.exterior||!r)continue;
+  const w=walls.get(o.wallId),r=model.rooms.find(r=>w?.rooms.includes(r.id));if(!w?.exterior||!r)continue;
   const sign=(w.axis==='x'?(r.z0+r.z1)/2:(r.x0+r.x1)/2)>w.at?-1:1;
   const along=o.offset+o.width/2,across=w.at+sign*(w.thickness/2+170);
   const baseY=o.baseY??model.groundElevation/1000+(o.level??0)*(model.profile?.pitch??3000)/1000;

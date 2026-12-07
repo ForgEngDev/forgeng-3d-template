@@ -1,10 +1,10 @@
 # Proceduralni katalog v0.13
 
-`generateCatalog(preset, seed, settings)` je javni ulaz generatora. `families.ts` sadrži 15 profila sa `min/max` nadzemnih i `belowMin/belowMax` podzemnih etaža, kao i `pitch/frame/slab/partition` u milimetrima. Tabela opsega je u [README](../README.md#katalog-modela).
+`generateCatalog(preset, seed, settings)` je javni ulaz generatora. Katalog trenutno ima 40 porodica. Svaki profil daje `min/max` nadzemnih i `belowMin/belowMax` podzemnih etaža, kao i `pitch/frame/slab/partition` u milimetrima. Javni API izlistava porodice i njihove opcije kroz `listBuildings()`.
 
 ## Parametri
 
-- `family`: house, residential, office, tower, supertall, industrial, hotel, theater, opera, assembly, university, palace, logCabin, hut, rural.
+- `family`: identifikator iz `listBuildings()` ili izbor porodice u panelu generatora.
 - `floors`: broj nadzemnih etaža uključujući prizemlje; potkrovlje se ne uračunava.
 - `basementFloors`: broj podzemnih etaža. Ako nije zadat, stari `basement` boolean znači 0 ili 1. Eksplicitni broj ima prednost. Nije dozvoljeno prekoračenje profila.
 - `form`: rectangle, l, u, wide, stepped, auto. Izostavljen parametar čuva staru pravougaonu osnovu; auto deterministički bira varijantu iz semena.
@@ -16,6 +16,14 @@ Za kuće, L znači jedno nisko bočno krilo, U dva krila različite dubine, a wi
 Za spratne grupe, aktivna polja rastera određuju istovremeno prostorije, zidove, stubove, grede i ploče. L/U izostavljaju deo krila; wide proširuje osnovu; stepped povlači jednu stranu u nekoliko visinskih koraka. Konstrukcija zajedničke ploče nastaje jednom iz unije donje i gornje etaže. Otvorene terase imaju ogradu koja završava na licima postojećih stubova i vrata iz hodnika. Stepeništa i liftovi ostaju u trajnim poljima. Oba kraja prizemnog hodnika imaju ulaz i prilaz sa terena.
 
 Hala koristi posebnu pravougaonu osnovu zbog slobodnog proizvodnog raspona. Supervisoki toranj koristi sopstvenu Y osnovu, promenljive dužine tri krila i spiralna povlačenja. Njihov opšti izbor oblika je zato isključen u interfejsu.
+
+Stakleni neboder ima i oblik `cross` sa četiri krila u znaku + i oblik `ring` sa pravougaonim prstenom oko otvorenog dvorišta. Oba imaju glavni ulaz s prednje strane i dva stepenišno-liftovska jezgra. Kod prstena galerije povezuju sprat oko dvorišta, a prizemna vrata vode u dvorište.
+
+## Arhitektura ostrva
+
+Obalska vila, arena, plivački centar, stadion, gradska tržnica, železnička stanica, terminal, aerodromski hangar, kontrolni toranj, peronska i trajektna nadstrešnica i pijačna tezga koriste iste izvore geometrije u katalogu i na karti. Katalog prikazuje postojeću arhitekturu ovih objekata sa spoljnim prilazom. Neki objekti, poput aerodromskog terminala, modelovani su kao spoljašnje ljuske.
+
+`seed` bira tri varijante obalske vile i tri boje tezge. `preset` bira malu ili veliku železničku halu, veličinu aerodromskog terminala i varijante hangara i nadstrešnica. Na karti se položaj, orijentacija, prilazi, nasipi i oznake određuju prema lokaciji.
 
 ## Konstrukcija i komunikacija
 

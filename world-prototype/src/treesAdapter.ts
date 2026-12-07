@@ -69,9 +69,19 @@ export interface BotanicalMaterialController {
   destroy(): void;
 }
 
+export interface GrassFieldConfig {
+  bladeHeight?: number;
+  windStrength?: number;
+  dryRatio?: number;
+  enabled?: boolean;
+  shadowReceiverWgsl?: string;
+  clearingRadius?: number;
+}
+
 export interface TreesApiModule {
   readonly API_VERSION: string;
   readonly OBALA_SEASONAL_GEOMETRY?: true;
+  readonly GRASS_FIELD_SUPPORTED?: true;
   readonly BOTANICAL_CATALOG: readonly BotanicalCatalogEntry[];
   listBotanicals(filter?: { category?: BotanicalCategory; kind?: BotanicalKind }): readonly BotanicalCatalogEntry[];
   getBotanicalSpec(kind: BotanicalKind): BotanicalCatalogEntry;
@@ -81,6 +91,8 @@ export interface TreesApiModule {
     options?: { season?: Season; stage?: GrowthStage; lod?: BotanicalLod },
   ): BotanicalAsset;
   createBotanicalMaterials(device: GPUDevice): BotanicalMaterialController;
+  GrassField?: new (scene: Scene, config?: GrassFieldConfig) => unknown;
+  createMeadowGroundTexture?(device: GPUDevice): GPUTexture;
 }
 
 interface HabitatSpeciesSpec {

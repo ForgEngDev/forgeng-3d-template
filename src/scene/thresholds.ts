@@ -5,9 +5,10 @@ const EPS=1e-7;
 /** Replace the top 12 mm of the existing deck, instead of laying a coplanar
  * cap over parquet. The sill remains flush and shares the joinery material. */
 export function addExteriorThresholds(model:SiteModel){
+ const exteriorWalls=new Map(model.walls.filter(w=>w.exterior).map(w=>[w.id,w]));
  for(const o of model.openings){
   if(o.type!=='door'||o.sill!==0)continue;
-  const w=model.walls.find(w=>w.id===o.wallId)!;if(!w.exterior)continue;
+  const w=exteriorWalls.get(o.wallId);if(!w)continue;
   const along=(o.offset+o.width/2)/1000,at=w.at/1000;
   const floor=o.baseY??model.groundElevation/1000;
   const sill:BuildingPart={id:'threshold:'+o.id,kind:'frame',openingId:o.id,wallId:w.id,variant:0,

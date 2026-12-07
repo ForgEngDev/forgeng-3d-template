@@ -166,6 +166,28 @@ test("the upper side of a tall curb can be guarded in either direction",()=>{
     "guard sits on the cap where the road is higher than the sidewalk");
 });
 
+test("rounded curb returns share an exact edge with the asphalt and keep paving behind it",()=>{
+  const grid=[street(0,0,1,0,7.2),street(0,0,0,1,7.2),street(-1,0,0,0,7.2),street(0,-1,0,0,7.2)];
+  const roadLevel=(x,z)=>12+.02*x+.035*z;
+  const plan=cityPavement({roads:grid,sites:[],models:[]},[],roadLevel);
+  const curb=plan.curbFaces.filter(p=>plan.curbWallSides.get(p)?.roadContact);
+  const floor=walkFromGrid(packCityWalk(plan.surfaces.filter(p=>p.continuous)),true);
+  const radius=2.55,center=3.6+radius;
+  for(let t=.04;t<Math.PI/2;t+=.04){
+    const sample=r=>[center-Math.sin(t)*r,center-Math.cos(t)*r];
+    const insideRoad=sample(radius+.045),insideWalk=sample(radius-.045);
+    assert.ok(plan.carriageways.some(p=>inside(insideRoad,p)),"asphalt reaches the rounded edge");
+    assert.ok(!plan.carriageways.some(p=>inside(insideWalk,p)),"the curb owns the edge on the sidewalk side");
+    assert.ok(floor(...insideWalk)>12.15,"the curb and walk seal the edge");
+    assert.ok(plan.terrainCovers.some(p=>inside(insideWalk,p)),"soil is removed below the edge");
+  }
+  const diagonal=center-radius/Math.sqrt(2);
+  const seam=curb.flat().filter(([x,,z])=>Math.abs(x-diagonal)<1e-8&&Math.abs(z-diagonal)<1e-8);
+  assert.equal(seam.length,4,"both halves of the curb wall reach the same diagonal");
+  assert.equal(new Set(seam.map(p=>p[1])).size,2,"both halves meet at the same top and bottom heights");
+  assert.ok(plan.curbJoints.some(p=>p.every(([x,,z])=>x>20&&x<40&&z>=3.6-1e-8&&z<=3.8+1e-8)));
+});
+
 test("a curbside tree pit follows the built sidewalk and owns the cut beneath it",()=>{
   const road={id:"cape-core-tree-bed",from:"west",to:"east",points:[[0,10,0],[100,13,0]],
     width:7.2,sidewalkWidth:3.6,maxGrade:.03,surveyedSidewalk:true};

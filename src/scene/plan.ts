@@ -43,6 +43,18 @@ export function renderPlan(
     svg.append(element);
     return element;
   }
+  if(!model.rooms.length&&!model.walls.length){
+    for(const part of model.parts){
+      const {kind,center,size}=part;
+      if(["terrain","roofing","foundation"].includes(kind)||center[1]-size[1]/2>1.5)continue;
+      const m=partMatrix(part,0);
+      const points=[[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]].map(([x,z])=>
+        [(m[12]+m[0]*x+m[8]*z)*1000+model.width/2,(m[14]+m[2]*x+m[10]*z)*1000+model.depth/2].join(","));
+      node("polygon",{points:points.join(" "),fill:part.tint??"#bacabb",stroke:"#182d39","stroke-width":30});
+    }
+    container.replaceChildren(svg);
+    return;
+  }
   if(model.rooms.some(r=>r.polygon)) {
     const tower=model.rooms.some(r=>r.id.includes(':W'));
     const allPoints=model.rooms.flatMap(r=>r.polygon??[[r.x0,r.z0],[r.x1,r.z1]]),x0=Math.min(...allPoints.map(p=>p[0]))-700,z0=Math.min(...allPoints.map(p=>p[1]))-700,x1=Math.max(...allPoints.map(p=>p[0]))+700,z1=Math.max(...allPoints.map(p=>p[1]))+700;
@@ -63,7 +75,9 @@ export function renderPlan(
     for(const r of model.rooms) {
       const polygon=r.polygon??[[r.x0,r.z0],[r.x1,r.z0],[r.x1,r.z1],[r.x0,r.z1]],x=polygon.reduce((s,p)=>s+p[0],0)/polygon.length,z=polygon.reduce((s,p)=>s+p[1],0)/polygon.length;
       if(r.id.endsWith("hub"))continue;
-      const label=node("text",{x,y:z,fill:r.color,"font-size":tower?1500:r.corridor?700:580,"text-anchor":"middle"},tower?(r.id.includes(":room")?(r.id.endsWith("-1")?"A":"B"):r.id.endsWith("foyer")?"↕":"Hall"):r.name);
+      const shortLabel=r.id.endsWith(":bath")?"WC":r.id.endsWith(":room-1")?"A":r.id.endsWith(":room1")?"B"
+        :r.id.endsWith(":foyer")?"↕":r.id.startsWith("L0:")?"Lobby":"Hall";
+      const label=node("text",{x,y:z,fill:r.color,"font-size":tower?1500:r.corridor?700:580,"text-anchor":"middle"},tower?shortLabel:r.name);
       const title=document.createElementNS(NS,"title");title.textContent=englishLabel(r.name);label.append(title);
     }
     if(tower)node("text",{x:model.width/2,y:1800,fill:"#d7b56d","font-size":1600,"text-anchor":"middle"},`${overlay?.name??""} · three wings / 120°`);
@@ -149,6 +163,10 @@ export function renderPlan(
       height: part.size[2] * 1000,
       fill: "#bacabb",
     });
+  }
+  for(const w of model.walls)if(w.curtain){
+    node("line",{x1:w.axis==="x"?w.start:w.at,x2:w.axis==="x"?w.end:w.at,
+      y1:w.axis==="x"?w.at:w.start,y2:w.axis==="x"?w.at:w.end,stroke:"#79c9dd","stroke-width":105});
   }
   for (const opening of model.openings) {
     if (opening.type === "passage") continue;

@@ -8,10 +8,10 @@ import {
   getBuildingAsset,
 } from '../src/api/buildingsApi.ts';
 
-test('Buildings Delivery API v1 exposes all 28 families with category filtering and specs', () => {
+test('Buildings Delivery API v1 exposes all 40 families with category filtering and specs', () => {
   assert.equal(API_VERSION, '1.0.0');
-  assert.equal(BUILDING_CATALOG.length, 28);
-  assert.equal(listBuildings().length, 28);
+  assert.equal(BUILDING_CATALOG.length, 40);
+  assert.equal(listBuildings().length, 40);
   assert.ok(listBuildings({ category: 'Civic' }).length >= 5);
   assert.ok(listBuildings({ category: 'Urban' }).length >= 5);
   assert.ok(listBuildings({ category: 'Auxiliary' }).length >= 13);

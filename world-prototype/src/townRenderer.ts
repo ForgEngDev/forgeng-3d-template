@@ -6,6 +6,10 @@ import {rgb,surface} from "../../src/scene/materials.ts";
 import {setInstance} from "../../src/scene/instances.ts";
 import {townFacadeTint,townFinish} from "./townFinishes.ts";
 import {isSolidFacade,proceduralFacadeFinish} from "./proceduralFacade.ts";
+import {entryProximity} from "./entryDoors.ts";
+import {inside} from "./math.ts";
+import {townContactGeometry} from "./townContacts.ts";
+import {skylineBays} from "./skylineBays.ts";
 
 interface TownBatch {mesh:InstancedMesh; count:number}
 
@@ -55,27 +59,32 @@ export async function townRenderer<T extends TownBatch>(region:Region,
   showGlass?:(near:number[])=>void) {
   const {sites,models}=region;
   const shapes=new Set<string>();
-  type Tier="near"|"far"|"skyline";
-  type RenderPart=TownPart & {meshKey?:string};
+  type Tier="inside"|"near"|"far"|"skyline";
+  type RenderPart=TownPart & {meshKey?:string;entry?:number;contactShape?:string};
   const facadePart=(p:RenderPart,finish:string)=>p.finish?isSolidFacade(p.finish)||
     p.finish==="plain"&&(!!p.meshKey||p.finish===finish&&p.kind==="wall"):!finish&&p.kind==="wall";
-  const key=(p:RenderPart,facade:string)=>(p.meshKey??p.shape??"cube")+"|"+
+  const key=(p:RenderPart,facade:string)=>(p.meshKey??p.contactShape??p.shape??"cube")+"|"+
     (facadePart(p,facade)?proceduralFacadeFinish:p.finish??"plain");
   const skins=new Map<string,GeometryData>();
   const renderModels=models.map((m,index)=>{
     const shell:RenderPart[]=[],sky:RenderPart[]=[],middle:RenderPart[]=[];
     for(const group of m.skins??[]){
-      if(group.finish==="entry-glazing")continue;
       const meshKey="elevation-"+index+"-"+group.finish;
       skins.set(meshKey,group.geometry);
-      const p:RenderPart={id:meshKey,meshKey,finish:group.finish,kind:"frame",center:[0,0,0],size:[1,1,1],variant:0,tint:"#ffffff"};
+      const fixedDoorGlass=group.finish==="entry-glazing";
+      const p:RenderPart={id:meshKey,meshKey,finish:fixedDoorGlass?"door-glazing":group.finish,kind:"frame",
+        center:[0,0,0],size:[1,1,1],variant:0,tint:"#ffffff"};
+      if(fixedDoorGlass){
+        if(group.geometry.indices.length){sky.push(p);if(!m.glassInMiddle)middle.push(p);}
+        continue;
+      }
       if(group.geometry.indices.length)shell.push(p);
       let skylinePart:RenderPart|undefined;
       if(group.distant===group.geometry)skylinePart=p;
       else if(group.distant){
         const coarse=meshKey+"-sky";
         if(group.distant.indices.length){skins.set(coarse,group.distant);skylinePart={...p,meshKey:coarse};}
-      }else if(group.finish!=="entry-leaves" && group.finish!=="window-sashes" && group.finish!=="interior-lining")skylinePart=p;
+      }else if(group.finish!=="window-sashes" && group.finish!=="interior-lining")skylinePart=p;
       if(skylinePart)sky.push(skylinePart);
       if(group.middle){
         if(group.middle.indices.length){
@@ -84,8 +93,32 @@ export async function townRenderer<T extends TownBatch>(region:Region,
       }else if(group.middleUsesNear || group.finish==="entry-leaves")middle.push(p);
       else if(skylinePart)middle.push(skylinePart);
     }
-    const pack=(list:TownPart[],faces:RenderPart[])=>[...list.filter(p=>!p.face && !p.liningFace && !p.collisionOnly),...faces];
-    return {near:pack(m.near,shell),far:pack(m.far,middle),skyline:pack(skylineRoofParts(m.skyline),sky)};
+    skylineBays(sky,skins,m.facade,m.floors);
+    for(const [entry,leaf] of (m.entries??[]).entries()){
+      for(const [finish,geometry] of [["entry-leaves",leaf.solid],["door-glazing",leaf.glass]] as const){
+        if(!geometry.indices.length)continue;
+        const meshKey="door-"+index+"-"+entry+"-"+finish;
+        skins.set(meshKey,geometry);
+        const p:RenderPart={id:meshKey,meshKey,finish,entry,kind:"frame",center:[0,0,0],size:[1,1,1],variant:0,tint:"#ffffff"};
+        shell.push(p);middle.push(p);sky.push(p);
+      }
+    }
+    const pack=(list:TownPart[],faces:RenderPart[],contactIndex?:0|1)=>{
+      const visible:RenderPart[]=[];
+      for(const p of list){
+        if(p.face||p.liningFace||p.collisionOnly)continue;
+        const mask=contactIndex===undefined?undefined:p.contactMasks?.[contactIndex];
+        if(mask===0)continue;
+        if(mask!==undefined&&mask!==63){
+          const contactShape="contact-box-"+mask;
+          if(!skins.has(contactShape))skins.set(contactShape,townContactGeometry(mask));
+          visible.push({...p,contactShape});
+        }else visible.push(p);
+      }
+      return [...visible,...faces];
+    };
+    return {near:pack(m.near.filter(p=>!p.indoor),shell,0),inside:pack(m.near,shell,1),
+      far:pack(m.far,middle),skyline:pack(skylineRoofParts(m.skyline),sky)};
   });
   const finishes=sites.map(site=>{
     const finish=townFinish(models[site.model],site);
@@ -112,77 +145,97 @@ export async function townRenderer<T extends TownBatch>(region:Region,
     }
     return counts;
   }
-  const usage=variants.map(v=>{const m=renderModels[v.model];return {near:histogram(m.near,v),far:histogram(m.far,v),skyline:histogram(m.skyline,v)};});
+  const usage=variants.map(v=>{const m=renderModels[v.model];return {near:histogram(m.inside,v),far:histogram(m.far,v),skyline:histogram(m.skyline,v)};});
   // The overview needs only the skyline. Build the detailed transforms once,
   // when a player first approaches a building of that model.
-  function prepare(parts:TownPart[],facade:string){
-    return parts.map(p=>({shape:key(p,facade),matrix:partMatrix(p,0),color:rgb(p.tint??surface(p.kind,"warm",p).color),
-      paint:facadePart(p,facade)&&p.finish===facade,flatRoof:p.id.startsWith("weather-roof:") || p.group==="roof" && p.id.startsWith("deck") && p.tint==="#707571"}));
+  function prepare(parts:RenderPart[],facade:string){
+    return parts.map(p=>({shape:key(p,facade),entry:p.entry,matrix:partMatrix(p,0),color:rgb(p.tint??surface(p.kind,"warm",p).color),
+      paint:p.finish==="skyline-bays"||facadePart(p,facade)&&p.finish===facade,flatRoof:p.id.startsWith("weather-roof:") || p.group==="roof" && p.id.startsWith("deck") && p.tint==="#707571"}));
   }
   const templates=models.map(():Partial<Record<Tier,ReturnType<typeof prepare>>>=>({}));
   // Upper bound the detailed instances that can share one camera cell.
-  const cellSize=160;
+  const bounds=models.map(m=>{
+    let low=0,top=0,halfX=m.width/2,halfZ=m.depth/2;
+    for(const p of [...m.near,...m.skyline]){
+      if(p.indoor)continue;
+      low=Math.min(low,p.center[1]-p.size[1]/2);
+      top=Math.max(top,p.center[1]+p.size[1]/2);
+      const c=Math.abs(Math.cos(p.yaw??0)),s=Math.abs(Math.sin(p.yaw??0));
+      halfX=Math.max(halfX,Math.abs(p.center[0])+(c*p.size[0]+s*p.size[2])/2);
+      halfZ=Math.max(halfZ,Math.abs(p.center[2])+(s*p.size[0]+c*p.size[2])/2);
+    }
+    const radius=Math.hypot(halfX,halfZ),midY=(top+low)/2;
+    return {low,top,midY,halfX,halfZ,radius,sphere:Math.hypot((top-low)/2,radius)};
+  });
+  const cellSize=160,nearDistance=65,nearExit=76,middleDistance=255,middleExit=290;
   function neighbourhood(radius:number){
     const cells=new Map<string,number[]>();
     for(const [id,site] of sites.entries()){
       const [x,,z]=site.origin;
-      for(let j=Math.floor((z-radius)/cellSize);j<=Math.floor((z+radius)/cellSize);j++)
-        for(let i=Math.floor((x-radius)/cellSize);i<=Math.floor((x+radius)/cellSize);i++){
+      const reach=radius+bounds[site.model].radius;
+      for(let j=Math.floor((z-reach)/cellSize);j<=Math.floor((z+reach)/cellSize);j++)
+        for(let i=Math.floor((x-reach)/cellSize);i<=Math.floor((x+reach)/cellSize);i++){
           const key=i+","+j;let counts=cells.get(key);
           if(!counts){counts=Array(variants.length).fill(0);cells.set(key,counts);}
           counts[siteVariants[id]]++;
         }
     }
-    return Array.from(cells.values());
+    const counts=Array.from(cells.values()),peaks=populationByVariant(counts);
+    return {counts,peaks};
   }
-  const nearLimit=4,middleLimit=20;
-  const close=neighbourhood(125),middle=neighbourhood(290);
+  function populationByVariant(cells:number[][]){
+    const peaks=Array<number>(variants.length).fill(0);
+    for(const cell of cells)for(let v=0;v<cell.length;v++)peaks[v]=Math.max(peaks[v],cell[v]);
+    return peaks;
+  }
+  const close=neighbourhood(nearExit),middle=neighbourhood(middleExit);
   const population=Array<number>(variants.length).fill(0);
   for(const variant of siteVariants)population[variant]++;
   const batches=new Map<string,T>();
   for(const shape of shapes){
     const counts=usage.map(m=>({near:m.near.get(shape)??0,far:m.far.get(shape)??0,sky:m.skyline.get(shape)??0}));
-    function extra(cells:number[][],tier:"near"|"far",limit:number){
-      // Each distinct model/material repeats across many streets. Rank the
-      // variants once instead of sorting the entire peninsula for each mesh.
-      const gains=counts.map((n,v)=>({v,gain:n[tier]-n.sky})).filter(n=>n.gain>0)
-        .sort((a,b)=>b.gain-a.gain);
-      let seats=limit,upper=0;
-      for(const {v,gain} of gains){
-        const used=Math.min(population[v],seats);upper+=gain*used;seats-=used;
-        if(!seats)break;
-      }
-      if(!upper)return 0;
+    function extra(cells:typeof close,tier:"near"|"far"){
+      const gains=counts.map((n,v)=>({v,gain:n[tier]-n.sky})).filter(n=>n.gain>0);
+      if(gains.length<2)return gains.length?gains[0].gain*cells.peaks[gains[0].v]:0;
       let maximum=0;
-      for(const cell of cells){
+      for(const cell of cells.counts){
         let total=0;
         for(const {v,gain} of gains)total+=gain*cell[v];
-        if(total>=upper)return upper;
         maximum=Math.max(maximum,total);
       }
       return maximum;
     }
     const capacity=counts.reduce((sum,n,v)=>sum+population[v]*n.sky,0)
-      +extra(close,"near",nearLimit)+extra(middle,"far",middleLimit);
+      +extra(close,"near")+extra(middle,"far");
     if(!capacity)continue;
     const [geometry,finish]=shape.split("|");
     const b=await create(geometry,finish,capacity,skins.get(geometry));
     if(b) batches.set(shape,b);
   }
-  const active=sites.map(()=>({tier:-1,slots:new Int32Array(0)}));
+  const active=sites.map(()=>({tier:-1,slots:new Int32Array(0),doors:undefined as Float32Array|undefined}));
   const reverse=new Map<T,{site:Int32Array;part:Int32Array}>();
   const matrix=new Float32Array(16),rotation=sites.map(s=>[Math.cos(s.yaw),Math.sin(s.yaw)]);
   const parts=(id:number,tier:number)=>{
-    const index=sites[id].model,name=tier===2?"near":tier===1?"far":"skyline";
+    const index=sites[id].model,name=tier===3?"inside":tier===2?"near":tier===1?"far":"skyline";
     return templates[index][name]??=prepare(renderModels[index][name],models[index].facade);
   };
   function write(b:T,slot:number,id:number,p:ReturnType<typeof parts>[number]){
-    const [c,s]=rotation[id],origin=sites[id].origin;
+    let [c,s]=rotation[id];
+    const site=sites[id],origin=site.origin;
+    let translateX=origin[0],translateZ=origin[2];
+    const open=p.entry===undefined?0:active[id].doors?.[p.entry]??0;
+    if(open && p.entry!==undefined){
+      const {pivot,angle}=models[site.model].entries![p.entry];
+      const yaw=site.yaw+angle*open,cos=Math.cos(yaw),sin=Math.sin(yaw);
+      translateX+=(c-cos)*pivot[0]-(s-sin)*pivot[2];
+      translateZ+=(s-sin)*pivot[0]+(c-cos)*pivot[2];
+      c=cos;s=sin;
+    }
     matrix.set(p.matrix);
     for(const k of [0,4,8,12]){
       const x=p.matrix[k],z=p.matrix[k+2];matrix[k]=c*x-s*z;matrix[k+2]=s*x+c*z;
     }
-    matrix[12]+=origin[0];matrix[13]+=origin[1];matrix[14]+=origin[2];
+    matrix[12]+=translateX;matrix[13]+=origin[1];matrix[14]+=translateZ;
     const finish=finishes[id];
     setInstance(b.mesh,slot,matrix,p.flatRoof?finish.roof:p.paint?finish.tint:p.color);
   }
@@ -217,15 +270,6 @@ export async function townRenderer<T extends TownBatch>(region:Region,
       write(b,slot,id,p);touched.add(b);
     });
   }
-  // Include the architectural crown and spire in the visibility bound.
-  const bounds=models.map(m=>{
-    let top=0,radius=Math.hypot(m.width,m.depth)/2;
-    for(const p of m.skyline){
-      top=Math.max(top,p.center[1]+p.size[1]/2);
-      radius=Math.max(radius,Math.hypot(p.center[0],p.center[2])+Math.hypot(p.size[0],p.size[2])/2);
-    }
-    return {top,radius,sphere:Math.hypot(top/2,radius)};
-  });
   const districts=new Map<string,number[]>();
   sites.forEach(({origin:[x,,z]},id)=>{
     const key=Math.floor(x/144)+","+Math.floor(z/144);
@@ -236,44 +280,53 @@ export async function townRenderer<T extends TownBatch>(region:Region,
     let x=0,y=0,z=0;
     for(const id of ids){
       const {origin,model}=sites[id];
-      x+=origin[0];y+=origin[1]+bounds[model].top/2;z+=origin[2];
+      x+=origin[0];y+=origin[1]+bounds[model].midY;z+=origin[2];
     }
     x/=ids.length;y/=ids.length;z/=ids.length;
     let radius=0,keep=0,top=0;
     for(const id of ids){
       const {origin,model}=sites[id],b=bounds[model],dx=origin[0]-x,dz=origin[2]-z;
-      radius=Math.max(radius,Math.hypot(dx,origin[1]+b.top/2-y,dz)+b.sphere+28);
-      keep=Math.max(keep,Math.hypot(dx,dz)+b.radius+55);
+      radius=Math.max(radius,Math.hypot(dx,origin[1]+b.midY-y,dz)+b.sphere+28);
+      keep=Math.max(keep,Math.hypot(dx,dz)+b.radius+nearExit);
       top=Math.max(top,b.top);
     }
     return {ids,x,y,z,radius,keep,top};
   });
   const tiers=new Int8Array(sites.length);
-  return (eye:ArrayLike<number>,outside?:(x:number,y:number,z:number,r:number)=>boolean,shadowReach=2.5)=>{
-    const ranked:{id:number;d:number;toFacade:number;priority:number;nearRadius:number}[]=[];
+  const nearbyDoors=new Set<number>();
+  return (eye:ArrayLike<number>,outside?:(x:number,y:number,z:number,r:number)=>boolean,shadowReach=2.5,walking=false,visitor?:{id:number;position:ArrayLike<number>})=>{
+    const doorChanges=new Set<number>(),departed=new Set(nearbyDoors);
     tiers.fill(-1);
     function classify(i:number){
       const [x,y,z]=sites[i].origin,b=bounds[sites[i].model],dx=x-eye[0],dz=z-eye[2];
       const groundDistanceSq=dx*dx+dz*dz;
       // Keep off-screen casters near the observer and add hysteresis at the frustum edge.
       const margin=active[i].tier<0?12:28;
-      if(outside && groundDistanceSq>(b.radius+b.top*shadowReach+55)**2 &&
-        outside(x,y+b.top/2,z,b.sphere+b.top*shadowReach+margin))return;
-      tiers[i]=0;
-      const dy=Math.max(0,y-eye[1],eye[1]-y-b.top),distanceSq=groundDistanceSq+dy*dy;
-      if(distanceSq<290*290){
-        const d=Math.sqrt(distanceSq);
-        const [c,s]=rotation[i],model=models[sites[i].model];
-        const toFacade=Math.hypot(Math.max(0,Math.abs(dx*c+dz*s)-model.width/2),
-          Math.max(0,Math.abs(dz*c-dx*s)-model.depth/2),Math.max(0,y-eye[1],eye[1]-y-b.top));
-        const tier=active[i].tier;
-        const nearRadius=(model.floors<=7?22:12)+(tier===2?5:0);
-        // The fourth near slot owns real glazing. Keep its incumbent through
-        // small camera sway, but entering another building always takes priority.
-        const retain=tier===2 && d<125 && toFacade<nearRadius;
-        const priority=toFacade===0?0:retain?Math.max(.0001,toFacade-Math.min(2.5,.75+.15*toFacade)):
-          toFacade*(tier>0?.92:1);
-        ranked.push({id:i,d,toFacade,priority,nearRadius});
+      if(outside && groundDistanceSq>(b.radius+b.top*shadowReach+nearExit)**2 &&
+        outside(x,y+b.midY,z,b.sphere+b.top*shadowReach+margin))return;
+      const [c,s]=rotation[i],model=models[sites[i].model],prior=active[i].tier;
+      const u=-dx*c-dz*s,v=dx*s-dz*c,h=eye[1]-y;
+      const distance=Math.hypot(Math.max(0,Math.abs(u)-b.halfX),Math.max(0,Math.abs(v)-b.halfZ),
+        Math.max(0,b.low-h,h-b.top));
+      const enclosed=walking && distance===0 && h>=b.low+.15 && h<=b.top &&
+        model.envelope?.plates.some(plate=>inside([u,v],plate));
+      tiers[i]=enclosed?3:distance<=(prior>=2?nearExit:nearDistance)?2:distance<=(prior>=1?middleExit:middleDistance)?1:0;
+      const arrival=visitor?.id===i?visitor.position:undefined;
+      if((walking && distance<4.4 || arrival) && model.entries?.length){
+        departed.delete(i);
+        const amounts=active[i].doors??new Float32Array(model.entries.length);
+        const localEye=[u,h,v];
+        const guest=arrival?[(arrival[0]-x)*c+(arrival[2]-z)*s,arrival[1]-y+1.5,-(arrival[0]-x)*s+(arrival[2]-z)*c]:undefined;
+        let changed=false,open=false;
+        for(const [entry,leaf] of model.entries.entries()){
+          const amount=Math.fround(Math.max(walking?entryProximity(leaf.trigger,localEye):0,guest?entryProximity(leaf.trigger,guest):0));
+          changed ||=amount!==amounts[entry];
+          open ||=amount>0;
+          amounts[entry]=amount;
+        }
+        active[i].doors=open?amounts:undefined;
+        if(open)nearbyDoors.add(i);else nearbyDoors.delete(i);
+        if(changed)doorChanges.add(i);
       }
     }
     for(const cell of cells){
@@ -284,17 +337,27 @@ export async function townRenderer<T extends TownBatch>(region:Region,
         outside(cell.x,cell.y,cell.z,cell.radius+shadow))continue;
       for(const id of cell.ids)classify(id);
     }
-    ranked.sort((a,b)=>a.priority-b.priority || a.d-b.d || a.id-b.id);
-    let near=0,middle=0;
-    for(const {id,d,toFacade,nearRadius} of ranked){
-      if(near<nearLimit && toFacade<nearRadius && d<125){tiers[id]=2;near++;}
-      else if(middle<middleLimit && d<(active[id].tier>0?290:255)){tiers[id]=1;middle++;}
+    for(const id of departed){
+      nearbyDoors.delete(id);active[id].doors=undefined;
+      doorChanges.add(id);
     }
     // Retire all outgoing slots before allocating the new neighbourhood.
     const changed:number[]=[];
     tiers.forEach((tier,id)=>{if(tier!==active[id].tier){remove(id);changed.push(id);}});
-    for(const id of changed){if(tiers[id]<0)active[id].tier=-1;else add(id,tiers[id]);}
-    if(changed.length && showGlass)showGlass(ranked.filter(p=>tiers[p.id]===2 && !models[sites[p.id].model].opaqueStreetGlazing).map(p=>p.id));
+    for(const id of changed){
+      doorChanges.delete(id);
+      if(tiers[id]<0)active[id].tier=-1;else add(id,tiers[id]);
+    }
+    for(const id of doorChanges){
+      if(active[id].tier<0)continue;
+      for(const [j,p] of parts(id,active[id].tier).entries()){
+        if(p.entry===undefined)continue;
+        const b=batches.get(variants[siteVariants[id]].keys.get(p.shape)!);
+        if(b)write(b,active[id].slots[j],id,p);
+      }
+    }
+    if(changed.length && showGlass)showGlass(sites.flatMap(({model},id)=>
+      (tiers[id]>=2 || tiers[id]===1&&models[model].glassInMiddle)&&!models[model].opaqueStreetGlazing?[id]:[]));
     for(const b of touched)refresh(b);touched.clear();
   };
 }

@@ -1,6 +1,7 @@
 import ForgEng from "forgeng";
 import { DOM_UI_SHELL_PROVIDER_DESCRIPTOR } from "@forgeng/ui-dom";
 import { GameScene } from "./scene/gameScene";
+import { attachRenderStatistics } from "./scene/renderStatistics";
 
 async function boot(): Promise<void> {
   try {
@@ -20,16 +21,17 @@ async function boot(): Promise<void> {
       scenes: [GameScene],
       boot: { scene: "main" },
     });
-    const viewport = document.querySelector<HTMLElement>("#viewport")!;
+    attachRenderStatistics(game.engine);
+    const stage = document.querySelector<HTMLElement>("#model-stage")!;
     // Resize through the engine so render targets are updated before the canvas
     // dimensions change (the pinned game's resize helper reverses that order).
     const observer = new ResizeObserver(() => {
       game.engine.resize(
-        Math.max(1, viewport.clientWidth),
-        Math.max(1, viewport.clientHeight),
+        Math.max(1, stage.clientWidth),
+        Math.max(1, stage.clientHeight),
       );
     });
-    observer.observe(viewport);
+    observer.observe(stage);
     import.meta.hot?.dispose(() => {
       observer.disconnect();
       void game.destroy();

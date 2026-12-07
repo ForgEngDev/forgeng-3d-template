@@ -120,6 +120,17 @@ function retireAllocations(state: ResidentBuffer, groups: DrawGroup[]) {
 }
 
 function prepareAllocations(state: ResidentBuffer, groups: DrawGroup[], limit: number, slack: boolean) {
+  // The same groups can change order or shrink without changing any allocation.
+  // Sweep periodically as well as on demand so vanished meshes can be collected.
+  if (state.frame % retainFrames !== 0) {
+    let fits = true;
+    for (const group of groups) {
+      const slot = state.allocations.get(group.mesh);
+      if (!slot || slot.capacity < group.instanceCount) { fits = false; break; }
+      slot.lastSeen = state.frame;
+    }
+    if (fits) return true;
+  }
   // Retire short ranges before looking for reusable space for their replacement.
   for (const group of groups) {
     const allocation = state.allocations.get(group.mesh);
@@ -169,6 +180,7 @@ function writeGroup(staging: Staging, group: DrawGroup, slot: Allocation) {
       end = last.count < count ? count : Math.min(count, dirty.max + 1);
     }
   }
+  if (last && sameSettings && !dirty && last.version===version && last.count===count) return;
   slot.uploaded = {count, version, meshId, materialId, receive, cutoff, bias, mode, color};
   mesh.clearDirtyRange();
   if (end <= first) return;

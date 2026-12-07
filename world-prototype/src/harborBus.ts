@@ -1,3 +1,4 @@
+import {junctionTurnSignal,type TurnSignal} from "./turnSignals.ts";
 import {roadCurvature} from "./wheelMotion.ts";
 import {cubeGeometry} from "../../src/scene/exporter.ts";
 import {architecturalGeometry} from "../../src/scene/architecturalGeometry.ts";
@@ -10,7 +11,7 @@ import {vehicleWindowPanel,type VehicleWindow} from "./vehicleWindows.ts";
 
 type Link={road:Road;from:string;to:string;a:V3;b:V3;length:number};
 type Stop={index:number;curb:V3;roadId:string};
-export interface BusLine {points:V3[];stops:Stop[]}
+export interface BusLine {points:V3[];stops:Stop[];turns?:{first:number;last:number;direction:TurnSignal}[]}
 const along=(a:V3,b:V3,t:number):V3=>[mix(a[0],b[0],t),mix(a[1],b[1],t),mix(a[2],b[2],t)];
 const run=(a:V3,b:V3)=>Math.hypot(b[0]-a[0],b[2]-a[2]);
 
@@ -106,6 +107,7 @@ export function planHarborBus(roads:Road[],station:V3,square:V3,terminal:V3,dist
     return p;
   }
   const points:V3[]=[],stops:Stop[]=[];
+  const turns:NonNullable<BusLine["turns"]>=[];
   for(let i=0;i<loop.length;i++){
     const e=loop[i],next=loop[(i+1)%loop.length],start=lane(e,7/e.length),end=lane(e,1-7/e.length);
     points.push(start);
@@ -116,10 +118,13 @@ export function planHarborBus(roads:Road[],station:V3,square:V3,terminal:V3,dist
       points.push(lane(e,f));
     }
     points.push(end);
+    const first=points.length-1;
+    const direction=junctionTurnSignal(start,end,lane(next,7/next.length));
     const corner=along(lane(e,1),lane(next,0),.5),exit=lane(next,7/next.length);
     for(const t of [.2,.4,.6,.8])points.push(along(along(end,corner,t),along(corner,exit,t),t));
+    if(direction)turns.push({first,last:points.length-1,direction});
   }
-  return {points,stops};
+  return {points,stops,turns};
 }
 
 export function harborBusService(line:BusLine,roadSurface?:(x:number,z:number)=>number){
@@ -162,7 +167,13 @@ export function harborBusService(line:BusLine,roadSurface?:(x:number,z:number)=>
     return new Float32Array([c,grade,s,0,0,1,0,0,-s,0,c,0,p[0],p[1]+.08,p[2],1]);
   }
   const curvature=(d:number)=>roadCurvature(point(d-2.8),point(d),point(d+2.8));
-  return {length,period,position,matrix,curvature};
+  const turns=line.turns?.map(turn=>({
+    start:chain[turn.first]-15,end:chain[turn.last]+2,direction:turn.direction,
+  }));
+  function turnSignal(d:number):TurnSignal|undefined{
+    return turns?.find(({start,end})=>((d-start)%length+length)%length<=end-start)?.direction;
+  }
+  return {length,period,position,matrix,curvature,turnSignal};
 }
 
 export function harborBusModel(){

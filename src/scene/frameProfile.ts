@@ -2,12 +2,12 @@
 export class FrameProfile {
  private button:HTMLButtonElement;private output:HTMLOutputElement;
  private start=0;private previous=0;private frames:number[]=[];private cpu:number[]=[];
- constructor(){
-  const panel=document.createElement('div');panel.id='frame-profile';panel.style.cssText='position:fixed;top:72px;right:340px;max-width:550px;z-index:40;background:#10232eee;color:white;padding:8px;font:12px monospace;pointer-events:auto';
+ constructor(host:HTMLElement){
+  const panel=document.createElement('div');panel.id='frame-profile';
   this.button=document.createElement('button');this.button.textContent='Izmeri prikaz (15 s)';
   this.output=document.createElement('output');this.output.id='frame-timings';this.output.style.display='block';
   this.button.onclick=()=>{this.start=performance.now();this.previous=0;this.frames=[];this.cpu=[];this.button.disabled=true;this.output.textContent='Zagrevanje 5 s, merenje 10 s…';};
-  panel.append(this.button,this.output);document.body.append(panel);
+  panel.append(this.button,this.output);host.append(panel);
  }
  begin(){return performance.now();}
  end(begin:number,context:unknown){

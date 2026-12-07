@@ -1,19 +1,22 @@
 import {readFileSync} from "node:fs";
 import {vehicleFinishUv,vehicleRoughness} from "../src/vehicleMaterials.ts";
+import {skylineOptics} from "./skyline-optics.ts";
+import {cabCoatWGSL} from "../src/quayCab.ts";
 const helpers=readFileSync(new URL("./facade-optics.wgsl",import.meta.url),"utf8").replace(/^\uFEFF/,"").replace(/\/\/[^\n]*/g,"").replace(/\s+/g," ");
 
 /** The engine ships several fragment layouts, only instanced elevations carry
  * a building transform. Insert the functions in the corresponding WGSL module. */
-export function facadeReflections(code:string){
-  const anchor="var finalColor=directLighting+ambient+emissiveColor;";
-  const stages=[...code.matchAll(/var finalColor=directLighting\+ambient\+emissiveColor;/g)];
+export function facadeReflections(code:string,expectedInstanced?:number){
+  const stages=[...code.matchAll(/var finalColor=(?:directLighting\+ambient|\(directLighting\+ambient\)\*crownAmbient)\+emissiveColor;/g)];
   if(!stages.length)throw Error("Missing ForgeNG facade fragment stage");
-  for(const {index} of stages.reverse()){
+  let instancedStages=0;
+  for(const {0:anchor,index} of stages.reverse()){
     const start=code.lastIndexOf("@fragment fn fs_main(",index);
     if(start<0)throw Error("Missing ForgeNG fragment entry");
     const body=code.slice(start,index),instanced=body.includes("let inst=entityBuffer[in.instanceIndex]");
     // Entrance glass uses the standard mesh alpha path and the same reflections.
     if(!instanced && !(body.includes("alphaMaskedOpaque") && body.includes("model.surfaceGridEnable")))continue;
+    if(instanced)instancedStages++;
     const owner=instanced?"inst.worldMatrix[3].xyz":"model.matrix[3].xyz";
     const vehicle=instanced?`
       if(vehicleMaterial && material.params.x>.99 && textureDimensions(emissiveTexture).x>=1024u){
@@ -25,7 +28,7 @@ export function facadeReflections(code:string){
           let upward=normalize(vec3f(ray.x,abs(ray.y)+.06,ray.z));
           var glow=citySky(upward,1.85)*mix(vec3f(.42,.48,.52),vec3f(1.),smoothstep(-.35,.12,ray.y));
           if(distToCamera<160. && foot<1.){
-            let probe=cityLight(ray,in.worldPos+paneN*.08,vec2f(1e6),foot,spread);
+            let probe=cityLight(ray,in.worldPos+paneN*.08,vec2f(1e6),foot,spread,false);
             glow=mix(glow,probe,.72*(1.-smoothstep(90.,160.,distToCamera)));
           }
           let faceOn=clamp(dot(V,paneN),0.,1.);
@@ -93,7 +96,8 @@ export function facadeReflections(code:string){
         let paneN=normalize(Nglass+frame*bend.x+vec3f(0.,bend.y,0.));
         let ray=reflect(-V,paneN);
         let spread=min(.15,max(length(dpdx(ray)),length(dpdy(ray))));
-        let probe=cityLight(ray,in.worldPos+select(-Nglass,Nglass,dot(V,Nglass)>=0.)*.10,host.xz,footprint,spread);
+        let probe=cityLight(ray,in.worldPos+select(-Nglass,Nglass,dot(V,Nglass)>=0.)*.10,host.xz,footprint,spread,
+          distToCamera<95. && footprint<.85 && textureDimensions(emissiveTexture).y>1024u);
         var coverage=1.;
         let landmark=material.params.x>.1265;
         if(curtain){
@@ -122,7 +126,9 @@ export function facadeReflections(code:string){
         ${layers}
       }
     `.replace(/\s+/g," ");
-    code=code.slice(0,start)+helpers+shaded+anchor+vehicle+optics+code.slice(index+anchor.length);
+    code=code.slice(0,start)+helpers+shaded+anchor+vehicle+optics+(instanced?cabCoatWGSL+skylineOptics:"")+code.slice(index+anchor.length);
   }
+  if(expectedInstanced!==undefined&&instancedStages!==expectedInstanced)
+    throw Error(`Missing ForgeNG instanced facade stages: ${instancedStages}/${expectedInstanced}`);
   return code;
 }

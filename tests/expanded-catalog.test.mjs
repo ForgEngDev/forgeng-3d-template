@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {generateCatalog} from '../src/scene/catalogData.ts';
 import {familyProfile,FAMILIES} from '../src/scene/families.ts';
+import {isArchitecturalFamily} from '../src/scene/architecturalFamilies.ts';
 import {generateJoinery} from '../src/scene/joineryData.ts';
 import {prepareLifts} from '../src/scene/lifts.ts';
 import {shape,overlaps} from './geometry-helpers.mjs';
@@ -57,7 +58,8 @@ test('profiles reject both upper and lower floor limits; all variants are determ
 
 test('maximum profiles fit renderer capacities, including basements and wide bases',()=>{
   for(const f of FAMILIES) {
-    const m=generateCatalog('large',4,config(f.id,{floors:f.max,basementFloors:f.belowMax,form:'wide'}));
+    const form=isArchitecturalFamily(f.id)?'rectangle':'wide';
+    const m=generateCatalog('large',4,config(f.id,{floors:f.max,basementFloors:f.belowMax,form}));
     for(const [kind,parts] of Object.entries(Object.groupBy(m.parts,p=>p.kind)))assert.ok(parts.length<=30000,f.id+' '+kind+' '+parts.length);
     const j=generateJoinery(m);assert.ok(j.pieces.filter(p=>p.kind==='glass').length<=3200,f.id+' glass capacity');
     if(f.id==='supertall'){assert.equal(m.storeys.length,f.max+f.belowMax);for(const lift of prepareLifts(m))assert.equal(lift.first,-f.belowMax);}

@@ -27,8 +27,40 @@ test('Y corridor walls share both faces with 800 mm columns in every wing and ti
    const floor=m.groundElevation/1000+p.level*4;
    assert.ok(p.center[1]-p.size[1]/2>=floor-1e-7&&p.center[1]+p.size[1]/2<=floor+3.2+1e-7,p.id);
   }
-  const halls=m.rooms.filter(r=>r.id.endsWith(':hall'));assert.ok(halls.length>0);
+  const halls=m.rooms.filter(r=>r.id.endsWith(':hall')&&!r.id.startsWith('L0:'));assert.ok(halls.length>0);
   for(const r of halls)assert.equal(r.z1-r.z0,2200);
+ }
+});
+test('Y ground wings are open lobbies and typical floors have two main rooms per wing',()=>{
+ assert.equal(model.storeys.find(s=>s.elevation===0).model.rooms.length,7);
+ for(const wing of [0,1,2]){
+  const id=`L0:W${wing}`,lobby=model.rooms.find(r=>r.id===id+':hall');
+  assert.equal(lobby.z1-lobby.z0,10000);
+  assert.ok(lobby.area>250);
+  assert.ok(!model.parts.some(p=>p.id.startsWith(id+':room')));
+  const entry=model.customJoinery.openings.find(o=>o.id===`entry:${wing}`);
+  assert.deepEqual(entry.connects,[lobby.id,'outside']);
+  assert.equal(entry.leaves.length,2);
+  assert.ok(entry.leaves.reduce((span,leaf)=>span+leaf.width,0)>2);
+  const rooms=model.rooms.filter(r=>r.id.startsWith(`L1:W${wing}:room`));
+  assert.equal(rooms.length,3);
+  assert.ok(rooms.filter(r=>!r.id.endsWith(':bath')).every(r=>r.area>65));
+ }
+});
+test('Y lobby supports are confined to the facade and clear the whole width of each wing',()=>{
+ for(const [preset,m] of [['compact',model],['large',make('large')]]){
+  for(const wing of [0,1,2]){
+   const prefix=`L0:W${wing}`,lobby=m.rooms.find(r=>r.id===prefix+':hall');
+   const columns=m.parts.filter(p=>p.kind==='column'&&p.id.startsWith(prefix+':column'));
+   assert.equal(columns.length,preset==='compact'?14:18);
+   for(const p of columns){
+    const yaw=p.yaw??0,v=-Math.sin(yaw)*p.center[0]+Math.cos(yaw)*p.center[2];
+    assert.ok(Math.abs(v)-p.size[2]/2>=lobby.z1/1000-1e-8,p.id);
+   }
+   const beams=m.parts.filter(p=>p.kind==='beam'&&p.id.startsWith(`L1:W${wing}:deck:transfer`));
+   assert.equal(beams.length,columns.length/2);
+   assert.ok(beams.every(p=>p.center[1]-p.size[1]/2>=m.groundElevation/1000+2.9));
+  }
  }
 });
 test('rotated Y lamps occupy their own rooms and avoid the central shaft and stair void',()=>{
@@ -44,6 +76,7 @@ test('rotated Y lamps occupy their own rooms and avoid the central shaft and sta
 });
 test('Y switches sit on real walls and retain rotated room containment',()=>{
  const defs=roomSwitchPlan(model);assert.ok(defs.length>model.rooms.length*.7);
+ for(const wing of [0,1,2])assert.ok(defs.some(s=>s.roomId===`L0:W${wing}:hall`));
  for(const s of defs.filter(s=>s.level===0)){
   const support=model.parts.find(p=>p.id===s.wallId);assert.ok(support);
   const feet=s.position.map((v,i)=>i===1?s.floorY:v+s.normal[i]*.4);

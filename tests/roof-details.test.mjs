@@ -7,6 +7,7 @@ import {DEFAULT_SITE} from '../src/scene/siteData.ts';
 import {frameFinishPlan,worldFaces} from '../src/scene/frameFinish.ts';
 import {BuildingTextures,DEFAULT_TEXTURES,ROOF_TIMBER} from '../src/scene/textures.ts';
 import {TEXTURE_CATALOG} from '../src/scene/textureCatalog.ts';
+import {walkingFinishPlan} from '../src/scene/walkingBatches.ts';
 
 test('roof triangles are partitioned once: tiles above, timber on pitched edges and rafters',()=>{
  for(const attic of [true,false]){
@@ -23,6 +24,26 @@ test('roof triangles are partitioned once: tiles above, timber on pitched edges 
    }
   }
  }
+});
+
+test('pitched roof contacts omit covered rafter tops and panel seams',()=>{
+ const rafter={id:'rafter-0',kind:'beam',group:'roof',variant:0,center:[1,.75,0],size:[4,.5,.5],shearYx:.25};
+ const left={...rafter,id:'panel-left',kind:'roofing',center:[1,1.1,-.5],size:[4,.2,1]};
+ const right={...left,id:'panel-right',center:[1,1.1,.5]};
+ const parts=[rafter,left,right];
+ const plan=frameFinishPlan({parts,width:4000,depth:2000,walls:[],rooms:[]});
+ const faceShown=(batches,part,axis,sign)=>worldFaces(part)
+  .filter(face=>face.normal[axis]*sign>.9)
+  .every(face=>batches.some(b=>!b.contactOnly&&b.parts.includes(part)&&face.indices.every(i=>b.geometry.indices.includes(i))));
+ assert.ok(!faceShown(plan,rafter,1,1));
+ assert.ok(!faceShown(plan,left,2,1));
+ assert.ok(faceShown(plan,rafter,1,-1));
+ assert.ok(faceShown(plan,left,1,1));
+
+ const section=walkingFinishPlan(plan,new Set([rafter,left]));
+ assert.ok(faceShown(section,rafter,1,1));
+ assert.ok(faceShown(section,left,2,1));
+ assert.ok(section.filter(b=>b.parts.includes(rafter)).every(b=>b.role==='timber'));
 });
 
 test('domestic drainage follows both eaves without duplicating panel joints, with clear corner pipes',()=>{

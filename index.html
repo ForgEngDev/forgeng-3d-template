@@ -17,11 +17,18 @@
     </header>
     <main class="workspace">
       <section id="viewport" aria-label="3D building model">
-        <canvas
-          id="game"
-          tabindex="0"
-          aria-label="3D model. Drag to orbit. Arrow keys rotate, plus and minus zoom, R resets the camera."
-        ></canvas>
+        <div id="model-stage">
+          <canvas
+            id="game"
+            tabindex="0"
+            aria-label="3D model. Drag to orbit. Arrow keys rotate, plus and minus zoom, R resets the camera."
+          ></canvas>
+          <div id="plan-view" hidden>
+            <div id="plan-svg"></div>
+            <p id="plan-note">Selected floor plan · clear dimensions · areas exclude columns and floor openings</p>
+          </div>
+          <div id="loading" role="status">Starting the 3D scene…</div>
+        </div>
         <div class="scene-heading">
           <span class="eyebrow">PROTOTYPE / 051</span>
           <h1 id="scene-title">A house rooted in the terrain<span>.</span></h1>
@@ -31,44 +38,45 @@
           <span id="view-label">COMPLETE</span
           ><span id="model-tag">CONCRETE FRAME</span>
         </div>
-        <div id="plan-view" hidden>
-          <div id="plan-svg"></div>
-          <p id="plan-note">
-Selected floor plan · clear dimensions · areas exclude columns and floor openings
-          </p>
+        <div class="model-toolbar">
+          <nav class="camera-bar" aria-label="Camera views">
+            <button id="show-plan" aria-pressed="false" aria-label="Floor plan" title="2D floor plan">
+              ⌑ <span>Floor plan</span>
+            </button>
+            <button data-camera="iso" aria-label="Perspective view" title="Perspective view">
+              ↗ <span>Perspective</span>
+            </button>
+            <button data-camera="front" aria-label="Front view" title="Front view">
+              ▤ <span>Front</span>
+            </button>
+            <button data-camera="top" aria-label="Top view" title="Top view">
+              ▦ <span>Top</span>
+            </button>
+            <span class="camera-divider"></span>
+            <button id="zoom-in" aria-label="Zoom in">＋</button>
+            <button id="zoom-out" aria-label="Zoom out">−</button>
+            <button id="reset-camera" title="Reset camera (R)" aria-label="Reset camera">↺</button>
+          </nav>
+          <button id="walk-toggle" class="walk-launch">Walk through building</button>
+          <button id="day-night-toggle" class="day-night-switch" role="switch" aria-checked="false" aria-label="Night mode"><span aria-hidden="true">☾ / ☀</span> <span id="time-label">Day</span></button>
+          <div id="walk-hud" hidden>
+            <div id="walk-position"></div>
+            <p id="walk-prompt"></p>
+            <div class="walk-pad">
+              <button id="walk-left" aria-label="Step left">←</button>
+              <button id="walk-forward" aria-label="Step forward">↑</button>
+              <button id="walk-back" aria-label="Step back">↓</button>
+              <button id="walk-right" aria-label="Step right">→</button>
+              <button id="walk-interact">E · Open</button>
+              <button id="walk-light" hidden>Room light</button>
+              <button id="walk-lift-go">Go to selected floor</button>
+            </div>
+          </div>
         </div>
-        <div id="loading" role="status">Starting the 3D scene…</div>
-        <div id="walk-hud" hidden><div id="walk-position"></div><p id="walk-prompt"></p><div class="walk-pad"><button id="walk-left" aria-label="Step left">←</button><button id="walk-forward" aria-label="Step forward">↑</button><button id="walk-back" aria-label="Step back">↓</button><button id="walk-right" aria-label="Step right">→</button><button id="walk-interact">E · Open</button><button id="walk-light" hidden>Room light</button><button id="walk-lift-go">Go to selected floor</button></div></div>
-        <nav class="camera-bar" aria-label="Camera views">
-          <button id="show-plan" aria-pressed="false" title="2D floor plan">
-            ⌑ <span>Floor plan</span>
-          </button>
-          <button data-camera="iso" title="Perspective view">
-            ↗ <span>Perspective</span>
-          </button>
-          <button data-camera="front" title="Front view">
-            ▤ <span>Front</span>
-          </button>
-          <button data-camera="top" title="Top view">
-            ▦ <span>Top</span>
-          </button>
-          <span class="camera-divider"></span>
-          <button id="zoom-in" aria-label="Zoom in">＋</button>
-          <button id="zoom-out" aria-label="Zoom out">−</button>
-          <button
-            id="reset-camera"
-            title="Reset camera (R)"
-            aria-label="Reset camera"
-          >
-            ↺
-          </button>
-        </nav>
-        <button id="day-night-toggle" class="day-night-switch" role="switch" aria-checked="false" aria-label="Night mode"><span aria-hidden="true">☾ / ☀</span> <span id="time-label">Day</span></button>
-        <button id="walk-toggle" class="walk-launch">Walk through building</button>
         <div class="viewport-footer">
-          <span
-            ><i></i> <span id="visible-count">—</span> visible elements</span
-          ><span>Drag to orbit · Scroll to zoom</span>
+          <span><i></i> <span id="visible-count">—</span> visible elements</span>
+          <span class="orbit-hint">Drag to orbit · Scroll to zoom</span>
+          <a class="model-statistics-link" href="#model-statistics">Model statistics ↓</a>
         </div>
       </section>
       <aside id="inspector" aria-label="Model controls">
@@ -77,7 +85,7 @@ Selected floor plan · clear dimensions · areas exclude columns and floor openi
           ><span class="version-tag">v0.51 · Garages and outbuildings</span>
         </div>
         <h2>From rules<br />to layouts.</h2>
-        <p class="intro">28 building types. Houses, civic buildings and skyscrapers, garages with ramps, workshops, sheds and hangars.</p>
+        <p class="intro">Houses, civic buildings, skyscrapers, and architecture from the island map.</p>
         <section class="panel-section generator">
           <h3><span>01</span> Layout generation</h3>
           <label for="skyline-preset">Skyline preset</label><select id="skyline-preset"><option value="">Custom building</option></select>
@@ -236,8 +244,13 @@ Dimensions are measured between wall faces. Areas exclude columns and floor open
           <button id="export-glb">Download GLB</button><button id="export-json">Download JSON</button>
           <p class="hint">GLB includes geometry, colors, and door/window/lift animations, but currently excludes texture maps, lights and switches. JSON also preserves texture choices, rooms, spotlights, switches and their states. City surroundings are included in GLB when enabled.</p><p id="export-status" role="status" class="hint"></p>
         </section>
-        <section class="panel-section dimensions">
-          <h3><span>09</span> Grid and dimensions</h3>
+        <section id="model-statistics" class="panel-section dimensions" aria-labelledby="model-statistics-heading" tabindex="-1">
+          <h3 id="model-statistics-heading"><span>09</span> Model statistics</h3>
+          <div><span>Triangles per frame</span><strong id="render-triangles">—</strong></div>
+          <div><span>Vertices per frame</span><strong id="render-vertices">—</strong></div>
+          <div><span>Draw calls per frame</span><strong id="render-draw-calls">—</strong></div>
+          <div><span>Canvas resolution</span><strong id="render-resolution">—</strong></div>
+          <p class="hint">Main scene geometry, including every drawn instance.</p>
           <div><span>X spans</span><strong id="pitch"></strong></div>
           <div><span>Z spans</span><strong id="pitch-z"></strong></div>
           <div>

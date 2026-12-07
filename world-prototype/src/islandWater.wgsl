@@ -4,6 +4,10 @@ struct Water {
   sunDay: vec4f,
   controls: vec4f,
   mapBounds: vec4f,
+  coastLight: vec4f,
+  ferryPose: vec4f,
+  ferrySurface: vec4f,
+  air: vec4f,
 }
 @group(0) @binding(0) var<uniform> u: Water;
 @group(0) @binding(1) var sky: texture_2d<f32>;
@@ -11,6 +15,7 @@ struct Water {
 @group(0) @binding(3) var waves: texture_2d<f32>;
 @group(0) @binding(4) var repeatWave: sampler;
 @group(0) @binding(5) var foamCells: texture_2d<f32>;
+@group(0) @binding(6) var coastImage: texture_2d<f32>;
 
 struct Varying {
   @builtin(position) clip: vec4f,
@@ -359,23 +364,58 @@ fn wetColor(v:Varying)->vec4f {
   }
   let refl=reflect(-look,n);
   let envUv=vec2f(atan2(refl.z,refl.x)*.159155+.5,acos(clamp(refl.y,-1.,1.))*.31831);
-  let radiance=textureSampleLevel(sky,skySampler,envUv,2.+roughness*5.).rgb;
+  var radiance=textureSampleLevel(sky,skySampler,envUv,2.+roughness*5.).rgb;
+  radiance*=.12+.88*day;
+  let horizon=1.-smoothstep(0.,.19,abs(refl.y));
+  radiance=mix(radiance,coastalAir(u.air.rgb,refl,sun,u.air.w),.97*horizon);
+  if(marine && u.coastLight.w>.5){
+    // The wave-normal offset must vanish at the hull: a reflected point at
+    // the waterline coincides with the point on the hull even at grazing angles.
+    var contact=0.;
+    if(u.ferrySurface.y>.5){
+      let offset=p.xz-u.ferryPose.xy;
+      let along=dot(offset,u.ferryPose.zw);
+      let across=abs(dot(offset,vec2f(-u.ferryPose.w,u.ferryPose.z)));
+      let beam=mix(3.35,.1,smoothstep(3.,13.2,along));
+      let gap=length(max(vec2f(max(-12.6-along,along-13.2),across-beam),vec2f(0.)));
+      contact=1.-smoothstep(.3,3.5,gap);
+    }
+    let flat=u.viewProjection*vec4f(p.x,mix(u.controls.x,u.ferrySurface.x,contact),p.z,1.);
+    let uv=flat.xy/max(flat.w,.001)*vec2f(.5,-.5)+.5;
+    let ripple=wave(rippleBasis*p.xz/9.3+vec2f(.017*t,0.),footprint/9.3).rg;
+    let warp=(u.viewProjection*vec4f(n.x+.12*ripple.x,0.,n.z+.12*ripple.y,0.)).xy*vec2f(.036,-.043);
+    let sampleUV=uv+(1.-contact)*clamp(warp,vec2f(-.026),vec2f(.026));
+    let edge=min(sampleUV,1.-sampleUV);
+    let weight=smoothstep(0.,.025,min(edge.x,edge.y))*(1.-smoothstep(2100.,2600.,distance(p.xz,vec2f(6250.,-1270.))));
+    let blur=(1.-contact)*vec2f(.003,.006)*(.5+roughness*4.);
+    let proxy=.5*textureSampleLevel(coastImage,skySampler,sampleUV,0.)+
+        .25*textureSampleLevel(coastImage,skySampler,sampleUV+blur,0.)+
+        .25*textureSampleLevel(coastImage,skySampler,sampleUV-blur,0.);
+    radiance=radiance*(1.-weight*proxy.a)+proxy.rgb*weight;
+  }
   let fresnel=.025+.85*pow(1.-clamp(dot(n,look),0.,1.),5.);
   let glint=pow(max(dot(normalize(sun+look),n),0.),mix(145.,46.,roughness));
-  let solar=mix(vec3f(.51,.66,.81),mix(vec3f(1.,.60,.29),vec3f(1.,.92,.76),smoothstep(.35,.8,day)),step(.10,day));
-  var color=mix(body*(.21+.79*day),radiance*(.12+.88*day),fresnel)+solar*glint*(.08+.92*day);
+  let solar=u.coastLight.rgb;
+  var color=mix(body*(.21+.79*day),radiance,fresnel)+solar*glint*(u.air.w/2.07);
   let underside=(1.-smoothstep(-.14,.58,v.foldLight.x))*smoothstep(0.,.35,v.collision.y);
   let shelter=clamp(max(underside,.61*v.foldLight.y)*v.surf.z,0.,1.);
   color=mix(color,body*(.12+.63*day),shelter*.82);
   foam*=1.-.71*shelter;
   if(dampness>.001){
-    let damp=vec3f(.029,.023,.017)*(.19+.81*day)+radiance*(.03+.24*fresnel)*(.12+.88*day);
+    let damp=vec3f(.029,.023,.017)*(.19+.81*day)+radiance*(.03+.24*fresnel);
     color=mix(color,damp,smoothstep(.015,.40,dampness));
   }
   // Foam scatters light even where the underlying sheet transmits the sand.
   let coverage=foam*(1.-smoothstep(.02,.29,dampness));
   let alpha=coverage+(1.-coverage)*opacity;
   let foamColor=mix(vec3f(.48,.59,.57),vec3f(.93,.96,.91),min(1.,.28+.84*foam))*(.13+.87*day)*foamLight;
+  // At the far grazing edge, the whole sea surface shares the view-ray
+  // airlight of the sky. Nearby waves and reflected silhouettes retain contrast.
+  if(marine){
+    let path=distance(u.eyeTime.xyz,p);
+    let farSea=smoothstep(900.,4100.,path)*(1.-smoothstep(.018,.17,abs(look.y)));
+    color=mix(color,coastalAir(u.air.rgb,-look,sun,u.air.w),farSea);
+  }
   return vec4f(mix(color,foamColor,coverage/max(.001,alpha)),alpha);
 }
 

@@ -431,7 +431,8 @@ export function civicMeshes(terrain:Terrain,surfaces:Surface[]=[],preview=false,
   publicWalks?:Footprints,roads?:Footprints,approaches:V3[][]=[],approachBounds?:Footprints,
   curbDrops:ReturnType<typeof cityPavement>["curbDrops"]=[],
   curbWallSides?:ReturnType<typeof cityPavement>["curbWallSides"],drives:V3[][]=[],
-  driveEdges:import("./capeGardenCourts.ts").CapeCourtDriveEdge[]=[],driveMarkings:XZ[][]=[]){
+  driveEdges:import("./capeGardenCourts.ts").CapeCourtDriveEdge[]=[],driveMarkings:XZ[][]=[],curbJoints:V3[][]=[],
+  byFacade?:(x:number,z:number,inward:XZ)=>boolean,apronOutline=aprons){
   const layers:Record<Finish,MeshData>={sidewalks:blank(),sidewalkJoints:blank(),plazas:blank(),roads:blank(),
     cityCrossings:blank(),curbs:blank(),gardens:blank()};
   const terrainCuts:ReturnType<typeof excavation>[]=[];
@@ -443,10 +444,18 @@ export function civicMeshes(terrain:Terrain,surfaces:Surface[]=[],preview=false,
   }));
   const plannedWalks=surveyed.flatMap(p=>"continuous" in p&&p.continuous?
     (roads?.outside(p.polygon).map(polygon=>({...p,polygon}))??[p]):outsidePublic(p));
-  const frontages=capeCoreWalkPatches(aprons).flatMap(p=>
-    approachBounds?.outside(p.polygon).map(polygon=>({...p,polygon}))??[p]);
-  const cityAprons=[...capeCoreWalkPatches(approaches),...frontages].flatMap(outsidePublic).flatMap(p=>
-    roads?.outside(p.polygon).map(polygon=>({...p,polygon}))??[p]);
+  function apronPatches(outline:V3[][]){
+    const frontages=capeCoreWalkPatches(outline).flatMap(p=>
+      approachBounds?.outside(p.polygon).map(polygon=>({...p,polygon}))??[p]);
+    return [...capeCoreWalkPatches(approaches),...frontages].flatMap(outsidePublic).flatMap(p=>
+      roads?.outside(p.polygon).map(polygon=>({...p,polygon}))??[p]);
+  }
+  const cityAprons=apronPatches(aprons);
+  // Slope changes subdivide the visible paving, but leave one terrain cut
+  // per original paved outline instead of clipping the ground at each new seam.
+  const apronCuts=(apronOutline===aprons?cityAprons:apronPatches(apronOutline)).map(p=>excavation(p.polygon));
+  const pavedAprons=new Set<Patch>(cityAprons);
+  terrainCuts.push(...apronCuts);
   const courtDrives:Patch[]=capeCoreWalkPatches(drives).flatMap(p=>
     (roads?.outside(p.polygon)??[p.polygon]).map(polygon=>({...p,polygon,finish:"roads"})));
   const courtPavement=[...cityAprons,...courtDrives];
@@ -458,6 +467,7 @@ export function civicMeshes(terrain:Terrain,surfaces:Surface[]=[],preview=false,
   const contacts=pavingContacts(combined);
   function protectEdge(a:V3,b:V3,[nx,nz]:XZ){
     guards.edge(a,b,[nx,nz],(x,y,z)=>{
+      if(byFacade?.(x,z,[nx,nz]))return 0;
       const outX=x-nx*.045,outZ=z-nz*.045;
       const adjoining=paving(outX,outZ,y)||terrain.surface(outX,outZ);
       if(y-adjoining<.55)return 0;
@@ -469,7 +479,8 @@ export function civicMeshes(terrain:Terrain,surfaces:Surface[]=[],preview=false,
   for(const [a,b,inward] of driveEdges)protectEdge(a,b,inward);
   for(const {upper:[a,b],lower:[lo,hi],inward} of curbDrops){
     const dx=b[0]-a[0],dz=b[2]-a[2],span=dx*dx+dz*dz;
-    guards.edge(a,b,inward,(x,y,z)=>y-lo[1]-(hi[1]-lo[1])*((x-a[0])*dx+(z-a[2])*dz)/span,CAPE_CURB_GUARD_DROP);
+    guards.edge(a,b,inward,(x,y,z)=>byFacade?.(x,z,inward)?0:
+      y-lo[1]-(hi[1]-lo[1])*((x-a[0])*dx+(z-a[2])*dz)/span,CAPE_CURB_GUARD_DROP);
   }
   function face(mesh:MeshData,points:V3[],normal:V3) {
     const start=mesh.positions.length/3;
@@ -478,6 +489,11 @@ export function civicMeshes(terrain:Terrain,surfaces:Surface[]=[],preview=false,
       mesh.uvs.push(...(mesh===layers.sidewalks?capeCoreLocal(xz(p)):xz(p)));
     }
     for(let j=1;j<points.length-1;j++)mesh.indices.push(start,start+j,start+j+1);
+  }
+  for(const joint of curbJoints){
+    const [a,b,c]=joint;
+    const normalY=(b[2]-a[2])*(c[0]-a[0])-(b[0]-a[0])*(c[2]-a[2]);
+    face(layers.sidewalkJoints,normalY<0?[...joint].reverse():joint,[0,1,0]);
   }
   if(driveMarkings.length){
     const box=(polygon:XZ[])=>{
@@ -533,7 +549,7 @@ export function civicMeshes(terrain:Terrain,surfaces:Surface[]=[],preview=false,
     face(layers[p.finish],surface,[-p.gx/scale,1/scale,-p.gz/scale]);
     // Continuous sidewalks carry a sealed footprint from before their tree pits were cut.
     // Separate elevated decks keep the terrain clearances underneath them.
-    if(!("continuous" in p&&p.continuous))terrainCuts.push(solidAprons.has(p)?excavation(p.polygon):
+    if(!pavedAprons.has(p)&&!("continuous" in p&&p.continuous))terrainCuts.push(solidAprons.has(p)?excavation(p.polygon):
       excavation(p.polygon,{outline:p.polygon,x:p.x,z:p.z,gx:p.gx,gz:p.gz,floor:p.h-.10,roof:p.h+80}));
     if(p.closedEdges)continue;
     const protect=p.finish==="sidewalks"&&(solidAprons.has(p)||streetWalks.has(p));
@@ -557,7 +573,7 @@ export function civicMeshes(terrain:Terrain,surfaces:Surface[]=[],preview=false,
       }
     }
   }
-  const owned=[...(preview?previewBoxes:boxes),...courtPavement.map(p=>excavation(p.polygon))];
+  const owned=[...(preview?previewBoxes:boxes),...apronCuts,...courtDrives.map(p=>excavation(p.polygon))];
   const publicCuts=publicWalks?.areas.map(({polygon})=>excavation(polygon))??[];
   return {layers,terrainCuts,ownershipCuts:owned,publicCuts,walks:[...plannedWalks,...courtPavement],
     guardMesh:guards.mesh,guardColliders:guards.colliders};

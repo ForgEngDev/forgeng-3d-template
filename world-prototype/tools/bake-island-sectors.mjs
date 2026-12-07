@@ -12,6 +12,9 @@ import {packSurface} from "../src/surfacePatches.ts";
 import {Terrain, CHUNK_SIZE, CHUNKS_PER_SIDE, WEST, NORTH, terrainStep} from "../src/terrain.ts";
 import {buildWorkerGroundExtras} from "../src/workerGround.ts";
 import {encodeIslandSector} from "./encode-island-sector.mjs";
+import {bakeTerrainLod} from "./bake-terrain-lod.mjs";
+import {ReflectionGround} from "../src/reflectionGround.ts";
+import {bakeReflectionGround} from "./bake-reflection-ground.mjs";
 
 const digest = bytes => createHash("sha256").update(bytes).digest("hex").slice(0,20);
 function savePacket(dir, stem, packet) {
@@ -41,6 +44,7 @@ export function bakeIslandSectors(world,dir) {
   const terrain = new Terrain(world.settings,world.earthworks).enableCache();
   const layout = streetLayout(world,terrain);
   const atlasTiles = [];
+  const renderTiles = [];
   let index = 0, cutId = 0;
   for (const {data,cuts} of terrainTileStream(world,terrain,layout)) {
     const x = WEST + index % CHUNKS_PER_SIDE * CHUNK_SIZE;
@@ -58,8 +62,11 @@ export function bakeIslandSectors(world,dir) {
       uvs:Float32Array.from(data.uvs),indices:Uint32Array.from(data.indices),cuts
     };
     sectors[sectorKey(x,z)].packet.tiles.push({index,tile});
+    renderTiles.push(tile);
     index++;
   }
+  const terrainLod=bakeTerrainLod(world,renderTiles,terrain.landscape.channels,dir);
+  renderTiles.length=0;
   const localWalks = [];
   // The sector renderer never displays the soil fallback beneath asphalt.
   const surfaces = prepareSurfaces(world,terrain,layout,worldProtection(world,terrain),localWalks,false);
@@ -78,6 +85,12 @@ export function bakeIslandSectors(world,dir) {
     delete surfaces[layer];
   }
   const entries = [];
+  let reflectionGroundUrl;
+  if(world.region?.capeWaterfront){
+    const packed=Object.fromEntries(surfaceLayers.map(layer=>[layer,sectors.flatMap(s=>s.packet.surfaces[layer]??[])]));
+    const field=bakeReflectionGround(new ReflectionGround(terrain,packed));
+    reflectionGroundUrl=savePacket(dir,"reflection-ground",field).url;
+  }
   for (const sector of sectors) {
     const file = savePacket(dir,"sectors/"+sector.entry.id,encodeIslandSector(sector.packet));
     entries.push({...sector.entry,...file});
@@ -88,9 +101,9 @@ export function bakeIslandSectors(world,dir) {
   const cover = groundCover(world,atlasTiles,extras.plants,terrain);
   const geology = geologyMap(terrain);
   const manifest = JSON.stringify({format:1,version:world.version,originX:WEST,originZ:NORTH,
-    span:SECTOR_SPAN,surfaceLayers,sectors:entries,extrasUrl});
+    span:SECTOR_SPAN,surfaceLayers,sectors:entries,extrasUrl,terrainLod});
   const sectorManifest = "island-sectors-" + digest(manifest) + ".json";
   writeFileSync(join(dir,sectorManifest),manifest);
   writeFileSync(join(dir,"island-sectors.json"),manifest);
-  return {cover,geology,sectorManifest,plants:extras.plants};
+  return {cover,geology,sectorManifest,plants:extras.plants,reflectionGroundUrl};
 }

@@ -3,6 +3,31 @@ import assert from "node:assert/strict";
 import {restoreForgeInstanceIndices, uploadResidentInstances} from "../src/residentInstances.ts";
 import {reuseMainVisibility, saveMainVisibility, withFrameVisibility} from "../src/frameVisibility.ts";
 import {clipCascadeCasters} from "../src/shadowCascadeVisibility.ts";
+import {readFileSync} from "node:fs";
+import {reuseFrameVisibility} from "../tools/resident-instance-packing.ts";
+
+test("empty instance groups skip bounds and reappear on the next populated frame",()=>{
+  const engine=readFileSync(new URL("../../src/vendor/forgeng/core/forge-core.esm.js",import.meta.url),"utf8");
+  const patched=reuseFrameVisibility(engine,"./frameVisibility.ts");
+  const start=patched.indexOf("submitForMainFromSubmitted(e,t){");
+  const end=patched.indexOf("add(",patched.indexOf("saveMainVisibility(this,e,t)}",start));
+  assert.ok(start>0&&end>start);
+  class Instances {
+    count=0; boundsCalls=0;
+    getInstanceCount(){return this.count;}
+    getWorldBounds(){this.boundsCalls++;return Float32Array.of(1,2,3,4);}
+  }
+  const Queue=Function("er","Ue","reuseMainVisibility","saveMainVisibility",
+    "return class { "+patched.slice(start,end)+" }")(Instances,(sphere,radius)=>sphere[0]===1&&radius===4,reuseMainVisibility,saveMainVisibility);
+  const mesh=new Instances(),queue=Object.assign(new Queue(),{submitted:[mesh],opaque:[],cutout:[],transparent:[],
+    add(object){this.opaque.push(object);},sortOpaqueAndCutout(){},sortTransparentByDistance(){}});
+  for(const count of [0,1,0,3]){
+    mesh.count=count;
+    withFrameVisibility(()=>queue.submitForMainFromSubmitted([0,0,0],{mainFrustumCulling:true,frustumPlanes:[[1,0,0,0]]}));
+    assert.equal(queue.opaque.length,Number(count>0));
+  }
+  assert.equal(mesh.boundsCalls,2);
+});
 
 function setupBuffer(capacity = 16, limit = 64) {
   let staging = makeStaging(capacity), epoch = 0;

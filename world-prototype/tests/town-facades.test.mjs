@@ -8,7 +8,8 @@ import {townFacades,facadeGeometry} from "../src/townFacades.ts";
 import {generateJoinery} from "../../src/scene/joineryData.ts";
 import {streetJoinery} from "../src/townJoinery.ts";
 import {masonryElevation} from "../src/masonryElevation.ts";
-import {townModels} from "../src/townArchitecture.ts";
+import {townModels,compileTownModel} from "../src/townArchitecture.ts";
+import {skylineBays} from "../src/skylineBays.ts";
 import {TownGlass} from "../src/townGlass.ts";
 import {windowMips,windowUV} from "../src/windowAtlas.ts";
 import {sitePoint} from "../src/townPlan.ts";
@@ -18,7 +19,39 @@ import {proceduralFacadeFinish} from "../src/proceduralFacade.ts";
 import {readFileSync} from "node:fs";
 import {facadeReflections} from "../tools/facade-reflections.ts";
 
-test("the street wall assigns one finish at every window and keeps the catalog entrance open",()=>{
+test("catalog skyline sheets conserve covered area on each facade plane and keep near meshes intact",()=>{
+  const catalog=generateCatalog("large",921,{family:"tower",floors:16,form:"stepped",urbanGrid:"6x4",slope:0,clearance:350,basement:false,attic:false,yard:false});
+  const model=compileTownModel(catalog,"plain",{catalogFacade:true});
+  const shapes=new Map(),surfaces=[];
+  for(const part of model.skins.filter(s=>["metal","plain","street-glazing"].includes(s.finish))){
+    shapes.set(part.finish,part.distant??part.geometry);
+    surfaces.push({finish:part.finish,meshKey:part.finish});
+  }
+  const original=[...shapes.values()];
+  function areas(meshes){
+    const areas=new Map();
+    for(const g of meshes)for(let i=0;i<g.indices.length;i+=3){
+      const [a,b,c]=Array.from(g.indices.slice(i,i+3),k=>g.positions.slice(3*k,3*k+3));
+      const ab=b.map((v,k)=>v-a[k]),ac=c.map((v,k)=>v-a[k]);
+      const cross=Array.from(ab,(_,j)=>ab[(j+1)%3]*ac[(j+2)%3]-ab[(j+2)%3]*ac[(j+1)%3]);
+      const axis=cross.findIndex(v=>Math.abs(v)>1e-8);
+      if(axis<0)continue;
+      const key=[axis,Math.sign(cross[axis]),Math.round(a[axis]*1000)].join("/");
+      areas.set(key,(areas.get(key)??0)+Math.abs(cross[axis])/2);
+    }
+    return areas;
+  }
+  const before=areas(original),length=original.reduce((n,g)=>n+g.indices.length,0);
+  skylineBays(surfaces,shapes,model.facade,model.floors);
+  const reduced=surfaces.map(s=>shapes.get(s.meshKey)),after=areas(reduced);
+  assert.ok(surfaces.some(s=>s.finish==="skyline-bays"));
+  assert.ok(reduced.reduce((n,g)=>n+g.indices.length,0)<length*.4);
+  assert.deepEqual([...after.keys()].sort(),[...before.keys()].sort());
+  for(const [p,area] of before)assert.ok(Math.abs(area-after.get(p))<.02,p);
+  assert.equal(original.reduce((n,g)=>n+g.indices.length,0),length);
+});
+
+test("the street wall assigns one finish at every window and leaves an aperture for the entrance",()=>{
   const building=generateCatalog("family",42,{family:"residential",floors:5,form:"u",basement:false,slope:0,clearance:350,attic:false,yard:false});
   const panels=townFacades(building,"sexkaitb");
   let windows=0,doors=0;
@@ -361,15 +394,60 @@ test("real transparent glass keeps its compositing branch in every ForgeNG facad
 });
 
 
-test("the fourth street glazing slot survives camera jitter and yields when the player enters another building",async()=>{
-  const m={width:1,depth:1,floors:2,skins:[],near:[],far:[],skyline:[]};
-  const sites=[[-1,0],[1,0],[0,1],[-12,0],[12,0]].map(([x,z])=>({model:0,origin:[x,0,z],yaw:0}));
+test("every close facade stays detailed and the distance threshold has hysteresis",async()=>{
+  const m={width:2,depth:2,floors:2,skins:[],near:[],far:[],skyline:[]};
+  const sites=[[-1,0],[1,0],[0,2],[-12,0],[12,0],[0,66]].map(([x,z])=>({model:0,origin:[x,0,z],yaw:0}));
   let clear=[];
   const update=await townRenderer({sites,models:[m]},async()=>undefined,()=>{},ids=>clear=ids);
-  update([-.15,0,0]);assert.ok(clear.includes(3) && !clear.includes(4));
-  for(const x of [.18,-.12,.2,-.06,.1,.21]){
-    update([x,0,0]);assert.ok(clear.includes(3) && !clear.includes(4));
-  }
-  update([3.8,0,0]);assert.ok(clear.includes(4) && !clear.includes(3));
-  update([-12,0,0]);assert.ok(clear.includes(3));
+  update([0,0,0]);assert.deepEqual(clear,[0,1,2,3,4,5]);
+  update([0,0,-10]);assert.deepEqual(clear,[0,1,2,3,4,5]);
+  update([0,0,-12]);assert.deepEqual(clear,[0,1,2,3,4]);
+  update([0,0,-10]);assert.deepEqual(clear,[0,1,2,3,4]);
+  update([0,0,0]);assert.deepEqual(clear,[0,1,2,3,4,5]);
+});
+
+test("rotated town doors are shut until approached on foot and indoor walls follow the actual footprint",async()=>{
+  const wall={id:"interior",kind:"wall",shape:"cube",center:[0,1,0],size:[1,2,.1],variant:0,indoor:true};
+  const roof={id:"roof",kind:"roofing",shape:"gable",center:[0,4,0],size:[10,1,10],variant:0};
+  const solid={indices:new Uint32Array(6)},glass={indices:new Uint32Array(6)};
+  const model={width:10,depth:10,floors:1,facade:"masonry",skins:[],near:[wall,roof],far:[roof],skyline:[roof],
+    entries:[{solid,glass,angle:Math.PI/2,pivot:[0,0,-5],trigger:[0,0,-5]}],
+    envelope:{plates:[[[-5,-5],[1,-5],[1,1],[-5,1]]]}};
+  const site={model:0,origin:[12,3,25],yaw:Math.PI/2};
+  const batches=new Map();
+  const update=await townRenderer({sites:[site],models:[model]},async(shape,finish,capacity)=>{
+    const b={count:0,mesh:{setInstanceColor(){},setInstanceMatrix(i,m){assert.ok(i<capacity);b.matrix=m.slice();}}};
+    batches.set(shape+"|"+finish,b);return b;
+  },()=>{});
+  const walk=(x,z,walking=true)=>{
+    const [worldX,worldZ]=sitePoint(site,x,z);
+    update([worldX,4.6,worldZ],undefined,undefined,walking);
+  };
+  const indoors=batches.get("cube|plain"),door=batches.get("door-0-0-entry-leaves|entry-leaves");
+  const pane=batches.get("door-0-0-door-glazing|door-glazing");
+  walk(0,-6,false);
+  assert.equal(indoors.count,0);
+  const closed=door.matrix.slice();
+  walk(0,-8);
+  assert.ok(door.matrix[0]<closed[0] && door.matrix[0]>-.99);
+  walk(0,-6);
+  assert.ok(Math.abs(door.matrix[0]+1)<1e-6);
+  assert.deepEqual(pane.matrix,door.matrix);
+  assert.equal(indoors.count,0);
+  walk(0,-4);
+  assert.equal(indoors.count,1);
+  walk(4.8,-4); // This corner is a courtyard, inside the bounding box only.
+  assert.equal(indoors.count,0);
+  assert.deepEqual(door.matrix,closed);
+  walk(0,-3,false);
+  assert.equal(indoors.count,0);
+  assert.deepEqual(door.matrix,closed);
+  const [gx,gz]=sitePoint(site,0,-5);
+  const camera=[gx,6,gz-18];
+  update(camera,undefined,undefined,false,{id:0,position:[gx,3,gz]});
+  assert.ok(Math.abs(door.matrix[0]+1)<1e-6);
+  assert.deepEqual(pane.matrix,door.matrix);
+  assert.equal(indoors.count,0);
+  update(camera);
+  assert.deepEqual(door.matrix,closed);
 });

@@ -2,7 +2,7 @@ import type {V3} from "./contracts.ts";
 
 type Footprint={station:number;x:number;z:number;dx:number;dz:number;reachX:number;reachZ:number};
 export type MovementSweep={footprints:Footprint[];halfLength:number;halfWidth:number};
-export type ConflictWindow={last:number;otherFirst:number;otherLast:number};
+export type ConflictWindow={last:number;otherFirst:number;otherLast:number;merge?:{station:number;clear:number}[]};
 
 const sampleSpacing=.75;
 
@@ -22,9 +22,10 @@ export function sweepMovement(length:number,bodyLength:number,bodyWidth:number,w
   return {footprints,halfLength,halfWidth};
 }
 
-export function conflictWindow(a:MovementSweep,b:MovementSweep):ConflictWindow|undefined{
+export function conflictWindow(a:MovementSweep,b:MovementSweep,merging=false):ConflictWindow|undefined{
   const al=a.halfLength,aw=a.halfWidth,bl=b.halfLength,bw=b.halfWidth;
   let last=-Infinity,otherFirst=Infinity,otherLast=-Infinity;
+  const clearAt=merging?new Map<number,number>():undefined;
   for(const p of a.footprints)for(const q of b.footprints){
     const dx=q.x-p.x,dz=q.z-p.z;
     if(Math.abs(dx)>p.reachX+q.reachX||Math.abs(dz)>p.reachZ+q.reachZ)continue;
@@ -34,8 +35,12 @@ export function conflictWindow(a:MovementSweep,b:MovementSweep):ConflictWindow|u
       Math.abs(dx*q.dx+dz*q.dz)>bl+dot*al+cross*aw||
       Math.abs(dx*q.dz-dz*q.dx)>bw+cross*al+dot*aw)continue;
     last=Math.max(last,p.station);otherFirst=Math.min(otherFirst,q.station);otherLast=Math.max(otherLast,q.station);
+    if(clearAt)clearAt.set(q.station,p.station);
   }
   if(last===-Infinity)return undefined;
   // Keep the contact interval conservative between successive samples.
-  return {last:last+sampleSpacing,otherFirst:Math.max(0,otherFirst-sampleSpacing),otherLast:otherLast+sampleSpacing};
+  const merge=clearAt&&[...clearAt].sort(([a],[b])=>a-b).map(([station,clear])=>({
+    station:Math.max(0,station-sampleSpacing),clear:clear+sampleSpacing,
+  }));
+  return {last:last+sampleSpacing,otherFirst:Math.max(0,otherFirst-sampleSpacing),otherLast:otherLast+sampleSpacing,merge};
 }

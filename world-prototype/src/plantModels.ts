@@ -8,6 +8,7 @@ import type { MeshData } from "./geometry.ts";
 import { fieldNoise, random } from "./math.ts";
 import { buildObalaTreesSurfaces, nativeTreeProxies, type ObalaTreeFinish, type TreesApiModule, type TreesTextureRole } from "./treesAdapter.ts";
 import {seasonNativeSurface,type Season} from "./vegetationSeason.ts";
+import {retryAsset} from "./assetRetry.ts";
 
 export interface PlantSurface {
   kind: PlantKind;
@@ -143,10 +144,12 @@ function groundPlants(kind: "reeds" | "daisies" | "fern",flowerCount=12): PlantS
 // Formula 3D's prepared, two-sided meshes: two counts followed by tightly
 // packed positions, normals, UVs and 32-bit indices. Model height is one unit.
 async function readModel(url: string): Promise<GeometryData> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error("Učitavanje biljke: " + res.status + " " + url);
-  const buf = await res.arrayBuffer(),
-    header = new DataView(buf);
+  const buf=await retryAsset(async()=>{
+    const response=await fetch(url);
+    if(!response.ok)throw Error("Učitavanje biljke: HTTP "+response.status+" "+url);
+    return response.arrayBuffer();
+  });
+  const header = new DataView(buf);
   const n = header.getUint32(0, true),
     count = header.getUint32(4, true);
   if (buf.byteLength !== 8 + n * 32 + count * 4)

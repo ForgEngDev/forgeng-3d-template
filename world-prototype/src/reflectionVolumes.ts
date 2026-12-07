@@ -6,7 +6,7 @@ import {townFinish,wallMaterials} from "./townFinishes.ts";
 interface Volume {x:number;z:number;w:number;d:number;low:number;high:number;yaw:number}
 
 // Slabs sharing the same roof elevation can form one reflecting volume.
-function modelVolumes(model:TownModel):Volume[]{
+export function modelVolumes(model:TownModel):Volume[]{
   const upper=model.skyline.reduce((v,p)=>Math.max(v,p.center[1]+p.size[1]/2),0);
   const decks=model.skyline.filter(p=>p.id?.startsWith("weather-roof:"));
   if(!decks.length){

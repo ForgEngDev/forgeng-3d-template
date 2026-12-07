@@ -67,10 +67,12 @@ function skyline(model,detailed=false){
   const finished=[];
   const mesh=blank();
   const finishes={"street-glazing":"#688d9e","glass":"#6e94a0","filtered-landmark":"#87a6b2","filtered-curtain":"#758b99","metal":"#858884",
-    "stone-base":"#b6afa2"};
+    "stone-base":"#b6afa2","entry-glazing":"#688d9e"};
   for(const skin of model.skins){
-    if(skin.finish==="entry-glazing")continue;
-    const source=detailed ? skin.middle ?? (skin.finish==="interior-lining"?undefined:skin.distant ?? skin.geometry) : skin.distant;
+    const door=skin.finish==="entry-glazing"||skin.finish==="entry-leaves";
+    const source=detailed ? skin.middle ?? (skin.middleUsesNear?skin.geometry:
+      skin.finish==="interior-lining"?undefined:skin.distant??skin.geometry)
+      : skin.distant??(door?skin.geometry:undefined);
     const paintedWall=skin.finish==="plain";
     const mineral=isSolidFacade(skin.finish)||paintedWall;
     if(detailed && source?.indices.length && (mineral||
@@ -82,6 +84,10 @@ function skyline(model,detailed=false){
       finishes[skin.finish]??(skin.finish==="window-sashes"?"#dedbd4":"#bcbaac")),
       model.opaqueStreetGlazing||skin.finish==="plain"||skin.finish==="cape-white-render");
   }
+  for(const leaf of model.entries??[]){
+    append(mesh,leaf.solid,identity,rgb("#805b41"),true);
+    append(mesh,leaf.glass,identity,rgb(finishes["entry-glazing"]));
+  }
   for(const p of skylineRoofParts(detailed?model.far:model.skyline)){
     if(p.face || p.liningFace || p.collisionOnly)continue;
     if(!detailed && model.skins.length && p.group!=="roof" && p.kind!=="roofing")continue;
@@ -91,7 +97,7 @@ function skyline(model,detailed=false){
   }
   return detailed?[{mesh:packed(mesh),finish:"plain"},...finished]:packed(mesh);
 }
-export function bakeOpening(world,path,sectorManifest,plants){
+export function bakeOpening(world,path,sectorManifest,plants,reflectionGroundUrl){
   const t=new Terrain(world.settings,world.earthworks).enableCache(),step=16,n=MAP_SIZE/step+1;
   const heights=new Int16Array(n*n),waterLevels=new Int16Array(n*n),colors=new Uint8Array(n*n*3);
   const water=world.settings.water;
@@ -184,7 +190,7 @@ export function bakeOpening(world,path,sectorManifest,plants){
   city.props=[...furnishings.keys()].map(k=>k.replace(",","_"));
   const field=reflectionField(world.region,t);
   const reflection={field,volumes:reflectionVolumes(world.region,field.left,field.top,field.scale)};
-  savePacket(join(dir,"island-reflection.bin"),reflection);
+  savePacket(join(dir,"island-reflection.bin"),{...reflection,groundUrl:reflectionGroundUrl});
   savePacket(join(dir,"island-arrival.bin"),{districts:arrival,props:arrivalProps,reflection});
   const data={n,step,west:WEST,north:NORTH,heights,waterLevels,colors,roadCover,water,groups,city,sectorManifest,
     trails:world.region.trails,groundBlocks:planBlockGround(world.region),frame:harborFrame(world.region,t)};

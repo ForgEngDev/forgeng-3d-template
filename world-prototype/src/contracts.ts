@@ -12,8 +12,8 @@ export interface Settings {
   maxPlotSlope: number;
   maxEarthwork: number;
 }
-export const VERSION = "neighborhood-0.13.24";
-export const ISLAND_MODELS_FORMAT = 4;
+export const VERSION = "neighborhood-0.13.25";
+export const ISLAND_MODELS_FORMAT = 5;
 export const DEFAULTS: Settings = {
   seed: "ForgeNG-42",
   relief: 1,

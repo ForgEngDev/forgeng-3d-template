@@ -1,6 +1,6 @@
 {
   "url": "https://play.forgeng.dev/buildings/current/",
-  "releaseId": "20261202T093913Z-ad4ac8a87a4a",
+  "releaseId": "20261205T090333Z-98f85614d938",
   "checks": [
     "current HTML: 200, no-store, nosniff and immutable asset URLs",
     "current metadata matches the packaged source fingerprint",
@@ -11,15 +11,15 @@
   "files": [
     {
       "path": "api/v1/buildings.esm.js",
-      "bytes": 244787,
-      "sha256": "cab14a64f1db70eab837a3805e6f8105916a8f89495dccd4705ffdd335439a77",
+      "bytes": 282055,
+      "sha256": "266b01c60ff5d653c12eddbf9154d2a05717f03acf670964aec8bb0be5c63a27",
       "contentType": "application/javascript",
       "cache": "public, max-age=31536000, immutable"
     },
     {
       "path": "api/v1/catalog.json",
-      "bytes": 15349,
-      "sha256": "b5f99e485f9c4b2f4bd538e4e7fa79609a2ae25e0f01d374df278d0974eb7484",
+      "bytes": 21134,
+      "sha256": "1ffdcdb6f09ca9995b4c27a24c49ce2669f9e65cfca26f40504b03a311ebe1b9",
       "contentType": "application/json",
       "cache": "public, max-age=31536000, immutable"
     },
@@ -66,9 +66,9 @@
       "cache": "public, max-age=31536000, immutable"
     },
     {
-      "path": "assets/forge-assets-runtime.esm-CFvLyNQ0.js",
+      "path": "assets/forge-assets-runtime.esm-Dnv0ILbD.js",
       "bytes": 236342,
-      "sha256": "07f00ea761413880f826969d6922a9ff6ade8dabf8aca74d4eb1e54e890d68f2",
+      "sha256": "6e9d0e0a7845b97cb79a5eb278709aa05657961440d474ddf8f09d4845236dbf",
       "contentType": "application/javascript",
       "cache": "public, max-age=31536000, immutable"
     },
@@ -80,16 +80,16 @@
       "cache": "public, max-age=31536000, immutable"
     },
     {
-      "path": "assets/forge-format-runtime.esm-BjoS-RdS.js",
+      "path": "assets/forge-format-runtime.esm-D32ys2hH.js",
       "bytes": 7725,
-      "sha256": "9a3526861fa85f9f52df494f91c0473772e95d86be9f445fbde0ec02a28bb660",
+      "sha256": "c64e7be17ea1e748b892c6926c41f26ac90804a09f52650117c64f7264236677",
       "contentType": "application/javascript",
       "cache": "public, max-age=31536000, immutable"
     },
     {
-      "path": "assets/forge-gameplay-runtime.esm-DtFBjCg0.js",
+      "path": "assets/forge-gameplay-runtime.esm-CXUbLqT3.js",
       "bytes": 126107,
-      "sha256": "d0e4eb39142e1f20db75384129154d4a29bd1f15d129b8a65f93cbad765028f1",
+      "sha256": "276524d9105454ac80fc6624e72bca6f50f681cd4a2c7cb1e153ecb34ee4eca5",
       "contentType": "application/javascript",
       "cache": "public, max-age=31536000, immutable"
     },
@@ -115,37 +115,37 @@
       "cache": "public, max-age=31536000, immutable"
     },
     {
-      "path": "assets/forge-pipeline-embedded-wgsl.esm-BO97BkOn.js",
+      "path": "assets/forge-pipeline-embedded-wgsl.esm-BW96pfVu.js",
       "bytes": 17033,
-      "sha256": "6c0d07b12bee2b22da88135eddbbb5708d09c933c78be2561e74468f78c575bd",
+      "sha256": "2e23ac4dba59903c42b9cd05d824accf661fb5d7d14e4aae841b725408d3c6d5",
       "contentType": "application/javascript",
       "cache": "public, max-age=31536000, immutable"
     },
     {
-      "path": "assets/forge-pipeline-shader-stack.esm-DnYoF3IE.js",
+      "path": "assets/forge-pipeline-shader-stack.esm-fn1ku8Ax.js",
       "bytes": 134168,
-      "sha256": "acf8b8ac30a273f47ce1ee8e82ca915ee1f010744e4d6664d16bd73149b82ce4",
+      "sha256": "68b680a13808c3f49d3b2ec224d0f9af1628dbd69d28fff84e35926efa384a39",
       "contentType": "application/javascript",
       "cache": "public, max-age=31536000, immutable"
     },
     {
-      "path": "assets/index-B3OTZnEX.css",
-      "bytes": 14405,
-      "sha256": "d88b338e69175a8221a1ce32404fd82f4fd185789770cb6d29dc19d43f7cd01e",
+      "path": "assets/index-C0KC0a2l.js",
+      "bytes": 2200227,
+      "sha256": "ee7e584d7ee929c24558a83f804c4bdc4cf0e7260b8b0973c4c9b432b46a0630",
+      "contentType": "application/javascript",
+      "cache": "public, max-age=31536000, immutable"
+    },
+    {
+      "path": "assets/index-CbpIt7_Z.css",
+      "bytes": 15808,
+      "sha256": "acc86f9a3c298f4018bdcd2b38efaff20c62ada460cc4e33bd19dd2d87d10b2d",
       "contentType": "text/css",
       "cache": "public, max-age=31536000, immutable"
     },
     {
-      "path": "assets/index-B6DMZAR5.js",
-      "bytes": 2167731,
-      "sha256": "d4983d65544a1645f90e9ff8427308f56f3eabe44fe68e47dfa7c5d0a1ed07da",
-      "contentType": "application/javascript",
-      "cache": "public, max-age=31536000, immutable"
-    },
-    {
-      "path": "assets/ShadowShaderAbi-DE3spiKr.js",
+      "path": "assets/ShadowShaderAbi-Cf6IxJAi.js",
       "bytes": 12215,
-      "sha256": "ddd2fc403d30efc2700c27c6e4af3fc7562c820e54206cfa5217207e99c81080",
+      "sha256": "03820d0b46649c5696294a13f9934364ccd00746e3dcb260b51398b35e8ba50f",
       "contentType": "application/javascript",
       "cache": "public, max-age=31536000, immutable"
     },
@@ -193,8 +193,8 @@
     },
     {
       "path": "index.html",
-      "bytes": 17146,
-      "sha256": "87718bff1cf11c2e45aa3ddf9a275de22a5102f5ca069b071a0cfe0e7e81c3ac",
+      "bytes": 18160,
+      "sha256": "c01cec45d0046f04c95065ac5bf62a8db7fb3c7b8f42e28f401e3dcf9d52b2b9",
       "contentType": "text/html",
       "cache": "public, max-age=31536000, immutable"
     },
@@ -2069,8 +2069,8 @@
     },
     {
       "path": "release.json",
-      "bytes": 43007,
-      "sha256": "dd653777ea6d757ad9a239b6b8140adf925250219517a06ca098dd46fdcd3ec4",
+      "bytes": 43115,
+      "sha256": "39cc233be1902ede5749a8e60ebabb4e7df9088b62c52c60631948ef29544a8c",
       "contentType": "application/json",
       "cache": "public, max-age=31536000, immutable"
     }

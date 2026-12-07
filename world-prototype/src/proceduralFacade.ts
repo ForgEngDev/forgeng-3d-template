@@ -99,6 +99,7 @@ function generateFacade(device:GPUDevice,sidewalk:boolean){
 const materials=new WeakMap<GPUDevice,{facade:ReturnType<typeof generateFacade>;users:number}>();
 const sidewalks=new WeakMap<GPUDevice,{facade:ReturnType<typeof generateFacade>;users:number}>();
 export const sidewalkConcreteColor="#dce0e1";
+export const cityCurbColor="#aab4b9";
 
 /** The opening preview and full renderer can overlap on one device. */
 export function acquireFacadeMaterial(device:GPUDevice,finish:"render"|"sidewalk"="render"){

@@ -4,6 +4,7 @@ import type {TownPart} from "./townArchitecture.ts";
 import {leafMatrix,type JoineryData} from "../../src/scene/joineryData.ts";
 import {cubeGeometry} from "../../src/scene/exporter.ts";
 import {joinerySurface,rgb} from "../../src/scene/materials.ts";
+import type {V3} from "./contracts.ts";
 
 const cube=cubeGeometry();
 const finishes={sash:rgb("#65716e"),hardware:rgb("#444847"),door:rgb("#805b41"),sill:rgb("#b6aa96"),glass:[1,1,1]};
@@ -14,11 +15,46 @@ function pack(g:Streams){
   return {positions:new Float32Array(g.positions),normals:new Float32Array(g.normals),colors:new Float32Array(g.colors),
     uvs:new Float32Array(g.uvs),indices:new Uint32Array(g.indices)};
 }
+export interface TownEntryLeaf {
+  pivot:V3;
+  trigger:V3;
+  angle:number;
+  solid:ReturnType<typeof pack>;
+  glass:ReturnType<typeof pack>;
+}
 
 export function doorAngle(opening:JoineryData["openings"][number]){
   const span=opening.leaves.reduce((total,l)=>total+l.width,0);
   // Keep at least 90 cm of clear width when the aperture allows it.
   return Math.min(opening.maxAngle,Math.acos(Math.max(0,Math.min(.48,1-.90/span))));
+}
+
+/** Match surveyed buildings to the same swing and rendering as catalog joinery. */
+export function townEntrance(id:string,pivot:V3,along:V3,outward:V3,width:number,height:number,glazed:boolean){
+  const count=width>=1.8?2:1,span=width/count,thickness=.065;
+  const leaves:JoineryData["openings"][number]["leaves"]=[];
+  const pieces:JoineryData["pieces"]=[];
+  for(let i=0;i<count;i++){
+    const leafId=id+"/"+i;
+    leaves.push({id:leafId,pivot:i===0?pivot:[pivot[0]+along[0]*width,pivot[1],pivot[2]+along[2]*width],
+      along:i===0?along:[-along[0],0,-along[2]],outward,width:span,height,thickness});
+    const add=(name:string,kind:JoineryData["pieces"][number]["kind"],local:V3,size:V3)=>{
+      pieces.push({id:leafId+"/"+name,openingId:id,leafId,kind,local,size});
+    };
+    if(glazed){
+      const stile=.075,rail=.105;
+      add("hinge","sash",[stile/2,height/2,0],[stile,height,thickness]);
+      add("latch","sash",[span-stile/2,height/2,0],[stile,height,thickness]);
+      add("top","sash",[span/2,height-rail/2,0],[span-2*stile,rail,thickness]);
+      add("bottom","sash",[span/2,rail/2,0],[span-2*stile,rail,thickness]);
+      add("pane","glass",[span/2,height/2,0],[span-2*stile,height-2*rail,.01]);
+    }else{
+      add("panel","door",[span/2,height/2,0],[span,height,thickness]);
+    }
+    add("handle","hardware",[span-.125,1.02,0],[.095,.035,thickness+.08]);
+  }
+  return streetJoinery({openings:[{id,label:id,group:"ground",type:"door",exterior:true,cutawayHidden:false,
+    maxAngle:Math.PI/2,duration:.5,connects:["outside"],leaves}],pieces},[]);
 }
 
 /** Across the street the interior is a filtered pane. Seat it at the same
@@ -61,26 +97,39 @@ export function streetJoinery(joinery:JoineryData,weather:TownPart[],useCatalogS
   const glazing=streams(),entryGlass=streams(),sashes=streams(),doors=streams();
   const sash=useCatalogSash?catalogSash:finishes.sash;
   const colliders:TownPart[]=[];
-  const leaves=new Map<string,{angle:number;opening:JoineryData["openings"][number];leaf:JoineryData["openings"][number]["leaves"][number]}>();
+  const leaves=new Map<string,{opening:JoineryData["openings"][number];leaf:JoineryData["openings"][number]["leaves"][number];
+    moving?:{pivot:V3;trigger:V3;angle:number;solid:Streams;glass:Streams}}>();
   for(const opening of joinery.openings){
     if(!opening.exterior || opening.glazing==="curtain" || (opening.type==="window" && !windows.has(opening.id)))continue;
     const door=opening.type==="door",angle=door?doorAngle(opening):0;
+    const operable=door && (opening.level??0)===0 && opening.connects.includes("outside");
+    const trigger:V3=[0,0,0];
+    if(operable){
+      const span=opening.leaves.reduce((sum,leaf)=>sum+leaf.width,0);
+      for(const {pivot,along,width} of opening.leaves){
+        for(let i=0;i<3;i++)trigger[i]+=(pivot[i]+along[i]*width/2)*width/span;
+      }
+    }
     for(const leaf of opening.leaves){
-      leaves.set(leaf.id,{opening,leaf,angle});
+      let moving;
       if(door){
-        const m=leafMatrix(leaf,angle,[leaf.width/2,leaf.height/2,0],[1,1,1]);
-        colliders.push({id:"open-leaf/"+leaf.id,kind:"frame",variant:0,collisionOnly:true,
+        const m=leafMatrix(leaf,operable?angle:0,[leaf.width/2,leaf.height/2,0],[1,1,1]);
+        if(operable){
+          const delta=Math.atan2(leaf.along[0]*m[2]-leaf.along[2]*m[0],leaf.along[0]*m[0]+leaf.along[2]*m[2]);
+          moving={pivot:leaf.pivot,trigger,angle:delta,solid:streams(),glass:streams()};
+        }
+        colliders.push({id:(operable?"open-leaf/":"closed-leaf/")+leaf.id,kind:"frame",variant:0,collisionOnly:true,
           center:[m[12],m[13],m[14]],size:[leaf.width,leaf.height,leaf.thickness],yaw:Math.atan2(m[2],m[0])});
       }
+      leaves.set(leaf.id,{opening,leaf,moving});
     }
   }
   for(const p of joinery.pieces){
     const match=leaves.get(p.leafId);if(!match)continue;
     const {opening,leaf}=match,door=opening.type==="door",glass=p.kind==="glass";
     if(!door && p.kind==="hardware")continue;
-    const g=door?(glass?entryGlass:doors):(glass?glazing:sashes);
-    // Fold the real leaf against its jamb: the public entrance stays traversable.
-    const m=leafMatrix(leaf,match.angle,p.local,p.size);
+    const g=door?(glass?match.moving?.glass??entryGlass:match.moving?.solid??doors):(glass?glazing:sashes);
+    const m=leafMatrix(leaf,0,p.local,p.size);
     const color=p.kind==="sash"?sash:finishes[p.kind];
     for(let face=0;face<6;face++){
       const start=face*12,n=cube.normals!;
@@ -88,7 +137,8 @@ export function streetJoinery(joinery:JoineryData,weather:TownPart[],useCatalogS
       const ny=m[1]*n[start]+m[5]*n[start+1]+m[9]*n[start+2];
       const nz=m[2]*n[start]+m[6]*n[start+1]+m[10]*n[start+2];
       const len=Math.hypot(nx,ny,nz);
-      if(glass && (face>1 || (door?face!==1:nx*leaf.outward[0]+nz*leaf.outward[2]>=0)))continue;
+      if(glass && (face>1 || door && !match.moving && face!==1 ||
+        !door && nx*leaf.outward[0]+nz*leaf.outward[2]>=0))continue;
       const first=g.positions.length/3;
       for(let j=0;j<4;j++){
         const k=start+j*3, x=cube.positions[k], y=cube.positions[k+1], z=cube.positions[k+2];
@@ -145,7 +195,9 @@ export function streetJoinery(joinery:JoineryData,weather:TownPart[],useCatalogS
       }
     }
   }
-  return {glazing:pack(glazing),entryGlass:pack(entryGlass),sashes:pack(sashes),doors:pack(doors),colliders};
+  const entries:TownEntryLeaf[]=[];
+  for(const {moving} of leaves.values())if(moving)entries.push({...moving,solid:pack(moving.solid),glass:pack(moving.glass)});
+  return {glazing:pack(glazing),entryGlass:pack(entryGlass),sashes:pack(sashes),doors:pack(doors),colliders,entries};
 }
 
 /** Preserve the room walls, window reveals and their collision solids. The

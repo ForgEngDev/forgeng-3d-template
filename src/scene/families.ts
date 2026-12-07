@@ -1,10 +1,12 @@
+import {ARCHITECTURAL_FAMILIES} from "./architecturalFamilies.ts";
+
 /** Game-generation limits, not statutory or engineering limits. Ground floor counts as one. */
 export const FAMILIES = [
   {id:"house",name:"Porodična kuća",min:1,max:3,floors:2,belowMin:0,belowMax:1,pitch:3000,frame:350,slab:350,partition:150,description:"1–3 etaže · 2–6 × 2/4 prostorija · terasa uz dnevni boravak na svakom spratu."},
   {id:"residential",name:"Stambena zgrada",min:2,max:6,floors:4,belowMin:0,belowMax:2,pitch:3200,frame:400,slab:400,partition:150,description:"2–6 etaža · 0–2 podruma · stanovi, balkoni, hodnik i lift."},
   {id:"office",name:"Poslovna zgrada",min:2,max:10,floors:6,belowMin:0,belowMax:3,pitch:3600,frame:450,slab:450,partition:150,description:"2–10 etaža · 0–3 podruma · kancelarije i sale u povezanim krilima."},
   {id:"tower",name:"Stakleni neboder",min:12,max:44,floors:16,belowMin:0,belowMax:4,pitch:3800,frame:600,slab:600,partition:200,description:"12–44 etaže · 0–4 podruma · široko podnožje, dva jezgra, penthaus terase."},
-  {id:"supertall",name:"Supervisoki Y toranj",min:80,max:180,floors:160,belowMin:0,belowMax:6,pitch:4000,frame:800,slab:800,partition:200,description:"80–180 etaža · 0–6 podruma · tri krila, šest liftova, spiralna povlačenja."},
+  {id:"supertall",name:"Supervisoki toranj",min:80,max:180,floors:160,belowMin:0,belowMax:6,pitch:4000,frame:800,slab:800,partition:200,description:"80–180 etaža · 0–6 podruma · osnove Y, + i O."},
   {id:"industrial",name:"Industrijska hala",min:1,max:1,floors:1,belowMin:0,belowMax:0,pitch:6000,frame:400,slab:400,partition:150,description:"Jedna visoka etaža · bez podruma · slobodan proizvodni raspon."},
   {id:"hotel",name:"Hotel",min:2,max:20,floors:6,belowMin:0,belowMax:3,pitch:3200,frame:400,slab:400,partition:150,description:"2–20 etaža · 0–3 podruma · recepcija, apartmani sa kupatilima i lift."},
   {id:"theater",name:"Pozorište",min:1,max:3,floors:2,belowMin:0,belowMax:2,pitch:6000,frame:500,slab:500,partition:200,description:"1–3 etaže · 0–2 podruma · gledalište, scena, foaje i bočna krila."},
@@ -28,6 +30,7 @@ export const FAMILIES = [
   {id:"gatehouse",name:"Portirnica",min:1,max:1,floors:1,belowMin:0,belowMax:0,pitch:2800,frame:200,slab:200,partition:150,description:"Mali ulazni objekat · pregledni prozori na tri strane."},
   {id:"utility",name:"Tehnički objekat",min:1,max:1,floors:1,belowMin:0,belowMax:0,pitch:3000,frame:250,slab:250,partition:150,description:"Servisna prostorija · dvokrilni pristup i ventilacione rešetke."},
   {id:"farm",name:"Poljoprivredni pomoćni objekat",min:1,max:1,floors:1,belowMin:0,belowMax:0,pitch:4800,frame:300,slab:300,partition:150,description:"Štala / spremište · veliki ulaz, bočni otvori i natkriveni prilaz."},
+  ...ARCHITECTURAL_FAMILIES,
 ] as const;
 export type FamilyId = typeof FAMILIES[number]["id"];
 export const familyProfile = (id:string) => {
@@ -36,11 +39,16 @@ export const familyProfile = (id:string) => {
   return profile;
 };
 export const isDomestic=(id:string)=>["house","logCabin","hut","rural"].includes(id);
-export const FORMS=[{id:"auto",name:"Po varijanti"},{id:"oval",name:"Ovalna · institucije"},{id:"rotunda",name:"Kružna rotunda · institucije"},{id:"rectangle",name:"Pravougaona"},{id:"l",name:"L · bočno krilo"},{id:"u",name:"U · dva krila"},{id:"wide",name:"Široka osnova"},{id:"stepped",name:"Stepenasta · penthaus"}] as const;
+export const FORMS=[{id:"auto",name:"Po varijanti"},{id:"oval",name:"Ovalna · institucije"},{id:"rotunda",name:"Kružna rotunda · institucije"},{id:"rectangle",name:"Pravougaona"},{id:"l",name:"L · bočno krilo"},{id:"u",name:"U · dva krila"},{id:"cross",name:"+ · četiri krila"},{id:"ring",name:"O · prsten sa dvorištem"},{id:"wide",name:"Široka osnova"},{id:"stepped",name:"Stepenasta · penthaus"}] as const;
 export type BuildingForm=typeof FORMS[number]["id"];
+export const isCrossOrRingForm=(form?:BuildingForm)=>form==="cross"||form==="ring";
+export const isYTower=(model:{family?:string;settings:{form?:BuildingForm}})=>
+  model.family==="supertall"&&!isCrossOrRingForm(model.settings.form);
 
 export const SKYLINE_PRESETS=[
   {id:"landmark",name:"Y Landmark",family:"supertall",form:"stepped",floors:80,preset:"family",seed:1867},
+  {id:"cross-landmark",name:"+ Landmark",family:"supertall",form:"cross",floors:80,preset:"family",seed:1867},
+  {id:"ring-landmark",name:"O Landmark",family:"supertall",form:"ring",floors:80,preset:"family",seed:1867},
   {id:"terrace-tower",name:"Terrace Tower",family:"tower",form:"stepped",floors:40,preset:"large",seed:157},
   {id:"broad-tower",name:"Broad Tower",family:"tower",form:"wide",floors:28,preset:"large",seed:220},
 ] as const;

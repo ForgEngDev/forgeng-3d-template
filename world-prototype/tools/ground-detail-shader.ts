@@ -9,14 +9,18 @@ export function groundDetailShader(source:string){
     count++;
     return ("var albedoTexColor="+read+";"+`
       if(abs(material.params.y-.92361)<.00001){
+        var surface=albedoTexColor.rgb;
+        if(material.advanced4.y!=75.){
         let groundUV=in.worldPos.xz*.61;
         let footprintX=dpdx(groundUV);let footprintY=dpdy(groundUV);
-        let fiber=textureSampleGrad(emissiveTexture,materialSampler,fract(groundUV),footprintX,footprintY).rgb;
-        let value=clamp(2.*fiber.r,.34,1.98);
         let soil=clamp((albedoTexColor.a-.5)*2.,0.,1.);
         let dist=distance(camera.position,in.worldPos);
-        let strength=soil*(1.-smoothstep(24.,110.,dist));
-        var surface=albedoTexColor.rgb*mix(1.,value,strength*.87);
+        if(material.advanced4.y!=74.){
+          let fiber=textureSampleGrad(emissiveTexture,materialSampler,fract(groundUV),footprintX,footprintY).rgb;
+          let value=clamp(2.*fiber.r,.34,1.98);
+          let strength=soil*(1.-smoothstep(24.,110.,dist));
+          surface=albedoTexColor.rgb*mix(1.,value,strength*.87);
+        }
         let dry=${read.replace("albedoTexture","normalTexture")}.a;
         let view=(camera.position-in.worldPos)/max(.05,dist);
         let grazing=1.-clamp(abs(dot(normalize(in.normal),view)),0.,1.);
@@ -39,6 +43,7 @@ export function groundDetailShader(source:string){
         surface=mix(surface,canopyTint*fieldLight,coverage*select(0.,1.,material.advanced4.w>.001));
         let patches=clamp(.65*field.y+.39*tufts,-.30,.26);
         surface*=1.+patches*soil*(1.-smoothstep(150.,470.,dist));
+        }
         albedoTexColor=vec4f(surface,1.);
       }else if(material.advanced1.z>1.5 && abs(material.advanced1.w-1.25)<.0001){
         let along=clamp(in.uv.y,0.,1.);

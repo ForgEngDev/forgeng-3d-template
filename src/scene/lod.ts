@@ -1,10 +1,30 @@
-import {isAuxiliary} from './families.ts';
+import {isAuxiliary,isYTower} from './families.ts';
+import {orthogonalFacadePanels} from './orthogonalSupertallFacade.ts';
 import {generateJoinery} from './joineryData.ts';
 import type {SiteModel} from './siteData.ts';
 import type {BuildingPart,Vec3} from './buildingData.ts';
 import {generateCatalog} from './catalogData.ts';
 import {CURTAIN_WALL} from './curtainWall.ts';
+import {isArchitecturalFamily} from './architecturalFamilies.ts';
+
+export function buildingLodForView(m:SiteModel,eye:Vec3,current:0|1|2,mode:string,canSimplify:boolean):0|1|2 {
+ if(!canSimplify||mode==='full')return 0;
+ if(mode==='shell')return 1;
+ const width=m.width/1000,depth=m.depth/1000,extent=Math.max(width,depth);
+ const distance=Math.hypot(
+  Math.max(0,Math.abs(eye[0])-width/2),
+  Math.max(0,m.minY/1000-eye[1],eye[1]-m.height/1000),
+  Math.max(0,Math.abs(eye[2])-depth/2),
+ );
+ const near=(m.floorCount??2)<30?Math.max(250,extent*10):Math.max(120,extent*6);
+ const far=Math.max(300,extent*25);
+ if(distance<=near*(current===0?1.12:1))return 0;
+ return distance>far*(current===2?1:1.12)?2:1;
+}
+
 export function proxyParts(m:SiteModel,detail:1|2=1):BuildingPart[]{
+ if(isArchitecturalFamily(m.family??''))return m.parts.filter(p=>p.kind!=='terrain'&&!p.id.startsWith('preview-')&&
+  (detail===1||p.kind!=='frame'||Math.min(...p.size)>.08));
  const out:BuildingPart[]=[],ground=m.groundElevation/1000,height=(m.floorCount??2)*(m.profile?.pitch??3000)/1000+(m.settings.attic?2.1:0);
  const add=(id:string,size:Vec3,center:Vec3,yaw=0,shape?:BuildingPart['shape'],kind:BuildingPart['kind']='wall',tint='#7599ae')=>out.push({id:'lod:'+id,size,center,yaw,shape,kind,tint,variant:0});
  if(isAuxiliary(m.family??'')&&m.family!=='attachedGarage'){
@@ -17,7 +37,7 @@ export function proxyParts(m:SiteModel,detail:1|2=1):BuildingPart[]{
  if(m.curvedFootprint){
   const p=m.curvedFootprint;for(let i=1;i<p.length-1;i++){const [a,b,c]=[p[0],p[i],p[i+1]];out.push({id:'lod:oval'+i,kind:'wall',variant:0,shape:'triFloor',tint:'#dcd5c4',size:[.001,height,.001],center:[((a[0]+b[0]+c[0])/3-m.width/2)/1000,ground+height/2,((a[1]+b[1]+c[1])/3-m.depth/2)/1000],basis:[(b[0]-a[0])/1000,(b[1]-a[1])/1000,(c[0]-a[0])/1000,(c[1]-a[1])/1000]});}
   out.push(...m.parts.filter(p=>p.id.startsWith('oval:roof:')||p.id.startsWith('oval:colonnade:')));return out;
- }else if(m.family==='supertall'){
+ }else if(isYTower(m)){
   const radius=11+['compact','family','large'].indexOf(m.presetId),ap=radius*Math.sqrt(3)/2,tiers=m.tiers!;
   add('hub',[radius*2+.18,height,radius*2+.18],[0,ground+height/2,0],0,'hexSolid','wall',CURTAIN_WALL.glass);
   for(let wing=0;wing<3;wing++){const a=wing*Math.PI*2/3;
@@ -27,6 +47,8 @@ export function proxyParts(m:SiteModel,detail:1|2=1):BuildingPart[]{
   // The far silhouette keeps floor rhythm; intermediate LOD also keeps mullions.
   out.push(...m.parts.filter(p=>p.id.startsWith('curtain:')&&(detail===1||p.id.includes(':spandrel:')&&(p.level??0)%2===0)));
   out.push(...m.parts.filter(p=>p.id.startsWith('crown:')||p.id==='spire-tip'));
+ }else if(m.family==='supertall'){
+  out.push(...orthogonalFacadePanels(m,detail));
  }else{
   if(m.massing)for(const [i,b] of m.massing.entries()) {
     const r=b.rect,sx=(r.x1-r.x0)/1000,sz=(r.z1-r.z0)/1000,x=(r.x0+r.x1-m.width)/2000,z=(r.z0+r.z1-m.depth)/2000;

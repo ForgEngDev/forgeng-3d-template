@@ -270,7 +270,7 @@ test("water culls sectors, keeps close surf and shares one scene hook and bounde
     createTexture:descriptor=>{
       const texture={descriptor,createView:()=>({}),destroy(){this.dead=true;}};textures.push(texture);return texture;
     },createSampler:()=>({}),
-    createShaderModule:({code})=>{assert.equal(code,shader);return {};},
+    createShaderModule:({code})=>{assert.match(code,/fn coastalAir\(/);assert.ok(code.endsWith(shader));return {};},
     createBindGroupLayout:()=>({}),createPipelineLayout:()=>({}),createBindGroup:()=>({}),
     createRenderPipelineAsync:async d=>(descriptors.push(d),{}),
     createRenderPipeline:d=>(descriptors.push(d),{}),
@@ -315,14 +315,20 @@ test("water culls sectors, keeps close surf and shares one scene hook and bounde
   hooks[0].render(pass);
   assert.deepEqual(descriptors[1].fragment.targets.map(t=>t.format),["rgba16float","rg16float"]);
   assert.equal(descriptors[1].multisample.count,4);
-  assert.equal(uniforms.at(-1).byteLength,128);
+  assert.equal(uniforms.at(-1).byteLength,192);
+  assert.equal(uniforms.at(-1)[35],0);
   assert.ok(uniforms.at(-1)[23]<.1 && uniforms.at(-1)[25]<.3);
   const replacement=await createIslandWater(scene,mesh,0,shader);
+  replacement.setSolar({direction:[0,-1,0],sun:[1,.5,.25],ibl:.255,fog:[.5,.25,.125],intensity:.75});
   replacement.updateView(eye,1,0,0,600,()=>true);
   replacement.show(true);first.destroy();
   assert.ok(buffers.slice(0,3).every(b=>b.dead));
   assert.equal(hooks.length,1);
   hooks[0].render(pass);replacement.show(false);hooks[0].render(pass);
+  assert.equal(uniforms.at(-1)[21],1);
+  assert.deepEqual([...uniforms.at(-1).slice(44,48)],[.5,.25,.125,.75]);
+  assert.equal(uniforms.at(-1)[23],.5);
+  assert.deepEqual([...uniforms.at(-1).slice(32,35)],[1,.5,.25]);
   replacement.destroy();hooks[0].render(pass);
   assert.deepEqual(draws,[24,24,24]);
   assert.ok(buffers.every(b=>b.dead));

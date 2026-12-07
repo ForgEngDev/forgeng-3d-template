@@ -1,31 +1,40 @@
 import {readPacket} from "./islandPacket.ts";
 import {readIslandSector} from "./readIslandSector.ts";
-import {groundTransferSnapshot, preferCachedGround} from "./groundTransfers.ts";
+import {retrySectorFile} from "./sectorRecovery.ts";
 import {readIslandSectorManifest, validateIslandSector, type IslandSectorPacket, type SectorRenderTile} from "./islandSectors.ts";
 import type {RenderTile} from "./geometry.ts";
 import type {PackedSurfaces} from "./surfacePatches.ts";
 import {CHUNKS_PER_SIDE} from "./terrain.ts";
 import type {buildWorkerGroundExtras} from "./workerGround.ts";
+import type {StartupReporter} from "./startupProgress.ts";
+import type {TerrainLodPacket} from "./terrainLod.ts";
+import {startupTransfers} from "./startupTransfers.ts";
 
 type GroundExtras = ReturnType<typeof buildWorkerGroundExtras>;
 
 /** Restore the full-resolution geometry, including the tile ordering used by water and collision. */
-export async function readSectorGround(url: URL, pageTransfers?: () => Promise<ReturnType<typeof groundTransferSnapshot>>, signal?:AbortSignal) {
+export async function readSectorGround(url: URL, signal?:AbortSignal,report?:StartupReporter) {
+  const started=performance.now();
   const controller = new AbortController();
   const lifetime=signal?AbortSignal.any([signal,controller.signal]):controller.signal;
-  const fileSignal = (bytes = 0) => AbortSignal.any([lifetime,
-    AbortSignal.timeout(Math.max(60000, Math.ceil(bytes / 128)))]);
-  const manifest = await readIslandSectorManifest(url, fileSignal());
-  const transfers = pageTransfers ? await pageTransfers() : [];
-  const cacheOnly = preferCachedGround(url, manifest.sectors, transfers.concat(groundTransferSnapshot(url)), performance.timeOrigin,
-    (navigator as Navigator & {connection?: {saveData?: boolean; effectiveType?: string}}).connection);
-  const request: RequestInit = cacheOnly
-    ? {priority: "low", mode: "same-origin", cache: "only-if-cached"}
-    : {priority: "low"};
+  function read<T>(file:URL,load:()=>Promise<T>){
+    return retrySectorFile(file,lifetime,load,detail=>report?.({task:"sectors",detail}));
+  }
+  const manifest = await read(url,()=>readIslandSectorManifest(url,
+    AbortSignal.any([lifetime,AbortSignal.timeout(60000)])));
+  const request = {priority:"low",maxIdleMs:60000} as const;
+  const lod=manifest.terrainLod;
+  const extrasUrl=new URL(manifest.extrasUrl,url);
+  const lodUrl=lod?new URL(lod.url,url):undefined;
+  const sectorUrls=manifest.sectors.map(entry=>new URL(entry.url,url));
   const tiles = new Array<RenderTile>(CHUNKS_PER_SIDE ** 2);
   const sharedCuts = new Map<number, NonNullable<SectorRenderTile["cuts"]>[number]>();
   const bySector = new Array<IslandSectorPacket["surfaces"]>(manifest.sectors.length);
   let loadedTiles = 0;
+  let packets=0,bytes=0;
+  const total=manifest.sectors.length;
+  const update=()=>report?.({task:"sectors",loaded:packets,total,bytes,detail:`${packets} / ${total} zona · veličina paketa`});
+  update();
   // Keep the large decoded buffers bounded. A separate pool lets the small
   // sector packets use idle network capacity without queuing behind them.
   const small:number[]=[],large:number[]=[];
@@ -35,7 +44,7 @@ export async function readSectorGround(url: URL, pageTransfers?: () => Promise<R
   async function loadSector(index:number) {
     lifetime.throwIfAborted();
     const entry = manifest.sectors[index];
-    const packet = await readIslandSector(new URL(entry.url, url), fileSignal(entry.bytes), request);
+    const packet = await read(sectorUrls[index],()=>readIslandSector(sectorUrls[index],lifetime,request));
     validateIslandSector(packet, entry);
     for (const {index: tileIndex, tile} of packet.tiles) {
       if (!Number.isInteger(tileIndex) || tileIndex < 0 || tileIndex >= tiles.length || tiles[tileIndex]) {
@@ -56,6 +65,8 @@ export async function readSectorGround(url: URL, pageTransfers?: () => Promise<R
       loadedTiles++;
     }
     bySector[index] = packet.surfaces;
+    packets++;bytes+=entry.bytes;
+    if(packets%8===0||packets===total)update();
   }
   function loadSectors(queue:number[],workers:number) {
     let next=0;
@@ -65,8 +76,13 @@ export async function readSectorGround(url: URL, pageTransfers?: () => Promise<R
   }
   try {
     // Keep only a few compressed and decoded input buffers alive at once.
-    const [extras] = await Promise.all([
-      readPacket<GroundExtras>(new URL(manifest.extrasUrl, url), fileSignal(), request),
+    const [extras,terrainLod] = await Promise.all([
+      read(extrasUrl,()=>readPacket<GroundExtras>(extrasUrl,lifetime,request)),
+      lod&&lodUrl?read(lodUrl,()=>readPacket<TerrainLodPacket>(lodUrl,lifetime,request)).then(packet=>{
+        if(packet?.format!==1 || !Array.isArray(packet.batches))throw Error("Invalid island terrain LOD packet");
+        bytes+=lod.bytes;update();
+        return packet.batches;
+      }):undefined,
       loadSectors(large,3),
       loadSectors(small,6),
     ]);
@@ -78,10 +94,13 @@ export async function readSectorGround(url: URL, pageTransfers?: () => Promise<R
     for (const layer of manifest.surfaceLayers) {
       packed[layer] = bySector.flatMap(sector => sector[layer] ?? []);
     }
-    return {renderTiles: tiles, packed, ...extras};
-  } catch (error) {
-    if (cacheOnly) return null;
-    throw error;
+    if(report){
+      const files=[url.href,extrasUrl.href,...sectorUrls.map(sector=>sector.href)];
+      if(lodUrl)files.push(lodUrl.href);
+      const transfers=startupTransfers(files,started);
+      report({task:"sectors",transfers,bytes:transfers.measuredFiles===transfers.expectedFiles?transfers.encodedBytes:bytes});
+    }
+    return {renderTiles: tiles, packed, terrainLod, ...extras};
   } finally {
     controller.abort();
   }

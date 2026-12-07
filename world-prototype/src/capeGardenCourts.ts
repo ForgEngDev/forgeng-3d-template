@@ -67,20 +67,20 @@ export function addCapeGardenCourt(world:World,index:number,garageIndex:number,w
     protectedEdges.push([a,b,[x-origin[0],z-origin[2]]]);
   };
   let serial=0;
-  const pave=(target:V3[][],outline:V3[])=>{
+  const pave=(target:V3[][],outline:V3[],streetTie:boolean)=>{
     target.push(outline);
     for(let i=1;i<outline.length-1;i++){
       const [a,b,c]=[outline[0],outline[i],outline[i+1]];
       if(Math.abs((b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]))>1e-7)
-        world.earthworks.push(terraceGrade(id+"-slab-"+serial++,a,b,c,.12));
+        world.earthworks.push(terraceGrade(id+(streetTie?"-street-paving-":"-slab-")+serial++,a,b,c,.12));
     }
   };
-  const strip=(target:V3[][]):Strip=>(u0,u1,v0,v1,y)=>{
+  const strip=(target:V3[][],streetTie=false):Strip=>(u0,u1,v0,v1,y)=>{
     if(u1-u0<.010||v1-v0<.010)return;
     const [a,b,c,d]=[[u0,v0],[u1,v0],[u1,v1],[u0,v1]].map(([u,v])=>at(u,v,y(u,v)));
-    pave(target,[a,b,c,d]);
+    pave(target,[a,b,c,d],streetTie);
   };
-  const walk=strip(aprons),drive=strip(drives);
+  const walk=strip(aprons),streetPaving=strip(aprons,true),drive=strip(drives);
   const pad=(site:TownSite,w:number,d:number,floor:number)=>{
     const footprint=([[-w/2,-d/2],[w/2,-d/2],[w/2,d/2],[-w/2,d/2]] as XZ[]).map(([u,v])=>sitePoint(site,u,v));
     world.earthworks.push({id:site.civicParcel!,kind:"pad",footprint,points:[[site.origin[0],floor-.11,site.origin[2]]],
@@ -104,8 +104,8 @@ export function addCapeGardenCourt(world:World,index:number,garageIndex:number,w
         const end=Math.max(1,i<0?parkStations.length-1:i),[a,b]=parkStations.slice(end-1,end+1);
         return mix(a.y,b.y,clamp((v-a.v)/(b.v-a.v),0,1))+CAPE_WALK_LIFT;
       };
-      for(let i=1;i<knots.length;i++)walk(u0,u1,knots[i-1],knots[i],y);
-    }else walk(u0,u1,a,b,(_u,v)=>(plan?plan.y(v):height(edge,v))+CAPE_WALK_LIFT);
+      for(let i=1;i<knots.length;i++)streetPaving(u0,u1,knots[i-1],knots[i],y);
+    }else streetPaving(u0,u1,a,b,(_u,v)=>(plan?plan.y(v):height(edge,v))+CAPE_WALK_LIFT);
   }
   const low=westStreet?.y(middle)??height(west,middle),high=eastStreet?.y(middle)??height(east,middle);
   const span=(eastStreet?.mouth??east)-(westStreet?.mouth??west);
@@ -225,8 +225,9 @@ export function addCapeGardenCourt(world:World,index:number,garageIndex:number,w
     const stripWalk=(lo:number,hi:number,near:number,far:number,y:Grade)=>walk(lo,hi,Math.min(near,far),Math.max(near,far),y);
     const frontRoadV=local(street.points[0])[1],streetLevel=(u:number)=>height(u,frontRoadV)+CAPE_WALK_LIFT;
     const streetEdge=front+side*.30;
-    stripWalk(west,east,streetEdge,front,streetLevel);
+    streetPaving(west,east,Math.min(streetEdge,front),Math.max(streetEdge,front),streetLevel);
     const terrace:Terrace[]=[],entrances:{u:number;y:number}[]=[];
+    const passages:[number,number][]=[];
     const homeY=(u:number)=>height(u,front)+CAPE_WALK_LIFT;
     let lo=entryWest,buildingEnd=entryWest;
     for(let i=0;i<count;i++){
@@ -249,13 +250,19 @@ export function addCapeGardenCourt(world:World,index:number,garageIndex:number,w
         let patios:XZ[][]=[[[-w,-d],[w,-d],[w,d],[-w,d]]];
         for(const plate of model.envelope.plates)patios=patios.flatMap(p=>subtract(p,plate));
         // Recesses open straight onto the inner terrace at the threshold level.
-        for(const patio of patios)pave(aprons,patio.map(p=>{const [x,z]=sitePoint(site,...p);return [x,y,z];}));
+        for(const patio of patios)pave(aprons,patio.map(p=>{const [x,z]=sitePoint(site,...p);return [x,y,z];}),false);
       }
       if(Math.abs(doorV-face)<.40)stripWalk(doorU-.87,doorU+.87,face,doorV+side*.04,()=>y);
-      stripWalk(buildingEnd,u-model.width/2,front,face,streetLevel);
+      passages.push([buildingEnd,u-model.width/2]);
       buildingEnd=u+model.width/2;
     }
-    stripWalk(buildingEnd,entryEast,front,face,streetLevel);
+    passages.push([buildingEnd,entryEast]);
+    // Carry the street grade through each gap to the adjacent courtyard
+    // landing. The two sides of a designed stair keep their own heights.
+    for(const [start,end] of passages)for(const {lo,hi,y} of terrace){
+      streetPaving(Math.max(lo,start),Math.min(hi,end),Math.min(front,face),Math.max(front,face),
+        (u,v)=>mix(streetLevel(u),y,(v-front)/(face-front)));
+    }
 
     const flights:Flight[]=[];
     const fit=(end:number,y:number,direction:number,min:number,max:number):Flight|undefined=>{

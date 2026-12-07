@@ -6,7 +6,7 @@ import {capeWaterfrontAvenue,waterfrontLandWalk} from "./capeWaterfrontSurface.t
 import {clamp,grade,inside,mix,random,seedOf,segment} from "./math.ts";
 import {plantRadius} from "./planting.ts";
 import {Terrain} from "./terrain.ts";
-import {compileTownModel,townCourtResidences} from "./townArchitecture.ts";
+import {compileTownModel,townCourtResidences,type TownModel} from "./townArchitecture.ts";
 import type {TownSite} from "./townPlan.ts";
 import type {BuildingPart} from "../../src/scene/buildingData.ts";
 import type {Earthwork,Road,V3,World,XZ} from "./contracts.ts";
@@ -52,6 +52,15 @@ function house({preset,floors,seed,tint}:typeof designs[number]){
 let houses:ReturnType<typeof house>[]|undefined;
 const homeDesigns=()=>houses??=designs.map(house);
 export const capeWaterfrontHomeModels=()=>homeDesigns().map(({model})=>model);
+
+export function capeCourtBuildingModels(models:readonly TownModel[],seed:number){
+  const garage=models.find(model=>model.family==="garageRow");
+  if(!garage)throw Error("Garden Courts need the garage row catalog model");
+  const withoutApproach=(parts:typeof garage.near)=>parts.filter(part=>!part.id.startsWith("vehicle:approach:"));
+  // Each model transfers its mesh buffers separately.
+  return [{...structuredClone(garage),near:withoutApproach(garage.near),
+    far:withoutApproach(garage.far),skyline:withoutApproach(garage.skyline)},...townCourtResidences(seed)];
+}
 
 function meeting(road:Road){
   const i=road.points.findIndex(p=>local(p)[1]<=outerV);
@@ -263,15 +272,10 @@ export function applyCapeWaterfrontHomes(world:World){
   };
   const modelOffset=region.models.length;
   region.models.push(...capeWaterfrontHomeModels());
-  const garage=region.models.find(model=>model.family==="garageRow");
-  if(!garage)throw Error("Garden Courts need the garage row catalog model");
-  // The surveyed court already joins every door. The catalog apron is for standalone plots.
-  const withoutApproach=(parts:typeof garage.near)=>parts.filter(part=>!part.id.startsWith("vehicle:approach:"));
-  // The worker transfers each model's mesh buffers separately.
-  const courtGarage=region.models.push({...structuredClone(garage),near:withoutApproach(garage.near),
-    far:withoutApproach(garage.far),skyline:withoutApproach(garage.skyline)})-1;
-  const residentialSet=townCourtResidences(seedOf(world.settings.seed,"city")>>>0);
-  const courtResidences=residentialSet.map(model=>region.models.push(model)-1);
+  const courtModels=capeCourtBuildingModels(region.models,seedOf(world.settings.seed,"city")>>>0);
+  const courtGarage=region.models.length;
+  region.models.push(...courtModels);
+  const courtResidences=courtModels.slice(1).map((_,i)=>courtGarage+i+1);
   for(let i=0;i<inner.length-1;i++){
     const a=outer[i],b=outer[i+1],c=inner[i+1],d=inner[i];
     const collector=street("local-"+i,node(i),node(i+1),a,b);

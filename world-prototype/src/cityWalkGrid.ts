@@ -28,12 +28,13 @@ export function packCityWalk(patches:WalkPatch[]):CityWalkGrid {
   return {patches:data,cells};
 }
 
-export function walkFromGrid({patches,cells}:CityWalkGrid,includeSeams=false){
-  // A walker visits a handful of cells at a time. Expand only the current one.
-  let last="",near:{offset:number;polygon:XZ[];west:number;east:number;north:number;south:number}[]=[];
+export function walkFromGrid({patches,cells}:CityWalkGrid,includeSeams=false,cacheSize=1){
+  type Patch = {offset:number;polygon:XZ[];west:number;east:number;north:number;south:number};
+  const cache=new Map<string,Patch[]>();
   return (x:number,z:number,referenceHeight?:number)=>{
     const key=Math.floor(x/cellSize)+","+Math.floor(z/cellSize);
-    if(key!==last){
+    let near=cache.get(key);
+    if(!near){
       near=(cells.get(key)??[]).map(offset=>{
         const polygon:XZ[]=[];
         for(let i=0;i<patches[offset];i++){
@@ -43,7 +44,8 @@ export function walkFromGrid({patches,cells}:CityWalkGrid,includeSeams=false){
           west:Math.min(...polygon.map(p=>p[0])),east:Math.max(...polygon.map(p=>p[0])),
           north:Math.min(...polygon.map(p=>p[1])),south:Math.max(...polygon.map(p=>p[1]))};
       });
-      last=key;
+      if(cache.size>=cacheSize)cache.delete(cache.keys().next().value!);
+      cache.set(key,near);
     }
     let closest=0,distance=Infinity;
     const epsilon=1e-7;

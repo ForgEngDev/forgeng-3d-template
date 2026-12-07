@@ -43,6 +43,7 @@ export interface Opening {
   sill: number;
   connects: string[];
   fixed?: boolean;
+  maxPaneWidth?: number; // mm per fixed glazing panel; defaults to 1500
   glazed?: boolean;
   mountOffset?: number; // signed mm from wall axis to the closed leaf centre
   baseY?: number; // finished floor in world metres
@@ -56,6 +57,7 @@ export interface Wall {
   end: number;
   thickness: number;
   exterior: boolean;
+  curtain?: boolean;
   onFrame: boolean;
   rooms: string[];
   openings: Opening[];

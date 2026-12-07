@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { generateWorld } from "../src/world.ts";
 import { cachedWorld } from "./worldFixture.mjs";
-import { neighborhoodFinishes } from "../src/buildingFinishes.ts";
+import { neighborhoodContactGroups, neighborhoodFinishes } from "../src/buildingFinishes.ts";
 import { TEXTURE_CATALOG } from "../../src/scene/textureCatalog.ts";
 import { seedOf } from "../src/math.ts";
 import {entryPose,entryOpenFraction} from "../src/entryDoors.ts";
@@ -11,9 +11,43 @@ import {partMatrix} from "../../src/scene/buildingData.ts";
 import {generateJoinery,leafMatrix} from "../../src/scene/joineryData.ts";
 import {transform} from "../src/math.ts";
 import { exteriorMaterials } from "../src/exteriorMaterials.ts";
+import { bakeTownContacts, townContactGeometry } from "../src/townContacts.ts";
 
 const world = cachedWorld();
 const finishes = neighborhoodFinishes(world);
+
+test("town contact faces stay visible when the covering interior is hidden", () => {
+  const wall = (id, x, flags = {}) => ({
+    id, kind: "wall", center: [x, 0, 0], size: [1, 2, 1], variant: 0, ...flags,
+  });
+  const left = wall("left", -1), middle = wall("middle", 0), right = wall("right", 1, { indoor: true });
+  const parts = bakeTownContacts([left, middle, right]);
+  assert.deepEqual(parts[1].contactMasks, [63, 51]);
+  assert.equal(middle.contactMasks, undefined);
+  assert.equal(townContactGeometry(51).indices.length / 3, 8);
+  assert.equal(townContactGeometry(51).positions.length / 3, 16);
+  assert.ok(townContactGeometry(51).normals.every((normal, index) => index % 3 !== 0 || normal === 0));
+  const transparent = wall("glass", 1, { finish: "street-glazing" });
+  assert.equal(bakeTownContacts([left, middle, transparent])[1], middle);
+});
+
+test("neighborhood contact trimming keeps shared batches and basement cut faces", () => {
+  const floor=(id,y,hideInBasementSection=false)=>({
+    id,kind:"floor",center:[0,y,0],size:[2,1,2],variant:0,hideInBasementSection,
+  });
+  const bottom=floor("bottom",-1),middle=floor("middle",0),top=floor("top",1);
+  const trim=(outer)=>neighborhoodContactGroups(
+    {buildings:[{parts:[bottom,middle,outer]}]},
+    [{geometry:"cube",parts:[bottom,outer]},{geometry:"cube",parts:[middle]}],
+  );
+  const groups=trim(top);
+  assert.equal(groups.length,2);
+  assert.equal(groups[0].geometry,"cube");
+  assert.equal(groups[1].geometry.indices.length/3,8);
+  const cut=trim(floor("top",1,true))[1].geometry;
+  assert.equal(cut.indices.length/3,10);
+  assert.ok(cut.normals.some((normal,index)=>index%3===1&&normal===1));
+});
 
 test("glass panes keep their transforms outside opaque batches and the primary finishes have visible faces", () => {
   const { panes, groups } = finishes;

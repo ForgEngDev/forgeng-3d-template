@@ -2,6 +2,28 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {planBayFerry,ferryFloor,ferryPose,furnishTerminals} from "../src/bayFerry.ts";
 import {ferryModel} from "../src/ferryModel.ts";
+import {ferrySwell,ferryDraft} from "../src/ferryWaterline.ts";
+import {getVehicleAsset} from "../src/vendor/vehicles/vehicles.esm.js";
+
+test("the route ferry carries its actual hull below the moving waterline at both docks and in transit",()=>{
+  const {world,terrain}=inlet(),service=planBayFerry(world,terrain);
+  const hull=getVehicleAsset("touristShip",11,{mode:"traffic"}).body.details.positions;
+  const hullY=hull.filter((_,i)=>i%3===1);
+  assert.equal(Math.min(...hullY),0);
+  const chine=hullY.find(y=>Math.abs(y-.95)<1e-5),deck=hullY.find(y=>Math.abs(y-2.45)<1e-5);
+  const {half}=ferryPose(service,0);
+  const samples=[];
+  for(const wind of [0,.7,1])for(const seconds of [0,8,half*.75,half+8,half*1.75]){
+    const {point:[x,keel,z],yaw}=ferryPose(service,seconds,wind);
+    const swell=ferrySwell(x,z,seconds,yaw,wind),water=service.water+swell;
+    assert.ok(keel+chine<water && keel+deck>water);
+    assert.ok(Math.abs(water-keel-ferryDraft)<1e-6);
+    assert.ok(Math.abs(ferryPose({...service,water:service.water+3},seconds,wind).point[1]-keel-3)<1e-6);
+    assert.ok(Math.abs(ferrySwell(x,z,seconds,yaw+Math.PI,wind)-swell)<1e-6);
+    samples.push(swell);
+  }
+  assert.ok(Math.max(...samples)-Math.min(...samples)>.01);
+});
 
 function inlet(){
   const sea=2,ground=(_x,z)=>sea+(Math.abs(z)-180)*.12;

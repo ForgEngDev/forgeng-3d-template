@@ -10,7 +10,11 @@ export interface CapeWalker {
   /** Yaw in radians, with the model facing +Z at zero. */
   heading:number;
   gait:number;
+  grip?:V3;
+  seatBlend?:number;
   variant:number;
+  walkMetres?:number;
+  moving?:boolean;
 }
 
 const sidewalkRun=4.5,curbSetback=.8;
@@ -118,7 +122,7 @@ export function capeCrossingWalkers(crossings:readonly PedestrianCrossing[],grou
       walkers.push(walker);
     }
   }
-  return {tick,walkers:walkers as readonly CapeWalker[],capacity:corners.size,
+  return {tick,walkers:walkers as readonly CapeWalker[],capacity:corners.size,routes:[...groups.values()].flat().map(c=>crossingTrack(c,ground).points),
     waiting:(junction:string)=>corners.get(junction)?.actor?.stage==="waiting",
     occupied:(junction:string)=>corners.get(junction)?.actor?.stage==="crossing"};
 }

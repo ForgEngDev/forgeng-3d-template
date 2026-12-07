@@ -1,4 +1,5 @@
 import {harborFrame,type HarborFrame} from "./harborFrame.ts";
+import {quayView} from "./quayVista.ts";
 import {boulevardView,headwaterView,houseFrontageView,type WalkView} from "./walkViews.ts";
 import {fixtureCollision} from "./cityFixtureMeshes.ts";
 import {riverStones} from "./riverStones.ts";
@@ -53,7 +54,10 @@ import { clamp, inside } from "./math.ts";
 import { fenceDistance } from "./fences.ts";
 import {streetLamps,type StreetLamp} from "./streetLighting.ts";
 import { CollisionWorld, Walker, partSolids, heightAt, circleContact, type Solid } from "../../src/scene/physics.ts";
+import type {WalkingTrees} from "./walkingTrees.ts";
 export class WorldCamera {
+  walkingTrees?:()=>WalkingTrees|undefined;
+  ferryWind=.7;
   camera: SceneCamera;
   target: [number, number, number] = [0, 6, 0];
   yaw = 0.8;
@@ -111,6 +115,16 @@ export class WorldCamera {
   private depthRange?:ReturnType<typeof orbitDepth>;
   private orbitNear=0;
   private flightEye?: V3;
+  private tourCue?: string;
+  /** A bookmarked view is applied once. Live tours yield as soon as the player flies. */
+  get followingTour() { return this.tourCue === "" && !this.flightEye && !this.walking; }
+  acceptTourPose(cue: string, finished: boolean) {
+    if (this.walking) return false;
+    if (cue === this.tourCue) return this.followingTour && !finished;
+    this.tourCue = cue;
+    this.flightEye = undefined;
+    return true;
+  }
   private walker = new Walker(new CollisionWorld());
   private streetCollisionParts:WorldBuildingPart[]=[];
   private loadedBuildings = new Set<BuildingOutput>();
@@ -209,7 +223,7 @@ export class WorldCamera {
       "keydown",
       (e) => {
         if (e.ctrlKey || e.altKey || e.metaKey || this.drive || this.ridingFerry) return;
-        if ((e.target as HTMLElement)?.closest?.("input,textarea,select,[contenteditable]:not([contenteditable=false]),dialog[open]")) return;
+        if ((e.target as HTMLElement)?.closest?.("input,textarea,select,[contenteditable]:not([contenteditable=false]),dialog[open],[aria-modal=true]")) return;
         if (this.walking && (e.code === "Space" || e.key === " ")) {
           e.preventDefault();
           if (!e.repeat) this.jumpRequested = true;
@@ -308,10 +322,10 @@ export class WorldCamera {
   retainFlight(){
     if(!this.flightEye)return;
     const eye=[...this.flightEye] as V3,target=[...this.target] as V3;
-    const {yaw,pitch,distance,dragging}=this,keys=[...this.keys];
+    const {yaw,pitch,distance,dragging,tourCue}=this,keys=[...this.keys];
     return ()=>{
       this.leaveWalk();
-      this.flightEye=eye;this.target=target;this.yaw=yaw;this.pitch=pitch;this.distance=distance;
+      this.flightEye=eye;this.tourCue=tourCue;this.target=target;this.yaw=yaw;this.pitch=pitch;this.distance=distance;
       this.dragging=dragging;
       for(const key of keys)this.keys.add(key);
       this.camera.setFOV(48);
@@ -764,6 +778,14 @@ export class WorldCamera {
   focusHarbor(id:string){
     const region=this.world?.region,ferry=region?.ferry;
     if(!ferry)return false;
+    if(id==="riva"||id.startsWith("riva-")){
+      const view=quayView(region!,id);if(!view)return false;
+      const {point,ahead}=view;
+      this.focus(ahead[0],ahead[2],id);this.target=[...ahead];this.eyeLevelView=view;
+      const dx=point[0]-ahead[0],dz=point[2]-ahead[2],dy=point[1]+1.7-ahead[1];
+      this.yaw=Math.atan2(dx,dz);this.pitch=Math.atan2(dy,Math.hypot(dx,dz));
+      this.distance=Math.hypot(dx,dy,dz);this.camera.setFOV(38);return true;
+    }
     if(id==="ferry"){this.boardFerry(performance.now()/1000);return true;}
     if(id==="quay" || id==="terrace-quay"){
       const terminal=ferry.terminals[id==="quay"?0:1],{point,ahead}=this.quayWalk(terminal);
@@ -1248,6 +1270,7 @@ export class WorldCamera {
   }
   focus(x: number, z: number, parcelId?: string) {
     this.leaveWalk();
+    this.tourCue = undefined;
     this.selectedParcel = parcelId;
     this.eyeLevelView=undefined;
     this.camera.setFOV(48);
@@ -1298,7 +1321,9 @@ export class WorldCamera {
     const feet=this.walking?this.walker.position[1]:this.terrain.surface(x,z);
     if(railGuardBlocks(this.world.region?.islandRail,x,z,feet,this.walker.radius))return false;
     if (this.poles.some(({base})=>feet+1.8>base[1] && feet<base[1]+8 && Math.hypot(x-base[0],z-base[2])<0.30)) return false;
-    for(let j=Math.floor((z-2)/16);j<=Math.floor((z+2)/16);j++)
+    const walking=this.walkingTrees?.();
+    if(walking?.blocks(x,z,feet,this.walker.radius,this.walker.height))return false;
+    if(!walking)for(let j=Math.floor((z-2)/16);j<=Math.floor((z+2)/16);j++)
     for(let i=Math.floor((x-2)/16);i<=Math.floor((x+2)/16);i++)
     if (this.trees.get(i+","+j)?.some(p => {
       const trunkRadius = p.scale * (p.kind === "hornbeam" ? 0.025 : 0.040);
@@ -1402,7 +1427,7 @@ export class WorldCamera {
       this.camera.setTarget(p[0]+Math.sin(this.yaw)*Math.cos(this.pitch),p[1]-Math.sin(this.pitch)+grade,
         p[2]+Math.cos(this.yaw)*Math.cos(this.pitch));
     }else if(this.ridingFerry && this.world?.region?.ferry){
-      const {point:p,yaw}=ferryPose(this.world.region.ferry,performance.now()/1000);
+      const {point:p,yaw}=ferryPose(this.world.region.ferry,performance.now()/1000,this.ferryWind);
       const c=Math.cos(yaw),s=Math.sin(yaw);
       this.position=[p[0]+7.8*c-3.65*s,p[2]+7.8*s+3.65*c];
       const [x,z]=this.position,y=p[1]+3.75;
@@ -1426,7 +1451,7 @@ export class WorldCamera {
         const blocked = this.walker.world.query(px,pz,this.walker.radius,feet+1.15,feet+1.78)
           .some(s => heightAt(s,px,pz,false) < feet+1.78 && heightAt(s,px,pz) > feet+1.15 &&
             !!circleContact(s.points,px,pz,this.walker.radius));
-        if (!blocked) this.walker.height = 1.78;
+        if (!blocked&&!this.walkingTrees?.()?.blocks(px,pz,feet,this.walker.radius,1.78)) this.walker.height = 1.78;
       }
       const f =
           Number(this.keys.has("w") || this.keys.has("arrowup")) -
@@ -1444,7 +1469,7 @@ export class WorldCamera {
         else if (this.outdoorsClear(px,pz+dz)) dx = 0;
         else dx = dz = 0;
       }
-      this.walker.update(Math.min(dt,0.05),dx,dz,this.jumpRequested,this.structures?.solids(px,pz),this.groundAt);
+      this.walker.update(Math.min(dt,0.05),dx,dz,this.jumpRequested,[...this.structures?.solids(px,pz)??[],...this.walkingTrees?.()?.solids(px,pz,feet,this.walker.height)??[]],this.groundAt);
       this.jumpRequested = false;
       this.position = [this.walker.position[0],this.walker.position[2]];
       const y = this.walker.position[1] + this.walker.height - 0.08;

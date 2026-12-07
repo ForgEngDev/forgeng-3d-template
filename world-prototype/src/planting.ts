@@ -76,6 +76,8 @@ export interface Plant {
   scale: number;
   yaw: number;
   plantedMedian?:boolean;
+  streetRow?:"sidewalk"|"median";
+  widthFactor?:number;
   dryness?:number;
 }
 
@@ -521,6 +523,26 @@ export function planPlanting(world: World, t = new Terrain(world.settings, world
     if(open>.55 || lookout && Math.hypot(tx-lookout[0],tz-lookout[2])<24)continue;
     plant(edgeRng()<.62?"hornbeam":"alderA",a[0]+at*dx-dz/run*setback,
       a[2]+at*dz+dx/run*setback,5.2+edgeRng()*4,edgeRng()*2*Math.PI,.52);
+  }
+  // Densify the forested mountain slopes & trail flanks with the same lush park canopy trees
+  // (hornbeam/oak/beech/birch, alderB, alderA, cherry) so wildlife has a rich, shaded woodland.
+  const denseRng=random(seedOf(world.settings.seed,"mountain-park-reforest"));
+  for(const trail of world.region?.trails ?? [])for(let i=1;i<trail.length;i+=2){
+    const a=trail[i-1],b=trail[i],mx=(a[0]+b[0])*0.5,mz=(a[2]+b[2])*0.5;
+    for(let k=0;k<5;k++){
+      const ang=denseRng()*Math.PI*2, rad=7+denseRng()*28;
+      const x=mx+Math.cos(ang)*rad, z=mz+Math.sin(ang)*rad;
+      if(lots.some(lot=>inside([x,z],lot.boundary)))continue;
+      if(lookout && Math.hypot(x-lookout[0],z-lookout[2])<26)continue;
+      const h=t.surface(x,z);
+      if(h<=t.waterLevel(x,z)+2.5 || h>340)continue;
+      const sp=denseRng();
+      const kind:PlantKind=sp<.08?"cherry":sp<.28?"alderA":sp<.52?"alderB":"hornbeam";
+      const size=11+denseRng()*7.5;
+      if(plant(kind,x,z,size,denseRng()*Math.PI*2,0.54,"park") && denseRng()<.28){
+        plant("fern",x+1.8,z+1.4,0.85+denseRng()*0.7,denseRng()*Math.PI*2,1,"park");
+      }
+    }
   }
   for (let attempt = 0; attempt < 180 && stands.length < 5; attempt++) {
     const cx = WEST+19+woodland()*(CORE_SIZE-38), cz = CORE_NORTH+19+woodland()*(CORE_SIZE-38);

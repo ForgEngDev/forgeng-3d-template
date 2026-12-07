@@ -187,8 +187,10 @@ export function cityPavement(region:Pick<Region,"roads"|"sites"|"models"|"civicB
   ground?:(x:number,z:number)=>number,gradeUnsurveyed=true){
   const surfaces:Surface[]=[],markings:XZ[][]=[],laneDashes:XZ[][]=[],carriageways:XZ[][]=[],medians:XZ[][]=[];
   const curbFaces:V3[][]=[];
+  const curbJoints:V3[][]=[];
   const curbWallSides=new Map<V3[],{higherSide:number;roadContact:boolean}>();
   const curbDrops:{lower:[V3,V3];upper:[V3,V3];inward:XZ}[]=[];
+  const sidewalkBacks:{road:string;edge:[V3,V3];towardLots:XZ}[]=[];
   const terrainCovers:XZ[][]=[];
   const medianPlanting:XZ[]=[],medianTrees:XZ[]=[],medianLamps:MedianLamp[]=[];
   const curbTrees=planCurbTrees(region,alleys);
@@ -198,6 +200,54 @@ export function cityPavement(region:Pick<Region,"roads"|"sites"|"models"|"civicB
   let surveyed=false,continuous=false,recordCover=false;
   const roads=region.roads.filter(r=>isCityStreet(r.id) && r.points.length===2);
   const byRoad=new Map<string,[Arm,Arm]>(),{junctions,corner}=streetArms(region.roads);
+  type Return = {span:number;edge:XZ[];cap:XZ[]};
+  const returns=new Map<Arm,Map<number,Return>>();
+  function canRound({road}:Arm){
+    return !!ground&&isCityStreet(road.id)&&road.points.length===2&&!road.bridges?.length&&!road.tunnels?.length&&
+      (gradeUnsurveyed||road.courtSidewalk===0||
+        road.surveyedSidewalk&&road.id.startsWith("cape-core-")&&!road.id.startsWith("cape-core-station-"));
+  }
+  for(const list of junctions.values()){
+    if(list.length<3)continue;
+    for(let i=0;i<list.length;i++){
+      const a=list[i],b=list[(i+1)%list.length];
+      if(!canRound(a)||!canRound(b))continue;
+      const cross=a.dx*b.dz-a.dz*b.dx,dot=a.dx*b.dx+a.dz*b.dz;
+      if(cross<.72||dot<-.45)continue;
+      const vertex=corner(a,1,0);
+      const reach=(arm:Arm)=>{
+        const station=(vertex[0]-arm.p[0])*arm.dx+(vertex[1]-arm.p[2])*arm.dz;
+        const crossing=cityApproachCrossing(arm,list);
+        const {boulevard,pullout}=arm.road;
+        const changes=[boulevard?.taper,pullout].flatMap(band=>band?[arm.start?band.start:arm.length-band.end]:[]);
+        return Math.min(arm.length*.24,(crossing??Infinity)-1.5,...changes)-station;
+      };
+      const tangent=(1+dot)/cross;
+      const radius=Math.min(a.road.width>=10||b.road.width>=10?3.1:2.55,reach(a)/tangent,reach(b)/tangent);
+      if(radius<1.25)continue;
+      const span=radius*tangent;
+      const center:XZ=[vertex[0]+span*a.dx-radius*a.dz,vertex[1]+span*a.dz+radius*a.dx];
+      const sweep=Math.atan2(cross,-dot),heading=Math.atan2(-a.dx,a.dz);
+      const count=10;
+      const arc=(r:number)=>Array.from({length:count+1},(_,j)=>{
+        const t=heading-j*sweep/count;
+        return [center[0]+Math.cos(t)*r,center[1]+Math.sin(t)*r] as XZ;
+      });
+      const edge=arc(radius),cap=arc(radius-lip);
+      // These explicit endpoints also close the seam with unequal-width streets.
+      edge[0]=[vertex[0]+a.dx*span,vertex[1]+a.dz*span];
+      edge[count]=[vertex[0]+b.dx*span,vertex[1]+b.dz*span];
+      cap[0]=[edge[0][0]-a.dz*lip,edge[0][1]+a.dx*lip];
+      cap[count]=[edge[count][0]+b.dz*lip,edge[count][1]-b.dx*lip];
+      for(let j=0;j<count;j++)carriageways.push([vertex,edge[j],edge[j+1]]);
+      for(const [arm,side,left] of [[a,1,true],[b,-1,false]] as const){
+        const half=(p:XZ[])=>left?p.slice(0,count/2+1).reverse():p.slice(count/2);
+        const sections=returns.get(arm)??new Map<number,Return>();
+        sections.set(side,{span,edge:half(edge),cap:half(cap)});
+        returns.set(arm,sections);
+      }
+    }
+  }
   const drives=new Map<string,{p:XZ;half:number}[]>();
   for(const lane of alleys)if(lane.kind==="service"){
     for(const [id,p] of [[lane.startRoad,lane.from],[lane.endRoad,lane.to]] as const){
@@ -448,20 +498,39 @@ export function cityPavement(region:Pick<Region,"roads"|"sites"|"models"|"civicB
       if(curbGround){
         // The curb stations anchor the zebras. Ease the longer inner mitre into
         // that stationing, so both faces share one corner even on a steep block.
-        const first=previous,from=station(first[0]),to=station(finish[0]);
+        const first=previous,last=finish.slice(),from=station(first[0]),to=station(last[0]);
         const settle=Math.min((to-from)*.49,Math.max(3,2.4*Math.max(begin-from,to-end)));
-        const mitre=(at:number,i:number)=>{
+        const straight=(at:number,i:number)=>{
           const s=at+(station(first[i])-from)*clamp(1-(at-from)/settle,0,1)+
-            (station(finish[i])-to)*clamp(1-(to-at)/settle,0,1);
+            (station(last[i])-to)*clamp(1-(to-at)/settle,0,1);
           const w=widths[i],widen=bay?.side===side?bayWidth(s):0;
           const offset=bay?.parking&&w>.45?w-widen*(w-.45)/(lane-.45):w;
           return pos(s,side*(widthAt(s)/2+offset+widen));
         };
+        const startReturn=returns.get(a)?.get(side),endReturn=returns.get(b)?.get(-side);
+        const profiled=(at:number,i:number):XZ=>{
+          const d0=at-from,d1=to-at;
+          const curve=startReturn&&d0<=startReturn.span?startReturn:endReturn&&d1<=endReturn.span?endReturn:undefined;
+          if(!curve)return straight(at,i);
+          const first=curve===startReturn,approach=first?d0:d1;
+          const t=clamp(approach/curve.span,0,1),k=t*(curve.edge.length-1);
+          const index=Math.min(curve.edge.length-2,Math.floor(k)),f=k-index;
+          const sample=(p:XZ[]):XZ=>[mix(p[index][0],p[index+1][0],f),mix(p[index][1],p[index+1][1],f)];
+          if(i===0)return sample(curve.edge);
+          const boundary=first?from:to,sign=first?1:-1;
+          const tangent=straight(boundary+sign*curve.span,1),cap=sample(curve.cap),tip=curve.cap.at(-1)!;
+          cap[0]+=(tangent[0]-tip[0])*t;cap[1]+=(tangent[1]-tip[1])*t;
+          if(i===1)return cap;
+          const back=straight(at,widths.length-1),u=(widths[i]-lip)/(lane-lip);
+          return [mix(cap[0],back[0],u),mix(cap[1],back[1],u)];
+        };
+        if(startReturn)previous=widths.map((_,i)=>profiled(from,i));
+        if(endReturn)for(let i=0;i<finish.length;i++)finish[i]=profiled(to,i);
         const drops=depressions.map(({station,half},i)=>{
           const lo=Math.max(from+2.0,station-half),hi=Math.min(to-2.0,station+half);
           return {lo,hi,first:Math.max(from,lo-2.25),last:Math.min(to,hi+2.25),zebra:i<crossings.length};
         }).filter(({lo,hi})=>lo<hi);
-        const roadHeight=(at:number)=>curbGround(...mitre(at,0));
+        const roadHeight=(at:number)=>curbGround(...profiled(at,0));
         const cornerA=curbGround(...previous[0]),cornerB=curbGround(...finish[0]);
         const average=(at:number)=>{
           const sample=(delta:number)=>roadHeight(clamp(at+delta,from,to));
@@ -526,7 +595,7 @@ export function cityPavement(region:Pick<Region,"roads"|"sites"|"models"|"civicB
             at<lo?clamp((at-first)/Math.max(.001,lo-first),0,1):
             at>hi?clamp((last-at)/Math.max(.001,last-hi),0,1):1));
           const top=gradeAt(at),toe=top+(roadY-top)*lowered;
-          const cap=Math.max(roadY,toe),heights=[cap,toe,lowered?toe:top,top,top];
+          const cap=Math.max(roadY,toe+.018*(1-lowered)),heights=[cap,toe,lowered?toe:top,top,top];
           const mouth=courtMouths.find(({lo,hi,edges})=>edges&&at>=lo-apronTie&&at<=hi+apronTie);
           if(mouth){
             const low=at<(mouth.lo+mouth.hi)/2,[p,q]=mouth.edges![low?0:1];
@@ -549,7 +618,10 @@ export function cityPavement(region:Pick<Region,"roads"|"sites"|"models"|"civicB
         };
         const count=Math.ceil((to-from)/(followFormation||court?3.2:9.5));
         const risers=stairs?Array.from({length:stairs.count},(_,i)=>stairs!.start+(i+.5)*stairs!.step):[];
+        const arcStations=(curve:Return|undefined,origin:number,sign:number)=>curve?.edge.slice(1).map(
+          (_,i)=>origin+sign*curve.span*(i+1)/(curve.edge.length-1))??[];
         const stations=[...Array.from({length:Math.max(0,count-1)},(_,i)=>from+(i+1)*(to-from)/count),
+          ...arcStations(startReturn,from,1),...arcStations(endReturn,to,-1),
           from+settle,to-settle,from+tie,to-tie,...edgeBreaks,...drops.flatMap(({lo,hi,first,last})=>[first,lo,hi,last]),
           ...crossingTies.flatMap(({begin,first,last,end})=>[begin,(begin+first)/2,(last+end)/2,end]),
           ...(stairs?[stairs.start,...risers,stairs.end]:[]),
@@ -561,7 +633,7 @@ export function cityPavement(region:Pick<Region,"roads"|"sites"|"models"|"civicB
         if(road.courtSidewalk!==0)drivewayOpenings=[];
         let prior=from,start=section(previous,from);
         for(const at of [...stations,to]){
-          const next=at===to?finish:widths.map((_,i)=>mitre(at,i));
+          const next=at===to?finish:widths.map((_,i)=>profiled(at,i));
           const end=section(next,at),middle=(prior+at)/2;
           if(courtMouths.some(({lo,hi})=>middle>lo&&middle<hi)){
             previous=next;prior=at;start=end;
@@ -574,9 +646,20 @@ export function cityPavement(region:Pick<Region,"roads"|"sites"|"models"|"civicB
           recordCover=!(convexQuad(...perimeter)&&straightSection(previous)&&straightSection(next));
           if(!recordCover)terrainCovers.push([...perimeter]);
           const [h0,h1,,,h4]=start.heights,[j0,j1,,,j4]=end.heights;
+          sidewalkBacks.push({road:road.id,edge:[[previous[4][0],h4,previous[4][1]],[next[4][0],j4,next[4][1]]],
+            towardLots:[-a.dz*side,a.dx*side]});
           const tread=stairs&&middle>stairs.start&&middle<stairs.end?
             stairs.from+stairs.rise*Math.round((middle-stairs.start)/stairs.step)/stairs.count:undefined;
           band("curbCap",previous[0],next[0],next[1],previous[1],h0,j0,j0,h0);
+          const jointSpacing=1.65;
+          for(let seam=Math.ceil(prior/jointSpacing)*jointSpacing;seam<at;seam+=jointSpacing){
+            const point=(u:number,i:number):V3=>{
+              const t=clamp((u-prior)/(at-prior),0,1);
+              return [mix(previous[i][0],next[i][0],t),mix(h0,j0,t)+.005,mix(previous[i][1],next[i][1],t)];
+            };
+            const lo=seam-.009,hi=seam+.009;
+            curbJoints.push([point(lo,0),point(hi,0),point(hi,1),point(lo,1)]);
+          }
           wall(previous[0],next[0],start.roadY-.08,end.roadY-.08,h0,j0,side,.08);
           wall(previous[1],next[1],tread??h1,tread??j1,h0,j0,-side,0);
           if(tread!==undefined){
@@ -668,7 +751,7 @@ export function cityPavement(region:Pick<Region,"roads"|"sites"|"models"|"civicB
       if(height||lift)curbTrees.soilHeights.set(center,height||ground(...center)+lift);
     }
   }
-  return {surfaces,markings,laneDashes,carriageways,medians,medianPlanting,medianTrees,medianLamps,curbTrees,curbFaces,curbWallSides,curbDrops,terrainCovers};
+  return {surfaces,markings,laneDashes,carriageways,medians,medianPlanting,medianTrees,medianLamps,curbTrees,curbFaces,curbJoints,curbWallSides,curbDrops,sidewalkBacks,terrainCovers};
 }
 
 export function cityPatchLift(s:Surface,x:number,z:number){return s.h+(x-s.x)*s.gx+(z-s.z)*s.gz;}

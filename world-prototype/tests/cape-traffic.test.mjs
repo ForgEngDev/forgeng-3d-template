@@ -21,6 +21,91 @@ function junction(widths){
   }));
 }
 
+test("a driver already watching from STOP or YIELD starts promptly when the receiving lane opens",()=>{
+  for(const control of ["stop","yield"]){
+    const {traffic,stopLeft}=throughJunction(false);
+    stopLeft.lane.control=control;
+    stopLeft.d=stopLeft.lane.length-vehicleTrafficLength.sedan/2-.35;
+    stopLeft.speed=0;stopLeft.response=1.2;
+    const target=stopLeft.trip.legs[1].right;
+    const blocker={...stopLeft,lane:target,edge:1,d:1,pace:0};
+    traffic.cars.splice(0,traffic.cars.length,stopLeft,blocker);
+    for(let frame=0;frame<=100;frame++){
+      traffic.tick(frame*.02);
+      assert.equal(stopLeft.speed,0);
+      assert.equal(stopLeft.reserved,false);
+    }
+    traffic.cars.splice(1,1);
+    let moved;
+    for(let frame=101;frame<=180;frame++){
+      traffic.tick(frame*.02);
+      if(stopLeft.speed>0){moved=frame*.02-2;break;}
+    }
+    assert.ok(moved>=.18&&moved<=.34,`${control}: first movement after ${moved}s`);
+  }
+});
+
+test("a moving driver can take a clear YIELD approach without stopping",()=>{
+  const {traffic,stopLeft}=throughJunction(false);
+  stopLeft.lane.control="yield";
+  stopLeft.d=stopLeft.lane.length-16;stopLeft.speed=7;
+  traffic.cars.splice(0,traffic.cars.length,stopLeft);
+  for(let i=0;i<300&&!stopLeft.crossings;i++){
+    traffic.tick(i*.025);
+    assert.ok(stopLeft.speed>5);
+  }
+  assert.equal(stopLeft.crossings,1);
+});
+
+test("a stopped side road fits a sedan into a queue only when its full body can clear the exit zebra",()=>{
+  for(const [kind,queueAt,fits] of [["sedan",8.3,true],["bus",8.3,false],["bus",14.4,true]]){
+    const {traffic,stopLeft}=throughJunction(false);
+    stopLeft.kind=kind;
+    const line=stopLeft.lane.length-vehicleTrafficLength[kind]/2-.35;
+    stopLeft.d=line;stopLeft.speed=0;
+    const target=stopLeft.trip.legs[1].right;
+    const blocker={...stopLeft,kind:"sedan",edge:1,lane:target,d:queueAt,pace:0};
+    traffic.cars.splice(0,traffic.cars.length,stopLeft,blocker);
+    for(let i=0;i<=700;i++){
+      traffic.tick(i*.02);
+      assertSeparateBodies(traffic,stopLeft,blocker);
+    }
+    assert.equal(stopLeft.crossings,fits?1:0);
+    assert.equal(stopLeft.speed,0);
+    if(fits){
+      assert.equal(stopLeft.lane,target);
+      const rearPastZebra=stopLeft.d-vehicleTrafficLength[kind]/2+capeStopBeforeCrossing-1.45;
+      assert.ok(rearPastZebra>=.35,"the whole vehicle is clear of the exit zebra");
+    }else{
+      assert.equal(stopLeft.d,line);
+      assert.equal(stopLeft.reserved,false);
+    }
+  }
+});
+
+test("each queued driver completes a separate stop at the line before following into a clear junction",()=>{
+  const {traffic,stopLeft}=throughJunction(false);
+  const line=stopLeft.lane.length-vehicleTrafficLength.sedan/2-.35;
+  stopLeft.d=line-9;stopLeft.speed=6;stopLeft.response=.9;
+  const follower={...stopLeft,d:line-18};
+  const cars=[stopLeft,follower],arrived=new Map(),departed=new Map();
+  traffic.cars.splice(0,traffic.cars.length,...cars);
+  for(let frame=0;frame<=1200&&!follower.crossings;frame++){
+    const now=frame*.02;
+    traffic.tick(now);
+    for(const car of cars){
+      if(!arrived.has(car)&&!car.turning&&Math.abs(line-car.d)<.15&&car.speed===0)arrived.set(car,now);
+      if(car.reserved&&!departed.has(car)){
+        assert.ok(now-arrived.get(car)>=.44,"the driver's complete stop must take place at the line");
+        departed.set(car,now);
+      }
+    }
+    assertSeparateBodies(traffic,stopLeft,follower);
+  }
+  assert.equal(departed.size,2);
+  assert.equal(follower.crossings,1);
+});
+
 test("a passenger car turns right from the main street without stopping for through cars opposite",()=>{
   for(const distance of [8,16,24,32,40]){
     const {traffic,mainRight,oppositeMain}=throughJunction(false);
@@ -653,6 +738,7 @@ test("Cape vehicles use both lanes, complete legal movements, and keep serving b
   assert.equal(queued.lane,lane);
   assert.ok(gap>=6.90&&queued.speed<.15,"the Cape fleet respects a vehicle stopped on the guided route");
   blocker=undefined;
+  const initialTrips=new Map(traffic.cars.map(car=>[car,car.trip]));
   const moves=new Set();
   for(let frame=32;frame<3000;frame++){
     traffic.tick(frame*.25);
@@ -673,7 +759,12 @@ test("Cape vehicles use both lanes, complete legal movements, and keep serving b
       laneContext:c.trip.legs[c.edge].left&&["right","left"].map(side=>
         [...c.trip.legs[c.edge][side].cars].map(o=>[o.kind,o.d,o.speed,o.trip.legs[o.edge].turn,o.reserved])),
     }))));
+  assert.ok(traffic.cars.every(car=>initialTrips.has(car)));
+  assert.ok(traffic.cars.some(car=>car.kind!=="bus"&&car.trip!==initialTrips.get(car)));
+  const profiles=traffic.cars.map(car=>car.speedFactor);
+  assert.ok(profiles.some(speed=>speed<.94)&&profiles.some(speed=>speed>1.18));
   const buses=traffic.cars.filter(car=>car.kind==="bus");
+  assert.ok(buses.every(bus=>bus.trip===initialTrips.get(bus)));
   assert.ok(buses.length>0&&buses.every(car=>car.stopsServed>0),
     JSON.stringify(buses.filter(c=>!c.stopsServed).map(c=>({
       route:c.trip.name,road:c.lane.id,side:c.lane.side,d:c.d,speed:c.speed,
@@ -681,4 +772,95 @@ test("Cape vehicles use both lanes, complete legal movements, and keep serving b
       change:c.change?.target.side,call:c.trip.calls.get(c.lane.id),length:c.lane.length,
       ahead:[...c.lane.cars].map(o=>[o.kind,o.d,o.speed,o.reserved]),
     }))));
+});
+
+test("a stopped driver times the actual crossing or merge without cutting off the priority driver",()=>{
+  for(const [merge,distance,speed,sideFirst] of [
+    [false,58,9.5,true],[true,58,9.5,false],[true,74,9.5,true],
+    [false,34,1,true],[false,34,9.5,false],
+  ]){
+    const {main,side,stopLeft,oppositeMain,traffic}=throughJunction(false,2);
+    const entering=merge?stopLeft:side,priority=merge?oppositeMain:main;
+    entering.d=entering.lane.length-vehicleTrafficLength.sedan/2-.35;
+    entering.speed=0;entering.response=.6;entering.acceleration=1.8;
+    priority.d=priority.lane.length-distance;priority.speed=speed;priority.acceleration=1.8;
+    traffic.cars.splice(0,traffic.cars.length,entering,priority);
+    let first;
+    for(let i=0;i<700&&(!entering.crossings||!priority.crossings);i++){
+      traffic.tick(i*.04);
+      if(i*.04<.45)assert.equal(entering.reserved,false);
+      if(!first&&(entering.turning||priority.turning))first=entering.turning?entering:priority;
+      if(!priority.crossings)assert.ok(priority.speed>=speed-.05,"priority driver keeps the approach speed");
+      assertSeparateBodies(traffic,entering,priority);
+      if(merge&&entering.crossings&&priority.crossings)
+        assert.ok(Math.abs(entering.d-priority.d)>=vehicleTrafficLength.sedan+2.34);
+    }
+    assert.equal(first===entering,sideFirst,`merge=${merge}, distance=${distance}, speed=${speed}`);
+    assert.equal(entering.crossings,1);assert.equal(priority.crossings,1);
+  }
+});
+
+test("a shared reservation still protects an admitted crossing driver who stalls",()=>{
+  const {main,side,traffic}=throughJunction(false,2);
+  side.d=side.lane.length-vehicleTrafficLength.sedan/2-.35;
+  side.speed=0;side.response=.6;side.acceleration=1.8;
+  main.d=main.lane.length-58;main.speed=9.5;main.acceleration=1.8;
+  traffic.cars.splice(0,traffic.cars.length,side,main);
+  let stallAt,waited=false;
+  for(let i=0;i<900&&(!main.crossings||!side.crossings);i++){
+    traffic.tick(i*.025);
+    if(stallAt===undefined&&side.turning&&side.d>=7&&main.reserved){
+      stallAt=i;side.speed=0;side.pace=0;
+    }
+    if(i-stallAt<320&&main.speed<.12)waited=true;
+    if(i-stallAt===320)side.pace=10.4;
+    assertSeparateBodies(traffic,main,side);
+  }
+  assert.ok(waited,"the priority car remains clear while the other driver is physically stalled");
+  assert.equal(main.crossings,1);assert.equal(side.crossings,1);
+});
+
+test("priority traffic behind a compatible turn matters only when that queue can advance",()=>{
+  for(const queueState of ["moving","blocked","reopens"]){
+    const jammed=queueState!=="moving",staysBlocked=queueState==="blocked";
+    const {traffic,mainRight,main,stopLeft}=throughJunction(false,2);
+    stopLeft.d=stopLeft.lane.length-vehicleTrafficLength.sedan/2-.35;
+    stopLeft.speed=0;stopLeft.response=.6;
+    mainRight.d=mainRight.lane.length-(jammed?vehicleTrafficLength.sedan/2+.35:14);
+    mainRight.speed=jammed?0:5;
+    main.d=mainRight.d-(jammed?7.1:12);main.speed=jammed?0:8;
+    const follower={...main,d:main.d-(jammed?7.1:12)};
+    const blocker={...mainRight,lane:mainRight.trip.legs[1].right,edge:1,d:3,speed:0,pace:0};
+    const queue=[mainRight,main,follower];
+    traffic.cars.splice(0,traffic.cars.length,stopLeft,...queue,...(jammed?[blocker]:[]));
+    for(let i=0;i<=30;i++){
+      if(queueState==="reopens"&&i===10)traffic.cars.splice(traffic.cars.indexOf(blocker),1);
+      traffic.tick(i*.04);
+      for(const other of queue)assertSeparateBodies(traffic,stopLeft,other);
+    }
+    assert.equal(mainRight.turning,false,"the compatible right turn is still ahead of both through vehicles");
+    assert.equal(stopLeft.reserved,staysBlocked,queueState);
+    if(staysBlocked){
+      traffic.cars.splice(traffic.cars.indexOf(blocker),1);
+    }
+    for(let i=31;i<1000&&(!stopLeft.crossings||!follower.crossings);i++){
+      traffic.tick(i*.04);
+      for(const other of queue)assertSeparateBodies(traffic,stopLeft,other);
+      if(!staysBlocked&&!follower.turning&&!follower.crossings)assert.equal(stopLeft.turning,false);
+    }
+    assert.ok(stopLeft.crossings&&follower.crossings);
+  }
+});
+
+test("city traffic signals a turn before the junction and until it leaves the junction",()=>{
+  const {traffic,stopLeft}=throughJunction(false);
+  stopLeft.d=0;
+  assert.equal(traffic.turnSignal(stopLeft),undefined);
+  stopLeft.d=stopLeft.lane.length-7;
+  assert.equal(traffic.turnSignal(stopLeft),"left");
+  stopLeft.d=4;stopLeft.turning=true;
+  assert.equal(traffic.turnSignal(stopLeft),"left");
+  stopLeft.turning=false;
+  stopLeft.change={target:{side:"right"}};
+  assert.equal(traffic.turnSignal(stopLeft),"right");
 });

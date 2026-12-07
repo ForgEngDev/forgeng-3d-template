@@ -44,6 +44,8 @@ const nodes=new Map(),vehicles=new Map(),walkerStages=new WeakMap(),pedWaits=new
 const allStopTimes=[],allPedWaits=[],longestStops=[];
 const progression={approaches:0,greenAt25m:0,entered:0,enteredWithoutStopping:0};
 const priorityTurns=new Map(["right","left"].map(turn=>[turn,{completed:0,lineWaitSamples:0,insideWaitSamples:0}]));
+const sideApproaches=new Map(["stop","yield"].flatMap(control=>["left","right","through"].map(turn=>
+  [control+"/"+turn,{completed:0,stoppedAtLine:0,stoppedInQueue:0}])));
 const hz=10,dt=1/hz;
 let busServices=0,pedCalls=0,pedDepartures=0,pedCompleted=0,occupiedChecks=0;
 const round=x=>Math.round(x*10)/10;
@@ -139,11 +141,21 @@ function observeCars(now,record){
         const {legs}=car.trip,previous=legs[(car.edge+legs.length-1)%legs.length];
         if(previous.right.control==="priority"&&priorityTurns.has(previous.turn))
           priorityTurns.get(previous.turn).completed++;
+        const side=sideApproaches.get(previous.right.control+"/"+previous.turn);
+        if(side)side.completed++;
       }
       if(lane.control==="priority"&&car.speed<.12&&car.dwell===0&&priorityTurns.has(turn)){
         const counters=priorityTurns.get(turn);
         if(car.turning)counters.insideWaitSamples++;
         else if(Math.abs(lane.length-car.d-vehicleTrafficLength[car.kind]/2-.35)<1)counters.lineWaitSamples++;
+      }
+      if(!car.turning&&car.speed<.12&&car.dwell===0){
+        const side=sideApproaches.get(lane.control+"/"+turn);
+        if(side){
+          const toLine=lane.length-car.d-vehicleTrafficLength[car.kind]/2-.35;
+          if(Math.abs(toLine)<1)side.stoppedAtLine++;
+          else if(toLine>=1)side.stoppedInQueue++;
+        }
       }
       observeProgression(car,vehicle,turn,state);
       observeStop(vehicle,lane.to,lane.id+"/"+lane.side,car.speed<.12&&car.dwell===0,state,queues,now);
@@ -235,6 +247,10 @@ console.log(JSON.stringify({
   priorityTurns:Object.fromEntries([...priorityTurns].map(([turn,counters])=>[turn,{
     completed:counters.completed,stoppedAtEntryLineVehicleSeconds:round(counters.lineWaitSamples*dt),
     stoppedInsideJunctionVehicleSeconds:round(counters.insideWaitSamples*dt),
+  }])),
+  sideApproaches:Object.fromEntries([...sideApproaches].map(([approach,counters])=>[approach,{
+    completed:counters.completed,stoppedAtLineVehicleSeconds:round(counters.stoppedAtLine*dt),
+    stoppedUpstreamVehicleSeconds:round(counters.stoppedInQueue*dt),
   }])),
   pedestrians:{calls:pedCalls,departures:pedDepartures,completed:pedCompleted,unfinishedWaits:pedWaits.size,
     curbWaitSeconds:distribution(allPedWaits),occupiedSamplesChecked:occupiedChecks},

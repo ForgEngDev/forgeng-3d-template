@@ -3,9 +3,13 @@ import type {EntryHinge, WorldBuildingPart} from "./contracts.ts";
 
 /** Reach full clearance before the player can touch the catalog door's swing.
  * Collision uses the same fully open leaf at the threshold. */
-export function entryOpenFraction(hinge:EntryHinge,eye:ArrayLike<number>,walking:boolean){
+export function entryOpenFraction({pivot}:Pick<EntryHinge,"pivot">,eye:ArrayLike<number>,walking:boolean){
   if(!walking)return 0;
-  const [x,y,z]=hinge.pivot;
+  return entryProximity(pivot,eye);
+}
+
+export function entryProximity(pivot:EntryHinge["pivot"],eye:ArrayLike<number>){
+  const [x,y,z]=pivot;
   const distance=Math.hypot(eye[0]-x,eye[1]-y-1.5,eye[2]-z);
   const fraction=Math.max(0,Math.min(1,(4.3-distance)/2.1));
   return fraction*fraction*(3-2*fraction);

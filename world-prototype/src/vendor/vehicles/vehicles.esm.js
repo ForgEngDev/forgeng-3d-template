@@ -37,6 +37,8 @@ var e = [
 	glass: 4,
 	rubber: 7,
 	trim: 10,
+	turnSignalLeft: 11,
+	turnSignalRight: 12,
 	alloy: 13,
 	warningBlueA: 15,
 	headlamp: 16,
@@ -46,17 +48,17 @@ var e = [
 	warningRedB: 20,
 	brakeLamp: 21,
 	plain: 22
-}, r = .93741, i = .975;
-function a(e) {
+}, r = "#946027", i = (e) => e < 0 ? "turnSignalLeft" : "turnSignalRight", a = .93741, o = .975;
+function s(e) {
 	return (n[e] + .5) / t;
 }
-function o(a) {
-	let o = [t, 1], s = (e, n) => {
-		a.queue.writeTexture({ texture: e }, n, { bytesPerRow: t * 4 }, o);
+function c(r) {
+	let i = [t, 1], s = (e, n) => {
+		r.queue.writeTexture({ texture: e }, n, { bytesPerRow: t * 4 }, i);
 	}, c = (e, t) => {
-		let n = a.createTexture({
+		let n = r.createTexture({
 			label: e,
-			size: o,
+			size: i,
 			format: "rgba8unorm",
 			usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.TEXTURE_BINDING
 		});
@@ -66,56 +68,59 @@ function o(a) {
 		e,
 		e
 	]);
-	l[n.brakeLamp] = l[n.tailLamp];
+	l[n.brakeLamp] = l[n.tailLamp], l[n.turnSignalLeft] = l[n.headlamp], l[n.turnSignalRight] = l[n.headlamp];
 	let u = c("Vozila PBR finishes", Uint8Array.from(l.flatMap(({ roughness: e, metallic: t }) => [
 		255,
-		Math.round(e / r * 255),
+		Math.round(e / a * 255),
 		Math.round(t * 255),
 		255
 	]))), d = u.createView(), f = new Uint8Array(t * 4);
 	for (let e = 3; e < f.length; e += 4) f[e] = 255;
-	let p = c("Vozila PBR emissive mask", f), m = p.createView(), h = a.createSampler({
+	let p = c("Vozila PBR emissive mask", f), m = p.createView(), h = r.createSampler({
 		addressModeU: "repeat",
 		magFilter: "linear",
 		minFilter: "linear",
 		mipmapFilter: "linear"
-	}), g = [], _ = [], v = !1, y = !1, b = !1, x = "off", S = 0, C = (e) => e.refreshMaterialBindings?.();
-	function w(e, t, n, r, i) {
+	}), g = [], _ = [], v = !1, y = !1, b = !1, x = !1, S = !1, C = "off", w = 0, T = (e) => e.refreshMaterialBindings?.();
+	function E(e, t, n, r, i) {
 		let a = e * 4;
 		f[a] = Math.round(t * i), f[a + 1] = Math.round(n * i), f[a + 2] = Math.round(r * i);
 	}
-	function T() {
-		let e = 1.12, t = b ? 3 : 0, r = y ? 3.2 : 0, i = Math.max(e, t, r, x === "off" ? 0 : 6.6);
-		if (w(n.headlamp, 255, 246, 224, r / i), w(n.tailLamp, 255, 36, 44, r / i), w(n.rearPosition, 255, 4, 9, e / i), w(n.brakeLamp, 255, 8, 12, t / i), w(n.warningBlueA, 25, 117, 255, +(x === "a")), w(n.warningBlueB, 25, 117, 255, +(x === "b")), w(n.warningRedB, 255, 19, 28, +(x === "b")), s(p, f), i !== S) {
-			S = i;
-			for (let e of g) e.setEmissive(S);
+	function D() {
+		let e = 1.12, t = b ? 3 : 0, r = y ? 3.2 : 0, i = 3.8, a = Math.max(e, t, r, x || S ? i : 0, C === "off" ? 0 : 6.6);
+		if (E(n.headlamp, 255, 246, 224, r / a), E(n.tailLamp, 255, 36, 44, r / a), E(n.rearPosition, 255, 4, 9, e / a), E(n.brakeLamp, 255, 8, 12, t / a), E(n.turnSignalLeft, 255, 62, 4, x ? i / a : 0), E(n.turnSignalRight, 255, 62, 4, S ? i / a : 0), E(n.warningBlueA, 25, 117, 255, +(C === "a")), E(n.warningBlueB, 25, 117, 255, +(C === "b")), E(n.warningRedB, 255, 19, 28, +(C === "b")), s(p, f), a !== w) {
+			w = a;
+			for (let e of g) e.setEmissive(w);
 		}
 	}
-	return T(), {
+	return D(), {
 		apply(e, t = !1, n = !0) {
-			let a = e.getMaterial();
-			a.setMetallic(n && v ? i : 1), a.setRoughness(r), a.setMetallicRoughnessTexture(d), t && (a.setEmissiveTexture(m), a.setEmissive(S), g.push(a)), a.setTextureSampler(h), n && _.push({
+			let r = e.getMaterial();
+			r.setMetallic(n && v ? o : 1), r.setRoughness(a), r.setMetallicRoughnessTexture(d), t && (r.setEmissiveTexture(m), r.setEmissive(w), g.push(r)), r.setTextureSampler(h), n && _.push({
 				mesh: e,
-				material: a
-			}), C(e);
+				material: r
+			}), T(e);
 		},
 		setReflection(e) {
-			for (let { mesh: t, material: n } of _) n.setEmissiveTexture(e), C(t);
+			for (let { mesh: t, material: n } of _) n.setEmissiveTexture(e), T(t);
 		},
 		setCovered(e) {
 			if (v !== e) {
 				v = e;
-				for (let { material: e } of _) e.setMetallic(v ? i : 1);
+				for (let { material: e } of _) e.setMetallic(v ? o : 1);
 			}
 		},
 		setLights(e) {
-			y !== e && (y = e, T());
+			y !== e && (y = e, D());
 		},
 		setBrakeLights(e) {
-			b !== e && (b = e, T());
+			b !== e && (b = e, D());
+		},
+		setTurnSignals(e, t) {
+			(x !== e || S !== t) && (x = e, S = t, D());
 		},
 		setEmergencyLightPhase(e) {
-			x !== e && (x = e, T());
+			C !== e && (C = e, D());
 		},
 		destroy() {
 			u.destroy(), p.destroy();
@@ -124,7 +129,7 @@ function o(a) {
 }
 //#endregion
 //#region src/vehicles/vehicleGeometry.ts
-var s = "#1d2c36", c = (e) => {
+var l = "#1d2c36", u = (e) => {
 	let t = Math.hypot(...e) || 1;
 	return [
 		e[0] / t,
@@ -132,27 +137,27 @@ var s = "#1d2c36", c = (e) => {
 		e[2] / t
 	];
 };
-function l(e, t, n, r, i, o) {
-	let l = () => ({
+function d(e, t, n, r, i, a) {
+	let o = () => ({
 		positions: [],
 		normals: [],
 		uvs: [],
 		colors: [],
 		indices: [],
 		skipTangentGeneration: !0
-	}), u = /* @__PURE__ */ new Map([["body", [
+	}), c = /* @__PURE__ */ new Map([["body", [
 		0,
 		0,
 		0
 	]]]);
-	for (let e of t) u.set(e.id, e.pivot);
+	for (let e of t) c.set(e.id, e.pivot);
 	let d = /* @__PURE__ */ new Map();
-	for (let e of u.keys()) d.set(e, {
-		details: l(),
-		paint: l(),
-		glass: l()
+	for (let e of c.keys()) d.set(e, {
+		details: o(),
+		paint: o(),
+		glass: o()
 	});
-	let f = (t) => t === e ? "paint" : t === s ? "glass" : "trim";
+	let f = (t) => t === e ? "paint" : t === l ? "glass" : "trim";
 	function p(e, t, n, r, i) {
 		e.positions.push(t[0], t[1], t[2]), e.normals.push(n[0], n[1], n[2]), e.uvs.push(i, .5), e.colors.push(r[0], r[1], r[2], 1);
 	}
@@ -169,14 +174,14 @@ function l(e, t, n, r, i, o) {
 			layer: "details"
 		};
 	}
-	return n((e, t, n, i = f(n), o, s = "body") => {
+	return n((e, t, n, i = f(n), a, o = "body") => {
 		let [l, d, h] = e, g = d.map((e, t) => e - l[t]), _ = h.map((e, t) => e - l[t]), v = [
 			g[1] * _[2] - g[2] * _[1],
 			g[2] * _[0] - g[0] * _[2],
 			g[0] * _[1] - g[1] * _[0]
 		], y = Math.hypot(...v);
 		if (y < 1e-7) return;
-		let b = v.reduce((e, n, r) => e + n * t[r], 0) < 0, { mesh: x, layer: S } = m(s, n, i), C = u.get(s) ?? [
+		let b = v.reduce((e, n, r) => e + n * t[r], 0) < 0, { mesh: x, layer: S } = m(o, n, i), C = c.get(o) ?? [
 			0,
 			0,
 			0
@@ -184,33 +189,33 @@ function l(e, t, n, r, i, o) {
 			1,
 			1,
 			1
-		] : r(n), E = a(i), D = c(v.map((e) => e / y * (b ? -1 : 1)));
+		] : r(n), E = s(i), D = u(v.map((e) => e / y * (b ? -1 : 1)));
 		e.forEach((e, t) => {
 			let n = [
 				e[0] - C[0],
 				e[1] - C[1],
 				e[2] - C[2]
 			];
-			p(x, n, o?.[t] ?? D, T, E);
+			p(x, n, a?.[t] ?? D, T, E);
 		});
 		for (let t = 1; t < e.length - 1; t++) x.indices.push(w, w + t + +!!b, w + t + +!b);
-	}, (e, t, n, o = f(n), s = "body") => {
-		let { mesh: c, layer: l } = m(s, n, o), d = u.get(s) ?? [
+	}, (e, t, n, a = f(n), o = "body") => {
+		let { mesh: l, layer: u } = m(o, n, a), d = c.get(o) ?? [
 			0,
 			0,
 			0
-		], h = c.positions.length / 3, g = l === "paint" ? [
+		], h = l.positions.length / 3, g = u === "paint" ? [
 			1,
 			1,
 			1
-		] : r(n), _ = a(o);
-		for (let n = 0; n < i.positions.length; n += 3) p(c, [
+		] : r(n), _ = s(a);
+		for (let n = 0; n < i.positions.length; n += 3) p(l, [
 			e[0] + i.positions[n] * t[0] - d[0],
 			e[1] + i.positions[n + 1] * t[1] - d[1],
 			e[2] + i.positions[n + 2] * t[2] - d[2]
 		], i.normals.slice(n, n + 3), g, _);
-		for (let e of i.indices) c.indices.push(h + e);
-	}, e, o), {
+		for (let e of i.indices) l.indices.push(h + e);
+	}, e, a), {
 		model: {
 			body: d.get("body"),
 			parts: t.map((e) => {
@@ -226,37 +231,37 @@ function l(e, t, n, r, i, o) {
 		defaultPaint: e
 	};
 }
-var u = (e, t, n) => e + (t - e) * n, d = (e, t) => [
+var f = (e, t, n) => e + (t - e) * n, p = (e, t) => [
 	e[0] - t[0],
 	e[1] - t[1],
 	e[2] - t[2]
-], f = (e, t) => [
+], m = (e, t) => [
 	e[1] * t[2] - e[2] * t[1],
 	e[2] * t[0] - e[0] * t[2],
 	e[0] * t[1] - e[1] * t[0]
-], p = (e, t) => e[0] * t[0] + e[1] * t[1] + e[2] * t[2];
-function m(e, t, n) {
-	return Array.from({ length: n + 1 }, (r, i) => u(e, t, i / n));
+], h = (e, t) => e[0] * t[0] + e[1] * t[1] + e[2] * t[2];
+function g(e, t, n) {
+	return Array.from({ length: n + 1 }, (r, i) => f(e, t, i / n));
 }
-function h(e, t, n, r, i, a, o, s) {
-	let l = n[n.length - 1], u = r[r.length - 1], m = 1e-4, h = r.map((e) => n.map((a) => {
-		let o = c(f(d(t(Math.min(l, a + m), e), t(Math.max(n[0], a - m), e)), d(t(a, Math.min(u, e + m)), t(a, Math.max(r[0], e - m)))));
+function _(e, t, n, r, i, a, o, s) {
+	let c = n[n.length - 1], l = r[r.length - 1], d = 1e-4, f = r.map((e) => n.map((a) => {
+		let o = u(m(p(t(Math.min(c, a + d), e), t(Math.max(n[0], a - d), e)), p(t(a, Math.min(l, e + d)), t(a, Math.max(r[0], e - d)))));
 		return {
 			point: t(a, e),
-			normal: p(o, i) < 0 ? o.map((e) => -e) : o
+			normal: h(o, i) < 0 ? o.map((e) => -e) : o
 		};
 	}));
 	for (let t = 1; t < r.length; t++) for (let r = 1; r < n.length; r++) {
 		let n = [
-			h[t - 1][r - 1],
-			h[t - 1][r],
-			h[t][r],
-			h[t][r - 1]
+			f[t - 1][r - 1],
+			f[t - 1][r],
+			f[t][r],
+			f[t][r - 1]
 		];
 		e(n.map((e) => e.point), i, a, o, n.map((e) => e.normal), s);
 	}
 }
-function g(e, t, n, r = 20) {
+function v(e, t, n, r = 20) {
 	let i = (e, n) => {
 		let [r, i, a, o] = t[e];
 		return [
@@ -266,14 +271,14 @@ function g(e, t, n, r = 20) {
 		];
 	}, a = (e, n) => {
 		let [, , r, a] = t[e];
-		return c(f(d(i(Math.min(t.length - 1, e + 1), n), i(Math.max(0, e - 1), n)), [
+		return u(m(p(i(Math.min(t.length - 1, e + 1), n), i(Math.max(0, e - 1), n)), [
 			0,
 			r * Math.cos(n),
 			-a * Math.sin(n)
 		]));
-	}, o = m(0, 2 * Math.PI, r);
+	}, o = g(0, 2 * Math.PI, r);
 	for (let r = 1; r < t.length; r++) {
-		let s = u(t[r - 1][0], t[r][0], .5);
+		let s = f(t[r - 1][0], t[r][0], .5);
 		for (let t = 1; t < o.length; t++) {
 			let c = o[t - 1], l = o[t], [u, d] = n(s, (c + l) / 2);
 			e([
@@ -298,8 +303,8 @@ function g(e, t, n, r = 20) {
 		], s, c);
 	}
 }
-function _(e, t, n, r, i, a, o = 10) {
-	let s = c(d(n, t)), l = c(f(s, Math.abs(s[1]) < .9 ? [
+function y(e, t, n, r, i, a, o = 10) {
+	let s = u(p(n, t)), c = u(m(s, Math.abs(s[1]) < .9 ? [
 		0,
 		1,
 		0
@@ -307,22 +312,22 @@ function _(e, t, n, r, i, a, o = 10) {
 		1,
 		0,
 		0
-	])), u = c(f(s, l)), p = m(0, 2 * Math.PI, o).map((e) => [
-		l[0] * Math.cos(e) + u[0] * Math.sin(e),
-		l[1] * Math.cos(e) + u[1] * Math.sin(e),
-		l[2] * Math.cos(e) + u[2] * Math.sin(e)
-	]), h = (e, t) => [
+	])), l = u(m(s, c)), d = g(0, 2 * Math.PI, o).map((e) => [
+		c[0] * Math.cos(e) + l[0] * Math.sin(e),
+		c[1] * Math.cos(e) + l[1] * Math.sin(e),
+		c[2] * Math.cos(e) + l[2] * Math.sin(e)
+	]), f = (e, t) => [
 		e[0] + r * t[0],
 		e[1] + r * t[1],
 		e[2] + r * t[2]
 	];
-	for (let r = 1; r < p.length; r++) {
-		let o = p[r - 1], s = p[r];
+	for (let r = 1; r < d.length; r++) {
+		let o = d[r - 1], s = d[r];
 		e([
-			h(t, o),
-			h(n, o),
-			h(n, s),
-			h(t, s)
+			f(t, o),
+			f(n, o),
+			f(n, s),
+			f(t, s)
 		], o, i, a, [
 			o,
 			o,
@@ -330,13 +335,13 @@ function _(e, t, n, r, i, a, o = 10) {
 			s
 		]);
 	}
-	e(p.slice(0, -1).map((e) => h(t, e)), s.map((e) => -e), i, a), e(p.slice(0, -1).map((e) => h(n, e)), s, i, a);
+	e(d.slice(0, -1).map((e) => f(t, e)), s.map((e) => -e), i, a), e(d.slice(0, -1).map((e) => f(n, e)), s, i, a);
 }
 //#endregion
 //#region src/vehicles/wheels.ts
-var v = (e, t) => y(e, t);
-function y(e, t, n = !0) {
-	let { x: r, side: i, trackZ: a, radius: o, width: s = .235, segments: c = 28, spokes: l = 5, alloyColor: u = "#cfd5d8" } = t, d = "#1e2125", f = "#272a2f", p = "#23282e", m = "#30363c", h = o * .71, g = o * .75, _ = o * .16, v = a - s, y = a - .022, x = a, S = a - .056, C = a - .088, w = [
+var b = (e, t) => x(e, t);
+function x(e, t, n = !0) {
+	let { x: r, side: i, trackZ: a, radius: o, width: s = .235, segments: c = 28, spokes: l = 5, alloyColor: u = "#cfd5d8" } = t, d = "#1e2125", f = "#272a2f", p = "#23282e", m = "#30363c", h = o * .71, g = o * .75, _ = o * .16, v = a - s, y = a - .022, b = a, x = a - .056, C = a - .088, w = [
 		[
 			h * .94,
 			v + .02,
@@ -367,35 +372,35 @@ function y(e, t, n = !0) {
 		],
 		[
 			o * .95,
-			x - .004,
+			b - .004,
 			f,
 			"rubber",
 			!0
 		],
 		[
 			g,
-			x,
+			b,
 			f,
 			"rubber",
 			!0
 		],
 		[
 			g,
-			x + .005,
+			b + .005,
 			p,
 			"trim",
 			!0
 		],
 		[
 			h,
-			x + .004,
+			b + .004,
 			u,
 			"alloy",
 			!0
 		],
 		[
 			h * .96,
-			S,
+			x,
 			m,
 			"trim",
 			!1
@@ -447,8 +452,8 @@ function y(e, t, n = !0) {
 		0,
 		0,
 		i
-	], "#757d82", "alloy"), n && b(e, t);
-	let D = (x - .002) * i, O = (x - .016) * i, k = (S + .008) * i;
+	], "#757d82", "alloy"), n && S(e, t);
+	let D = (b - .002) * i, O = (b - .016) * i, k = (x + .008) * i;
 	for (let t = 0; t < l; t++) {
 		let n = t * 2 * Math.PI / l + .2, a = Math.cos(n), s = Math.sin(n), c = -s, d = a, f = (e, t, n) => [
 			r + a * e + c * t,
@@ -498,14 +503,14 @@ function y(e, t, n = !0) {
 		return [
 			r + Math.cos(n) * _,
 			o + Math.sin(n) * _,
-			(x - .006) * i
+			(b - .006) * i
 		];
 	}), A = Array.from({ length: 14 }, (e, t) => {
 		let n = t * 2 * Math.PI / 14;
 		return [
 			r + Math.cos(n) * _ * .62,
 			o + Math.sin(n) * _ * .62,
-			(x + .002) * i
+			(b + .002) * i
 		];
 	});
 	for (let t = 0; t < 14; t++) {
@@ -527,7 +532,7 @@ function y(e, t, n = !0) {
 		i
 	], "#24292e", "trim");
 }
-function b(e, { x: t, side: n, trackZ: r, radius: i }) {
+function S(e, { x: t, side: n, trackZ: r, radius: i }) {
 	let a = i * .71 * .74, o = r - .088, s = "#9c2e2b", c = Math.PI * .72, l = Math.PI * 1.15, u = a * .62, d = a * 1.03, f = (o + .004) * n, p = (o + .028) * n, m = (e, n) => [[
 		t + Math.cos(c) * e,
 		i + Math.sin(c) * e,
@@ -559,17 +564,17 @@ function b(e, { x: t, side: n, trackZ: r, radius: i }) {
 }
 //#endregion
 //#region src/vehicles/vehicleLettering.ts
-function x(e, t, n, r, i, a, o) {
+function C(e, t, n, r, i, a, o) {
 	return Array.from({ length: o + 1 }, (s, c) => {
 		let l = i + (a - i) * c / o;
 		return [e + n * Math.cos(l), t + r * Math.sin(l)];
 	});
 }
-var S = Math.PI, C = x(.35, .5, .25, .414, .22 * S, 1.78 * S, 14), w = [
+var w = Math.PI, T = C(.35, .5, .25, .414, .22 * w, 1.78 * w, 14), E = [
 	[.1, .913],
-	...x(.3, .706, .21, .207, S / 2, -S / 2, 9),
+	...C(.3, .706, .21, .207, w / 2, -w / 2, 9),
 	[.1, .499]
-], T = [[.1, .06], [.1, .913]], E = {
+], D = [[.1, .06], [.1, .913]], O = {
 	" ": [.32],
 	A: [
 		.69,
@@ -582,15 +587,15 @@ var S = Math.PI, C = x(.35, .5, .25, .414, .22 * S, 1.78 * S, 14), w = [
 	],
 	B: [
 		.64,
-		T,
-		w,
+		D,
+		E,
 		[
 			[.1, .499],
-			...x(.302, .29, .247, .209, S / 2, -S / 2, 10),
+			...C(.302, .29, .247, .209, w / 2, -w / 2, 10),
 			[.1, .081]
 		]
 	],
-	C: [.66, C],
+	C: [.66, T],
 	E: [
 		.59,
 		[
@@ -634,16 +639,16 @@ var S = Math.PI, C = x(.35, .5, .25, .414, .22 * S, 1.78 * S, 14), w = [
 		[.6, .085],
 		[.6, .936]
 	]],
-	O: [.73, x(.365, .5, .267, .414, 0, 2 * S, 20)],
+	O: [.73, C(.365, .5, .267, .414, 0, 2 * w, 20)],
 	P: [
 		.6,
-		T,
-		w
+		D,
+		E
 	],
 	R: [
 		.64,
-		T,
-		w,
+		D,
+		E,
 		[[.296, .495], [.554, .066]]
 	],
 	S: [.63, [
@@ -666,11 +671,11 @@ var S = Math.PI, C = x(.35, .5, .25, .414, .22 * S, 1.78 * S, 14), w = [
 	]],
 	U: [.68, [
 		[.103, .913],
-		...x(.34, .287, .237, .205, S, 2 * S, 12),
+		...C(.34, .287, .237, .205, w, 2 * w, 12),
 		[.577, .913]
 	]]
 };
-function D(e) {
+function k(e) {
 	let t = (e, t) => {
 		let n = Math.hypot(t[0] - e[0], t[1] - e[1]);
 		return [(e[1] - t[1]) / n, (t[0] - e[0]) / n];
@@ -680,15 +685,15 @@ function D(e) {
 		return [[i + f * m, a + p * m], [i - f * m, a - p * m]];
 	});
 }
-function O(e, t, n) {
+function ee(e, t, n) {
 	let r = Array.from(t.normalize("NFC"), (e) => {
-		let t = E[e];
+		let t = O[e];
 		if (!t) throw Error("Missing vehicle lettering glyph: " + e);
 		return t;
 	}), i = .064, a = r.reduce((e, [t]) => e + t + i, -.064), o = n.width / a, s = -n.width / 2;
 	for (let [t, ...a] of r) {
 		for (let t of a) {
-			let r = D(t).map((e) => e.map(([e, t]) => n.point(s + e * o, t * n.height)));
+			let r = k(t).map((e) => e.map(([e, t]) => n.point(s + e * o, t * n.height)));
 			for (let t = 1; t < r.length; t++) {
 				let [i, a] = r[t - 1], [o, s] = r[t];
 				e([
@@ -704,15 +709,15 @@ function O(e, t, n) {
 }
 //#endregion
 //#region src/vehicles/panelFinishes.ts
-var k = 1e-10;
-function ee(e) {
+var A = 1e-10;
+function te(e) {
 	let [t, ...n] = e;
 	return n.reduce((e, r, i) => {
 		let a = n[i + 1];
 		return a ? e + (r[0] - t[0]) * (a[1] - t[1]) - (r[1] - t[1]) * (a[0] - t[0]) : e;
 	}, 0);
 }
-function A(e) {
+function j(e) {
 	return [
 		Math.min(...e.map(([e]) => e)),
 		Math.min(...e.map(([, e]) => e)),
@@ -720,26 +725,26 @@ function A(e) {
 		Math.max(...e.map(([, e]) => e))
 	];
 }
-function j(e, t) {
+function M(e, t) {
 	return e[0] < t[2] && t[0] < e[2] && e[1] < t[3] && t[1] < e[3];
 }
-function te(e, t, n) {
+function ne(e, t, n) {
 	return [
 		e[0] + (t[0] - e[0]) * n,
 		e[1] + (t[1] - e[1]) * n,
 		e[2] + (t[2] - e[2]) * n
 	];
 }
-function M(e, t = 0) {
+function N(e, t = 0) {
 	let n = (e) => [e[(t + 1) % 3], e[(t + 2) % 3]], r = [], i = [], a = (...e) => {
 		r.push(e);
 	};
 	function o(e = 0) {
 		return (t, r, a, o) => {
-			let s = t.map(n), c = ee(s);
-			Math.abs(c) <= k || (c < 0 && s.reverse(), i.push({
+			let s = t.map(n), c = te(s);
+			Math.abs(c) <= A || (c < 0 && s.reverse(), i.push({
 				points: s,
-				bounds: A(s),
+				bounds: j(s),
 				color: a,
 				finish: o,
 				order: e
@@ -749,7 +754,7 @@ function M(e, t = 0) {
 	function s() {
 		i.sort((e, t) => t.order - e.order);
 		for (let [t, a, o, s, c, l] of r) {
-			let r = A(t.map(n)), u = i.filter((e) => j(r, e.bounds));
+			let r = j(t.map(n)), u = i.filter((e) => M(r, e.bounds));
 			if (!u.length) {
 				e(t, a, o, s, c, l);
 				continue;
@@ -757,11 +762,11 @@ function M(e, t = 0) {
 			let d = (t, r, i) => {
 				let o = t.map((e) => n(e.position)), s = t.filter((e, t) => {
 					let n = o[(t + o.length - 1) % o.length], r = o[(t + 1) % o.length];
-					return Math.abs(ee([
+					return Math.abs(te([
 						n,
 						o[t],
 						r
-					])) > k;
+					])) > A;
 				});
 				s.length < 3 || e(s.map((e) => e.position), a, r, i, c ? s.map((e) => e.normal) : void 0, l);
 			};
@@ -777,7 +782,7 @@ function M(e, t = 0) {
 				for (let e of u) {
 					let t = [];
 					for (let i of r) {
-						if (!j(A(i.map((e) => n(e.position))), e.bounds)) {
+						if (!M(j(i.map((e) => n(e.position))), e.bounds)) {
 							t.push(i);
 							continue;
 						}
@@ -785,14 +790,14 @@ function M(e, t = 0) {
 						for (let t = 0; t < e.points.length && a.length >= 3; t++) {
 							let i = e.points[t], o = e.points[(t + 1) % e.points.length], s = (e) => {
 								let [t, r] = n(e.position), a = (o[0] - i[0]) * (r - i[1]) - (o[1] - i[1]) * (t - i[0]);
-								return Math.abs(a) <= k ? 0 : a;
+								return Math.abs(a) <= A ? 0 : a;
 							}, c = [], l = [], u = a[a.length - 1], d = s(u);
 							for (let e of a) {
 								let t = s(e);
 								if (d * t < 0) {
 									let n = d / (d - t), r = {
-										position: te(u.position, e.position, n),
-										normal: u.normal && e.normal ? te(u.normal, e.normal, n) : void 0
+										position: ne(u.position, e.position, n),
+										normal: u.normal && e.normal ? ne(u.normal, e.normal, n) : void 0
 									};
 									c.push(r), l.push(r);
 								}
@@ -800,7 +805,7 @@ function M(e, t = 0) {
 							}
 							l.length >= 3 && r.push(l), a = c;
 						}
-						if (a.length < 3 || Math.abs(ee(a.map((e) => n(e.position)))) <= k) {
+						if (a.length < 3 || Math.abs(te(a.map((e) => n(e.position)))) <= A) {
 							t.push(i);
 							continue;
 						}
@@ -818,14 +823,59 @@ function M(e, t = 0) {
 		draw: s
 	};
 }
+function P(e, t, n, r, i, a, o, s, c = () => !1) {
+	let l = N(e, r), u = (e, r, i, a, o, s) => [
+		[i, o],
+		[a, o],
+		[a, s],
+		[i, s]
+	].map(([i, a]) => {
+		let o = [
+			0,
+			0,
+			0
+		];
+		return o[e] = t[e] + r * n[e] / 2, o[(e + 1) % 3] = i, o[(e + 2) % 3] = a, o;
+	});
+	for (let d of [
+		0,
+		1,
+		2
+	]) {
+		let f = (d + 1) % 3, p = (d + 2) % 3;
+		for (let m of [-1, 1]) {
+			if (c(d, m)) continue;
+			let h = [
+				0,
+				0,
+				0
+			];
+			h[d] = m;
+			let g = u(d, m, t[f] - n[f] / 2, t[f] + n[f] / 2, t[p] - n[p] / 2, t[p] + n[p] / 2);
+			(d === r && m === i ? l.skin : e)(g, h, a, o, void 0, s);
+		}
+	}
+	let d = (e, t, n, a, o, s, c = 0) => {
+		let d = [
+			0,
+			0,
+			0
+		];
+		d[r] = i, l.add(c)(u(r, i, e, t, n, a), d, o, s);
+	};
+	return {
+		...l,
+		rect: d
+	};
+}
 //#endregion
 //#region src/vehicles/emergencyLights.ts
-function ne(e) {
+function re(e) {
 	if (!Number.isFinite(e) || e < 0) return "off";
 	let t = e % 1.2;
 	return t < .21 ? "a" : t >= .6 && t < .81 ? "b" : "off";
 }
-function re(e, t, n, r) {
+function F(e, t, n, r) {
 	let [i, a, o] = t, [s, c, l] = n, u = Math.min(.06, l * .08), d = (l - u) / 2, f = (l + u) / 4;
 	e([
 		i,
@@ -847,7 +897,7 @@ function re(e, t, n, r) {
 }
 //#endregion
 //#region src/vehicles/commercialShape.ts
-var N = (e, t, n) => e + (t - e) * n, P = (e) => {
+var I = (e, t, n) => e + (t - e) * n, ie = (e) => {
 	let t = Math.hypot(...e) || 1;
 	return [
 		e[0] / t,
@@ -855,11 +905,11 @@ var N = (e, t, n) => e + (t - e) * n, P = (e) => {
 		e[2] / t
 	];
 };
-function F(e, t) {
+function L(e, t) {
 	let n = Math.imul(e | 0, 374761393) + Math.imul(t | 0, 668265263) | 0;
 	return n = Math.imul(n ^ n >>> 13, 1274126177), ((n ^ n >>> 16) >>> 0) / 4294967296;
 }
-var I = {
+var R = {
 	bus: [
 		"#247f7e",
 		"#2b5c8f",
@@ -888,12 +938,12 @@ var I = {
 		"#66745e",
 		"#c5a777"
 	]
-}, L = "#161a20", R = "#242a31", ie = "#20252b", ae = "#2f4e68", oe = "#1d2c36", z = "#c6ced2", se = "#e6e5dc";
-function ce(e, t) {
-	let n = I[e];
-	return t === 1 ? n[0] : n[Math.floor(F(t, e.charCodeAt(0) * 31) * n.length)];
+}, z = "#161a20", B = "#242a31", ae = "#20252b", oe = "#2f4e68", se = "#1d2c36", ce = "#c6ced2", le = "#e6e5dc";
+function V(e, t) {
+	let n = R[e];
+	return t === 1 ? n[0] : n[Math.floor(L(t, e.charCodeAt(0) * 31) * n.length)];
 }
-function B(e) {
+function ue(e) {
 	return e === "bus" ? [{
 		id: "doorFR",
 		label: "Front Bus Door",
@@ -1051,8 +1101,8 @@ function B(e) {
 		maxAngle: 2.1
 	}];
 }
-function V(e, t, n, r, i) {
-	let a = .42, o = 1.48, s = F(r, 11) > .5 ? "#e9b64b" : z;
+function H(e, t, n, a, o) {
+	let s = .42, c = 1.48, l = L(a, 11) > .5 ? "#e9b64b" : ce;
 	t([
 		0,
 		.47,
@@ -1061,7 +1111,7 @@ function V(e, t, n, r, i) {
 		10.6,
 		.12,
 		2.38
-	], ie, "trim", "body");
+	], ae, "trim", "body");
 	for (let e = 0; e < 8; e++) {
 		let n = -4.35 + e * 1.05;
 		for (let r of [-1, 1]) r > 0 && (e === 4 || e === 7) || (t([
@@ -1072,7 +1122,7 @@ function V(e, t, n, r, i) {
 			.46,
 			.12,
 			.72
-		], ae, "trim", "body"), t([
+		], oe, "trim", "body"), t([
 			n - .19,
 			1.1,
 			r * .8
@@ -1080,7 +1130,7 @@ function V(e, t, n, r, i) {
 			.1,
 			.58,
 			.72
-		], ae, "trim", "body"));
+		], oe, "trim", "body"));
 	}
 	t([
 		4.72,
@@ -1090,7 +1140,7 @@ function V(e, t, n, r, i) {
 		.55,
 		.46,
 		1.05
-	], R, "trim", "body"), t([
+	], B, "trim", "body"), t([
 		4.22,
 		1.1,
 		-.62
@@ -1098,7 +1148,7 @@ function V(e, t, n, r, i) {
 		.12,
 		.58,
 		.48
-	], ae, "trim", "body"), t([
+	], oe, "trim", "body"), t([
 		4.5,
 		1.38,
 		-.62
@@ -1114,7 +1164,7 @@ function V(e, t, n, r, i) {
 		10.45,
 		.12,
 		2.26
-	], se, "plain", "body"), t([
+	], le, "plain", "body"), t([
 		.2,
 		3.17,
 		0
@@ -1130,10 +1180,10 @@ function V(e, t, n, r, i) {
 		5.5,
 		.14,
 		1.72
-	], R, "trim", "body");
-	let c = [-3.15, 3.15];
+	], B, "trim", "body");
+	let u = [-3.15, 3.15];
 	for (let r of [-1, 1]) {
-		let s = r * 1.24, l = r * 1.17, u = r > 0 ? [[
+		let i = r * 1.24, a = r * 1.17, l = r > 0 ? [[
 			-.45,
 			.25,
 			"doorRR"
@@ -1152,127 +1202,138 @@ function V(e, t, n, r, i) {
 			4.25,
 			5.25
 		];
-		for (let i = 1; i < d.length; i++) {
-			let f = d[i - 1], p = d[i], m = (f + p) * .5, h = c.some((e) => Math.abs(m - e) < .5800000000000001), g = u.find(([e, t]) => m > e && m < t);
-			if (g) {
-				let i = g[2];
-				e([
+		for (let t = 1; t < d.length; t++) {
+			let o = d[t - 1], f = d[t], p = (o + f) * .5, m = u.some((e) => Math.abs(p - e) < .5800000000000001), h = l.find(([e, t]) => p > e && p < t);
+			if (h) {
+				let t = h[2], a = N(e, 2);
+				a.skin([
+					[
+						o,
+						.48,
+						i
+					],
 					[
 						f,
 						.48,
-						s
-					],
-					[
-						p,
-						.48,
-						s
-					],
-					[
-						p,
-						1.33,
-						s
+						i
 					],
 					[
 						f,
 						1.33,
-						s
+						i
+					],
+					[
+						o,
+						1.33,
+						i
 					]
 				], [
 					0,
 					0,
 					r
-				], n, "paint", void 0, i), e([
+				], n, "paint", void 0, t), a.skin([
+					[
+						o,
+						1.33,
+						i
+					],
 					[
 						f,
 						1.33,
-						s
-					],
-					[
-						p,
-						1.33,
-						s
-					],
-					[
-						p,
-						2.86,
-						s
+						i
 					],
 					[
 						f,
 						2.86,
-						s
+						i
+					],
+					[
+						o,
+						2.86,
+						i
 					]
 				], [
 					0,
 					0,
 					r
-				], oe, "glass", void 0, i), t([
-					f + .02,
-					1.73,
-					s - r * .015
+				], se, "glass", void 0, t);
+				for (let [e, t] of [[o, o + .04], [f - .04, f]]) a.add()([
+					[
+						e,
+						.54,
+						i
+					],
+					[
+						t,
+						.54,
+						i
+					],
+					[
+						t,
+						2.88,
+						i
+					],
+					[
+						e,
+						2.88,
+						i
+					]
 				], [
-					.04,
-					2.4,
-					.04
-				], L, "trim", i), t([
-					p - .02,
-					1.73,
-					s - r * .015
-				], [
-					.04,
-					2.4,
-					.04
-				], L, "trim", i);
+					0,
+					0,
+					r
+				], z, "trim");
+				a.draw();
 				continue;
 			}
-			let _ = h ? 1.08 : a;
-			h || e([
+			let g = m ? 1.08 : s;
+			m || e([
 				[
-					f,
-					_,
-					s
-				],
-				[
-					p,
-					_,
-					s
-				],
-				[
-					p,
-					_ + .26,
-					s
+					o,
+					g,
+					i
 				],
 				[
 					f,
-					_ + .26,
-					s
+					g,
+					i
+				],
+				[
+					f,
+					g + .26,
+					i
+				],
+				[
+					o,
+					g + .26,
+					i
 				]
 			], [
 				0,
 				0,
 				r
-			], L, "trim", void 0, "body");
-			let v = h ? _ : _ + .26;
+			], z, "trim", void 0, "body");
+			let _ = m ? g : g + .26;
 			e([
 				[
+					o,
+					_,
+					i
+				],
+				[
 					f,
-					v,
-					s
-				],
-				[
-					p,
-					v,
-					s
-				],
-				[
-					p,
-					1.3399999999999999,
-					s
+					_,
+					i
 				],
 				[
 					f,
 					1.3399999999999999,
-					s
+					i
+				],
+				[
+					o,
+					1.3399999999999999,
+					i
 				]
 			], [
 				0,
@@ -1280,107 +1341,101 @@ function V(e, t, n, r, i) {
 				r
 			], n, "paint", void 0, "body"), e([
 				[
-					f,
-					1.3399999999999999,
-					s
-				],
-				[
-					p,
-					1.3399999999999999,
-					s
-				],
-				[
-					p,
 					o,
-					s
+					1.3399999999999999,
+					i
 				],
 				[
 					f,
+					1.3399999999999999,
+					i
+				],
+				[
+					f,
+					c,
+					i
+				],
+				[
 					o,
-					s
+					c,
+					i
 				]
 			], [
 				0,
 				0,
 				r
-			], se, "plain", void 0, "body"), e([
+			], le, "plain", void 0, "body"), e([
+				[
+					o,
+					s,
+					a
+				],
+				[
+					o,
+					c,
+					a
+				],
 				[
 					f,
-					a,
-					l
+					c,
+					a
 				],
 				[
 					f,
-					o,
-					l
-				],
-				[
-					p,
-					o,
-					l
-				],
-				[
-					p,
-					a,
-					l
+					s,
+					a
 				]
 			], [
 				0,
 				0,
 				-r
-			], ie, "trim", void 0, "body"), e([
+			], ae, "trim", void 0, "body");
+			let v = (t, n, a, o) => e([
 				[
-					f,
-					o,
-					s
+					t,
+					c,
+					i
 				],
 				[
-					p,
-					o,
-					s
+					n,
+					c,
+					i
 				],
 				[
-					p,
+					n,
 					2.88,
-					s
+					i
 				],
 				[
-					f,
+					t,
 					2.88,
-					s
+					i
 				]
 			], [
 				0,
 				0,
 				r
-			], oe, "glass", void 0, "body"), t([
-				f,
-				(4.52 - .16) * .5,
-				s - r * .015
-			], [
-				.07,
-				1.4,
-				.04
-			], L, "trim", "body");
+			], a, o);
+			v(o, o + .035, z, "trim"), v(o + .035, f - .035, se, "glass"), v(f - .035, f, z, "trim");
 		}
 		t([
 			0,
 			2.96,
-			s - r * .025
+			i - r * .025
 		], [
 			10.52,
 			.18,
 			.06
-		], se, "plain", "body");
-		for (let n of c) t([
+		], le, "plain", "body");
+		for (let n of u) t([
 			n,
 			1.1,
-			s - r * .02
+			i - r * .02
 		], [
 			1.18,
 			.08,
 			.06
-		], L, "trim", "body"), i((t, n, r, i, a) => e(t, n, r, i, a, "body"), {
+		], z, "trim", "body"), o((t, n, r, i, a) => e(t, n, r, i, a, "body"), {
 			x: n,
 			side: r,
 			trackZ: 1.2,
@@ -1397,7 +1452,7 @@ function V(e, t, n, r, i) {
 			.44,
 			.05,
 			.24
-		], L, "trim", "body"), t([
+		], z, "trim", "body"), t([
 			5.46,
 			2.08,
 			r * 1.48
@@ -1405,7 +1460,7 @@ function V(e, t, n, r, i) {
 			.16,
 			.36,
 			.11
-		], L, "trim", "body");
+		], z, "trim", "body");
 	}
 	t([
 		5.36,
@@ -1415,7 +1470,8 @@ function V(e, t, n, r, i) {
 		.22,
 		.34,
 		2.44
-	], L, "trim", "body"), t([
+	], z, "trim", "body");
+	let d = P(e, [
 		5.36,
 		1.06,
 		0
@@ -1423,33 +1479,10 @@ function V(e, t, n, r, i) {
 		.22,
 		.52,
 		2.46
-	], n, "paint", "body"), t([
-		5.38,
-		.88,
-		0
-	], [
-		.22,
-		.12,
-		1.35
-	], L, "trim", "body");
-	for (let e of [-1, 1]) t([
-		5.46,
-		.94,
-		e * .9
-	], [
-		.06,
-		.16,
-		.44
-	], L, "trim", "body"), t([
-		5.48,
-		.92,
-		e * .9
-	], [
-		.04,
-		.08,
-		.38
-	], "#f8f4e8", "headlamp", "body");
-	e([
+	], 0, 1, n, "paint");
+	d.rect(.82, .94, -.675, .675, z, "trim");
+	for (let e of [-1, 1]) d.rect(.86, 1.02, e * .68, e * 1.12, z, "trim"), d.rect(.88, .96, e * .71, e * 1.09, "#f8f4e8", "headlamp", 1), d.rect(.97, 1.007, e * .876, e * 1.079, r, i(e), 1);
+	d.draw(), e([
 		[
 			5.44,
 			1.32,
@@ -1474,7 +1507,7 @@ function V(e, t, n, r, i) {
 		1,
 		.1,
 		0
-	], oe, "glass", void 0, "body");
+	], se, "glass", void 0, "body");
 	for (let t of [-1, 1]) e([
 		[
 			5.44,
@@ -1500,8 +1533,8 @@ function V(e, t, n, r, i) {
 		1,
 		0,
 		0
-	], L, "trim");
-	t([
+	], z, "trim");
+	let f = P(e, [
 		5.26,
 		2.84,
 		0
@@ -1509,16 +1542,9 @@ function V(e, t, n, r, i) {
 		.18,
 		.34,
 		2.34
-	], L, "trim", "body"), t([
-		5.36,
-		2.83,
-		0
-	], [
-		.04,
-		.16,
-		1.56
-	], s, "headlamp", "body");
-	let l = 2.68;
+	], 0, 1, z, "trim");
+	f.rect(2.75, 2.91, -.78, .78, l, "headlamp"), f.draw();
+	let p = 2.68;
 	t([
 		-5.36,
 		.63,
@@ -1527,7 +1553,8 @@ function V(e, t, n, r, i) {
 		.22,
 		.34,
 		2.44
-	], L, "trim", "body"), t([
+	], z, "trim", "body");
+	let m = P(e, [
 		-5.36,
 		1.24,
 		0
@@ -1535,7 +1562,8 @@ function V(e, t, n, r, i) {
 		.22,
 		.88,
 		2.46
-	], n, "paint", "body"), t([
+	], 0, -1, n, "paint");
+	t([
 		-5.36,
 		2.86,
 		0
@@ -1543,7 +1571,9 @@ function V(e, t, n, r, i) {
 		.22,
 		.34,
 		2.36
-	], se, "plain", "body"), e([
+	], le, "plain", "body");
+	let h = N(e);
+	h.skin([
 		[
 			-5.44,
 			1.68,
@@ -1556,64 +1586,54 @@ function V(e, t, n, r, i) {
 		],
 		[
 			-5.44,
-			l,
+			p,
 			-1.12
 		],
 		[
 			-5.44,
-			l,
+			p,
 			1.12
 		]
 	], [
 		-1,
 		0,
 		0
-	], oe, "glass", void 0, "body");
-	for (let e of [-1, 1]) t([
-		-5.46,
-		1.26,
-		e * 1.05
-	], [
-		.06,
-		.68,
-		.22
-	], L, "trim", "body"), t([
-		-5.48,
-		1.1,
-		e * 1.05
-	], [
-		.04,
-		.21,
-		.12
-	], "#b81d2a", "rearPosition"), t([
-		-5.48,
-		1.385,
-		e * 1.05
-	], [
-		.04,
-		.26,
-		.12
-	], "#701824", "brakeLamp");
-	t([
-		-5.453,
-		2.6430000000000002,
-		0
-	], [
-		.032,
-		.057,
-		.45
-	], L, "trim"), t([
-		-5.474,
-		2.6430000000000002,
-		0
-	], [
-		.018,
-		.033,
-		.38
-	], "#701824", "brakeLamp");
+	], se, "glass");
+	let g = (e, t, n, r, i) => {
+		let a = 2.6430000000000002;
+		h.add(i)([
+			[
+				0,
+				a - t,
+				-e
+			],
+			[
+				0,
+				a - t,
+				e
+			],
+			[
+				0,
+				a + t,
+				e
+			],
+			[
+				0,
+				a + t,
+				-e
+			]
+		], [
+			-1,
+			0,
+			0
+		], n, r);
+	};
+	g(.225, .027, z, "trim", 0), g(.19, .016, "#701824", "brakeLamp", 1), h.draw();
+	for (let e of [-1, 1]) m.rect(.92, 1.6, e * .94, e * 1.16, z, "trim"), m.rect(.995, 1.205, e * .99, e * 1.11, "#b81d2a", "rearPosition", 1), m.rect(1.256, 1.515, e * .99, e * 1.11, "#701824", "brakeLamp", 1), m.rect(1.21, 1.248, e * .99, e * 1.11, r, i(e), 1);
+	m.draw();
 }
-function H(e, t, n, r, i) {
-	let a = F(r, 23) > .4 ? z : "#475058";
+function de(e, t, n, a, o) {
+	let s = L(a, 23) > .4 ? ce : "#475058";
 	t([
 		-.25,
 		.82,
@@ -1622,7 +1642,7 @@ function H(e, t, n, r, i) {
 		6.4,
 		.34,
 		1.48
-	], R, "trim", "body"), t([
+	], B, "trim", "body"), t([
 		-2.2,
 		1.1,
 		0
@@ -1638,7 +1658,7 @@ function H(e, t, n, r, i) {
 		1.4,
 		.12,
 		2.36
-	], L, "trim", "body");
+	], z, "trim", "body");
 	for (let e of [-1, 1]) t([
 		-.3,
 		.88,
@@ -1655,7 +1675,7 @@ function H(e, t, n, r, i) {
 		.08,
 		.58,
 		.7
-	], L, "trim", "body"), t([
+	], z, "trim", "body"), t([
 		.2,
 		.88,
 		e * .9
@@ -1663,7 +1683,7 @@ function H(e, t, n, r, i) {
 		.08,
 		.58,
 		.7
-	], L, "trim", "body");
+	], z, "trim", "body");
 	t([
 		1.35,
 		1.56,
@@ -1672,7 +1692,7 @@ function H(e, t, n, r, i) {
 		2.4,
 		.12,
 		2.2
-	], ie, "trim", "body"), t([
+	], ae, "trim", "body"), t([
 		2.35,
 		2.02,
 		0
@@ -1680,7 +1700,7 @@ function H(e, t, n, r, i) {
 		.62,
 		.44,
 		2.15
-	], R, "trim", "body"), t([
+	], B, "trim", "body"), t([
 		2.06,
 		2.26,
 		-.58
@@ -1697,7 +1717,7 @@ function H(e, t, n, r, i) {
 		.46,
 		.16,
 		.5
-	], ae, "trim", "body"), t([
+	], oe, "trim", "body"), t([
 		1.22,
 		2.42,
 		e * .58
@@ -1705,7 +1725,7 @@ function H(e, t, n, r, i) {
 		.14,
 		.66,
 		.48
-	], ae, "trim", "body");
+	], oe, "trim", "body");
 	t([
 		.12,
 		2.32,
@@ -1774,11 +1794,11 @@ function H(e, t, n, r, i) {
 		0
 	], n, "paint", void 0, "body");
 	for (let r of [-1, 1]) {
-		let a = r * 1.22;
+		let i = r * 1.22;
 		t([
 			.74,
 			2.32,
-			a - r * .05
+			i - r * .05
 		], [
 			1.08,
 			2.36,
@@ -1791,7 +1811,7 @@ function H(e, t, n, r, i) {
 			.74,
 			.16,
 			.26
-		], L, "trim", "body"), t([
+		], z, "trim", "body"), t([
 			2,
 			1.16,
 			r * 1.16
@@ -1800,73 +1820,65 @@ function H(e, t, n, r, i) {
 			.12,
 			.22
 		], "#8f989e", "alloy", "body");
-		let o = r < 0 ? "doorFL" : "doorFR";
-		t([
+		let a = r < 0 ? "doorFL" : "doorFR", s = P(e, [
 			2,
-			1.84,
-			a - r * .04
+			1.835,
+			i - r * .04
 		], [
 			1.4,
-			1.06,
+			1.05,
 			.08
-		], n, "paint", o), t([
+		], 2, r, n, "paint", a);
+		s.rect(1.37, 1.59, 2.0725, 2.1275, z, "trim"), s.draw(), t([
 			2,
 			3.32,
-			a - r * .04
+			i - r * .04
 		], [
 			1.4,
 			.16,
 			.08
-		], n, "paint", o), t([
-			1.34,
+		], n, "paint", a), t([
+			1.345,
 			2.8,
-			a - r * .04
+			i - r * .04
 		], [
-			.1,
-			.94,
+			.09,
+			.88,
 			.08
-		], L, "trim", o), t([
-			2.66,
+		], z, "trim", a), t([
+			2.655,
 			2.8,
-			a - r * .04
+			i - r * .04
 		], [
-			.1,
-			.94,
+			.09,
+			.88,
 			.08
-		], L, "trim", o), e([
+		], z, "trim", a), e([
 			[
-				1.38,
+				1.39,
 				2.36,
-				a
+				i
 			],
 			[
-				2.62,
+				2.61,
 				2.36,
-				a
+				i
 			],
 			[
-				2.62,
+				2.61,
 				3.24,
-				a
+				i
 			],
 			[
-				1.38,
+				1.39,
 				3.24,
-				a
+				i
 			]
 		], [
 			0,
 			0,
 			r
-		], oe, "glass", void 0, o), t([
-			1.48,
-			2.1,
-			a + r * .02
-		], [
-			.22,
-			.055,
-			.04
-		], L, "trim", o), t([
+		], se, "glass", void 0, a), t([
 			2.58,
 			2.76,
 			r * 1.38
@@ -1874,7 +1886,7 @@ function H(e, t, n, r, i) {
 			.12,
 			.06,
 			.34
-		], L, "trim", o), t([
+		], z, "trim", a), t([
 			2.62,
 			2.66,
 			r * 1.54
@@ -1882,8 +1894,8 @@ function H(e, t, n, r, i) {
 			.18,
 			.56,
 			.12
-		], L, "trim", o);
-		for (let t of [-2.9, 1.98]) i((t, n, r, i, a) => e(t, n, r, i, a, "body"), {
+		], z, "trim", a);
+		for (let t of [-2.9, 1.98]) o((t, n, r, i, a) => e(t, n, r, i, a, "body"), {
 			x: t,
 			side: r,
 			trackZ: 1.18,
@@ -1893,85 +1905,34 @@ function H(e, t, n, r, i) {
 			spokes: 6
 		}, t > 0);
 	}
-	t([
-		2.98,
-		1.56,
+	let c = P(e, [
+		2.995,
+		1.505,
 		0
 	], [
-		.48,
-		1.56,
-		2.38
-	], n, "paint", "body"), t([
-		3.11,
-		.86,
-		0
-	], [
-		.32,
-		.38,
+		.53,
+		1.67,
 		2.42
-	], L, "trim", "body"), t([
-		3.24,
-		1.72,
-		0
-	], [
-		.06,
-		1.18,
-		1.62
-	], L, "trim", "body");
+	], 0, 1, n, "paint");
+	c.rect(.67, 1.05, -1.21, 1.21, z, "trim"), c.rect(1.13, 2.31, -.81, .81, z, "trim");
 	for (let e = 0; e < 5; e++) {
-		let n = 1.24 + e * .22, r = N(1.36, 1.58, e / 4);
-		t([
-			3.27,
-			n,
-			0
-		], [
-			.05,
-			.065,
-			r
-		], a, "alloy", "body");
+		let t = 1.24 + e * .22, n = I(.68, .79, e / 4);
+		c.rect(t - .0325, t + .0325, -n, n, s, "alloy", 1);
 	}
-	for (let e of [-1, 1]) t([
-		3.24,
-		1,
-		e * .94
-	], [
-		.08,
-		.22,
-		.44
-	], L, "trim", "body"), t([
-		3.27,
-		.98,
-		e * .94
-	], [
-		.04,
-		.11,
-		.38
-	], "#f8f4e8", "headlamp", "body"), t([
-		-3.42,
-		.88,
-		e * .84
-	], [
-		.08,
-		.18,
-		.36
-	], L, "trim"), t([
-		-3.464,
-		.88,
-		e * .924
-	], [
-		.024,
-		.1,
-		.127
-	], "#b81d2a", "rearPosition"), t([
-		-3.464,
-		.88,
-		e * .747
-	], [
-		.024,
-		.1,
-		.155
-	], "#701824", "brakeLamp");
-	e([
+	for (let t of [-1, 1]) {
+		c.rect(.89, 1.11, t * .72, t * 1.16, z, "trim", 1), c.rect(.925, 1.035, t * .75, t * 1.13, "#f8f4e8", "headlamp", 2), c.rect(1.052, 1.092, t * .879, t * 1.112, r, i(t), 2);
+		let n = P(e, [
+			-3.42,
+			.88,
+			t * .84
+		], [
+			.08,
+			.18,
+			.36
+		], 0, -1, z, "trim");
+		n.rect(.83, .93, t * .861, t * .988, "#b81d2a", "rearPosition"), n.rect(.83, .93, t * .67, t * .825, "#701824", "brakeLamp"), n.rect(.939, .968, t * .726, t * .981, r, i(t)), n.draw();
+	}
+	c.draw(), e([
 		[
 			3.16,
 			2.34,
@@ -1996,7 +1957,7 @@ function H(e, t, n, r, i) {
 		1,
 		.25,
 		0
-	], oe, "glass", void 0, "body"), t([
+	], se, "glass", void 0, "body"), t([
 		2.92,
 		3.36,
 		0
@@ -2004,10 +1965,10 @@ function H(e, t, n, r, i) {
 		.32,
 		.16,
 		2.28
-	], L, "trim", "body");
+	], z, "trim", "body");
 }
-function le(e, t, n, r, i) {
-	let a = F(r, 41) > .5 ? "#e5b842" : "#2b5c8f";
+function fe(e, t, n, a, o) {
+	let s = L(a, 41) > .5 ? "#e5b842" : "#2b5c8f";
 	t([
 		0,
 		1.22,
@@ -2024,7 +1985,8 @@ function le(e, t, n, r, i) {
 		.12,
 		2.78,
 		2.52
-	], n, "paint", "body"), t([
+	], n, "paint", "body");
+	let c = P(e, [
 		-.054,
 		3.96,
 		0
@@ -2032,35 +1994,24 @@ function le(e, t, n, r, i) {
 		10.988,
 		.12,
 		2.52
-	], n, "paint", "body");
+	], 0, -1, n, "paint");
+	c.rect(3.929, 3.983, -.205, .205, "#701824", "brakeLamp"), c.draw();
 	for (let r of [-1, 1]) {
-		t([
-			0,
-			2.6,
+		let i = P(e, [
+			-.03,
+			2.575,
 			r * 1.22
 		], [
-			11,
-			2.7,
+			10.94,
+			2.65,
 			.08
-		], n, "paint", "body"), t([
-			0,
-			1.38,
-			r * 1.265
-		], [
-			11.08,
-			.12,
-			.02
-		], a, "plain", "body");
-		for (let e = 0; e < 9; e++) t([
-			-4.8 + e * 1.2,
-			2.6,
-			r * 1.265
-		], [
-			.05,
-			2.66,
-			.02
-		], "#b8bec2", "alloy", "body");
-		t([
+		], 2, r, n, "paint", "body", (e, t) => e === 1 && t > 0 || e === 0 && t > 0);
+		i.rect(-5.5, 5.44, 1.32, 1.44, s, "plain");
+		for (let e = 0; e < 9; e++) {
+			let t = -4.8 + e * 1.2;
+			i.rect(t - .025, t + .025, 1.27, 3.9, "#b8bec2", "alloy", 1);
+		}
+		i.draw(), t([
 			.45,
 			.82,
 			r * 1.18
@@ -2086,7 +2037,7 @@ function le(e, t, n, r, i) {
 			-3.98,
 			-2.76,
 			-1.54
-		]) i((t, n, r, i, a) => e(t, n, r, i, a, "body"), {
+		]) o((t, n, r, i, a) => e(t, n, r, i, a, "body"), {
 			x: t,
 			side: r,
 			trackZ: 1.18,
@@ -2104,7 +2055,7 @@ function le(e, t, n, r, i) {
 		6.5,
 		.4,
 		1.62
-	], R, "trim", "body"), t([
+	], B, "trim", "body"), t([
 		2.6,
 		.56,
 		0
@@ -2121,40 +2072,18 @@ function le(e, t, n, r, i) {
 		.16,
 		2.48
 	], "#aeb5b8", "alloy", "body");
-	for (let e of [-1, 1]) t([
-		-5.68,
-		.92,
-		e * .96
-	], [
-		.08,
-		.2,
-		.46
-	], L, "trim", "body"), t([
-		-5.708,
-		.92,
-		e * 1.061
-	], [
-		.04,
-		.11,
-		.164
-	], "#b81d2a", "rearPosition"), t([
-		-5.708,
-		.92,
-		e * .872
-	], [
-		.04,
-		.11,
-		.176
-	], "#701824", "brakeLamp");
-	t([
-		-5.6,
-		3.956,
-		0
-	], [
-		.05,
-		.054,
-		.41
-	], "#701824", "brakeLamp");
+	for (let t of [-1, 1]) {
+		let n = P(e, [
+			-5.68,
+			.92,
+			t * .96
+		], [
+			.08,
+			.2,
+			.46
+		], 0, -1, z, "trim");
+		n.rect(.865, .975, t * .979, t * 1.143, "#b81d2a", "rearPosition"), n.rect(.865, .975, t * .784, t * .96, "#701824", "brakeLamp"), n.rect(.981, 1.014, t * .84, t * 1.088, r, i(t)), n.draw();
+	}
 	for (let [e, r] of [[-1, "trunk"], [1, "doorRR"]]) t([
 		-5.56,
 		2.58,
@@ -2171,7 +2100,7 @@ function le(e, t, n, r, i) {
 		.04,
 		2.46,
 		.04
-	], z, "alloy", r), t([
+	], ce, "alloy", r), t([
 		-5.61,
 		2.58,
 		e * .92
@@ -2179,22 +2108,22 @@ function le(e, t, n, r, i) {
 		.04,
 		2.46,
 		.04
-	], z, "alloy", r);
+	], ce, "alloy", r);
 }
-function ue(e, t, n, r = !1, i = v) {
-	let a = -2.55, o = 2.16, s = .99, c = .44, l = .92, u = 1.26, d = 2.04, f = 1.67, p = .73, m = .22, h = 1.16, g = .43, _ = [-1.58, 1.62], y = [
+function pe(e, t, n, a = !1, o = b) {
+	let s = -2.55, c = 2.16, l = .99, u = .44, d = .92, f = 1.26, p = 2.04, m = 1.67, h = .73, g = .22, _ = 1.16, v = .43, y = [-1.58, 1.62], x = [
 		0,
 		1,
 		0
-	], b = [
+	], S = [
 		1,
 		0,
 		0
-	], x = [
+	], C = [
 		-1,
 		0,
 		0
-	], S = (e, t, n) => Array.from({ length: n + 1 }, (r, i) => N(e, t, i / n)), C = [
+	], w = (e, t, n) => Array.from({ length: n + 1 }, (r, i) => I(e, t, i / n)), T = [
 		-1,
 		-.97,
 		-.92,
@@ -2211,9 +2140,9 @@ function ue(e, t, n, r = !1, i = v) {
 		.97,
 		1
 	];
-	function w(t, n, r, i, a, o, s, c = e) {
+	function E(t, n, r, i, a, o, s, c = e) {
 		let l = r.map((e) => n.map((a) => {
-			let o = 1e-4, s = t(Math.max(n[0], a - o), e), c = t(Math.min(n[n.length - 1], a + o), e), l = t(a, Math.max(r[0], e - o)), u = t(a, Math.min(r[r.length - 1], e + o)), [d, f, p] = c.map((e, t) => e - s[t]), [m, h, g] = u.map((e, t) => e - l[t]), _ = P([
+			let o = 1e-4, s = t(Math.max(n[0], a - o), e), c = t(Math.min(n[n.length - 1], a + o), e), l = t(a, Math.max(r[0], e - o)), u = t(a, Math.min(r[r.length - 1], e + o)), [d, f, p] = c.map((e, t) => e - s[t]), [m, h, g] = u.map((e, t) => e - l[t]), _ = ie([
 				f * g - p * h,
 				p * m - d * g,
 				d * h - f * m
@@ -2233,46 +2162,46 @@ function ue(e, t, n, r = !1, i = v) {
 			c(n.map((e) => e.position), i, a, o, n.map((e) => e.normal), s);
 		}
 	}
-	let T = (e) => Math.sqrt(Math.max(0, 1 - e * e));
-	function E(e, t) {
-		let n = Math.max(0, (t - u) / .78), r = Math.max(0, (u - t) / .8200000000000001), i = .073 * Math.max(0, 1 - (e - a) / .46) ** 2;
-		return s - .135 * n ** 1.5 - .048 * r ** 2 - i;
+	let D = (e) => Math.sqrt(Math.max(0, 1 - e * e));
+	function O(e, t) {
+		let n = Math.max(0, (t - f) / .78), r = Math.max(0, (f - t) / .8200000000000001), i = .073 * Math.max(0, 1 - (e - s) / .46) ** 2;
+		return l - .135 * n ** 1.5 - .048 * r ** 2 - i;
 	}
-	let D = (e, t) => [
-		N(f + .14 * (1 - e * e), p + .16 * (1 - e * e), t),
-		N(u + .026 * (1 - e * e), d + .13 * T(e), t),
-		N(s, .855, t ** 1.5) * e
-	], k = (e, t) => {
-		let n = 1 - e ** 4, r = N(c, 1.01 + .12 * n, t);
+	let k = (e, t) => [
+		I(m + .14 * (1 - e * e), h + .16 * (1 - e * e), t),
+		I(f + .026 * (1 - e * e), p + .13 * D(e), t),
+		I(l, .855, t ** 1.5) * e
+	], A = (e, t) => {
+		let n = 1 - e ** 4, r = I(u, 1.01 + .12 * n, t);
 		return [
-			o + (.25 + .18 * Math.sin(Math.PI * t * .83)) * n,
+			c + (.25 + .18 * Math.sin(Math.PI * t * .83)) * n,
 			r,
-			E(o, r) * e
+			O(c, r) * e
 		];
-	}, ee = (e, t) => {
-		let n = D(e, 0), r = k(e, 1);
+	}, te = (e, t) => {
+		let n = k(e, 0), r = A(e, 1);
 		return [
-			N(n[0], r[0], t),
-			N(n[1], r[1], t) + .055 * Math.sin(Math.PI * t) * (1 - .3 * e ** 2),
-			N(n[2], r[2], t)
+			I(n[0], r[0], t),
+			I(n[1], r[1], t) + .055 * Math.sin(Math.PI * t) * (1 - .3 * e ** 2),
+			I(n[2], r[2], t)
 		];
-	}, A = M(e, 1), j = M(e);
-	w(ee, C, S(0, 1, 7), y, n, "paint", void 0, A.skin), w(k, C, S(0, 1, 9), b, n, "paint", void 0, j.skin);
-	function te(e) {
-		if (!r) return 0;
+	}, j = N(e, 1), M = N(e);
+	E(te, T, w(0, 1, 7), x, n, "paint", void 0, j.skin), E(A, T, w(0, 1, 9), S, n, "paint", void 0, M.skin);
+	function ne(e) {
+		if (!a) return 0;
 		let t = Math.max(0, Math.min(1, (e + .48) / 1.07));
 		return .34 * (1 - t * t * (3 - 2 * t));
 	}
-	let ne = (e, t) => {
-		let n = D(e, 1), r = N(-2.5629999999999997 + .1 * (1 - e * e), n[0], t);
+	let P = (e, t) => {
+		let n = k(e, 1), r = I(-2.5629999999999997 + .1 * (1 - e * e), n[0], t);
 		return [
 			r,
-			n[1] + te(r),
-			E(r, d) * e
+			n[1] + ne(r),
+			O(r, p) * e
 		];
-	}, F = [
+	}, re = [
 		-2.5629999999999997,
-		a,
+		s,
 		-2.46,
 		-2.37,
 		-2.28,
@@ -2286,50 +2215,50 @@ function ue(e, t, n, r = !1, i = v) {
 		.322,
 		.58
 	];
-	w(ne, C, r ? [
-		...F,
+	E(P, T, a ? [
+		...re,
 		.59,
-		p
-	].map((e) => (e - F[0]) / (p - F[0])) : [
+		h
+	].map((e) => (e - re[0]) / (h - re[0])) : [
 		0,
 		.08,
 		.38,
 		.72,
 		1
-	], y, n, "paint");
-	let I = (e, t) => {
-		let n = ne(e, 0);
+	], x, n, "paint");
+	let L = (e, t) => {
+		let n = P(e, 0);
 		return [
-			N(a, n[0], t),
-			N(2.015, n[1], t),
+			I(s, n[0], t),
+			I(2.015, n[1], t),
 			n[2]
 		];
-	}, ce = M(e);
-	w(I, C, S(0, 1, 5), x, n, "paint", void 0, ce.skin), w(D, C, [0, .072], b, L, "trim"), w(D, C, [.925, 1], b, n, "paint");
-	let B = S(.072, .925, 8);
-	w(D, [
+	}, R = N(e);
+	E(L, T, w(0, 1, 5), C, n, "paint", void 0, R.skin), E(k, T, [0, .072], S, z, "trim"), E(k, T, [.925, 1], S, n, "paint");
+	let V = w(.072, .925, 8);
+	E(k, [
 		-1,
 		-.97,
 		-.92
-	], B, b, n, "paint"), w(D, [
+	], V, S, n, "paint"), E(k, [
 		.92,
 		.97,
 		1
-	], B, b, n, "paint"), w(D, C.slice(2, -2), B, b, oe, "glass"), w(k, C.slice(1, -1), [
+	], V, S, n, "paint"), E(k, T.slice(2, -2), V, S, se, "glass"), E(A, T.slice(1, -1), [
 		.04,
 		.18,
 		.27
-	], b, R, "trim", void 0, j.add(1));
-	let V = (e, t) => k(e * N(.48, .55, t), N(.4, .65, t)), H = S(-1, 1, 8);
-	w(V, H, [
+	], S, B, "trim", void 0, M.add(1));
+	let ue = (e, t) => A(e * I(.48, .55, t), I(.4, .65, t)), H = w(-1, 1, 8);
+	E(ue, H, [
 		0,
 		.5,
 		1
-	], b, L, "trim", void 0, j.add(2)), w(V, H, [.3, .39], b, z, "alloy", void 0, j.add(3)), w(V, H, [.72, .78], b, z, "alloy", void 0, j.add(3)), w(k, [
+	], S, z, "trim", void 0, M.add(2)), E(ue, H, [.3, .39], S, ce, "alloy", void 0, M.add(3)), E(ue, H, [.72, .78], S, ce, "alloy", void 0, M.add(3)), E(A, [
 		-.175,
 		0,
 		.175
-	], [.105, .24], b, se, "plain", void 0, j.add(4)), t([
+	], [.105, .24], S, le, "plain", void 0, M.add(4)), t([
 		-.125,
 		.46,
 		0
@@ -2337,7 +2266,7 @@ function ue(e, t, n, r = !1, i = v) {
 		4.77,
 		.14,
 		1.42
-	], ie, "trim"), t([
+	], ae, "trim"), t([
 		-1.11,
 		.55,
 		0
@@ -2353,21 +2282,21 @@ function ue(e, t, n, r = !1, i = v) {
 		2.78,
 		.035,
 		1.52
-	], ie, "trim");
-	let le = (e) => (t, n) => [
+	], ae, "trim");
+	let de = (e) => (t, n) => [
 		e,
 		n,
-		(E(e, n) - .015) * t
-	], ue = [
+		(O(e, n) - .015) * t
+	], fe = [
 		.56,
 		.78,
 		1.02,
-		u,
+		f,
 		1.54,
 		1.78,
 		2.015
 	];
-	w(le(.095), [-1, 1], ue, x, ie, "trim"), w(le(.165), [-1, 1], ue, b, ie, "trim"), t([
+	E(de(.095), [-1, 1], fe, C, ae, "trim"), E(de(.165), [-1, 1], fe, S, ae, "trim"), t([
 		1.37,
 		1.12,
 		0
@@ -2375,7 +2304,7 @@ function ue(e, t, n, r = !1, i = v) {
 		.39,
 		.19,
 		1.74
-	], R, "trim"), t([
+	], B, "trim"), t([
 		1.15,
 		1.27,
 		-.46
@@ -2383,34 +2312,55 @@ function ue(e, t, n, r = !1, i = v) {
 		.07,
 		.31,
 		.31
-	], L, "trim"), w((e, t) => [
-		a - (.112 + .024 * Math.sin(Math.PI * t)) * (1 - .76 * e ** 4),
-		N(.43 + .05 * e * e, .62, t),
+	], z, "trim"), E((e, t) => [
+		s - (.112 + .024 * Math.sin(Math.PI * t)) * (1 - .76 * e ** 4),
+		I(.43 + .05 * e * e, .62, t),
 		.893 * e
-	], C, [
+	], T, [
 		0,
 		.25,
 		.63,
 		1
-	], x, R, "trim"), t([
-		-2.6079999999999997,
-		2.043,
-		0
+	], C, B, "trim");
+	for (let [e, t, n, r, i] of [[
+		.165,
+		.022,
+		z,
+		"trim",
+		1
 	], [
-		.046,
-		.044,
-		.33
-	], L, "trim"), t([
-		-2.633,
-		2.043,
-		0
-	], [
-		.018,
-		.027,
-		.268
-	], "#701824", "brakeLamp");
-	let de = "#18558a", fe = "#f4ce42";
-	if (r) {
+		.134,
+		.0135,
+		"#701824",
+		"brakeLamp",
+		2
+	]]) {
+		let a = 2.061;
+		R.add(i)([
+			[
+				0,
+				a - t,
+				-e
+			],
+			[
+				0,
+				a - t,
+				e
+			],
+			[
+				0,
+				a + t,
+				e
+			],
+			[
+				0,
+				a + t,
+				-e
+			]
+		], C, n, r);
+	}
+	let pe = "#18558a", me = "#f4ce42";
+	if (a) {
 		t([
 			-.38,
 			2.487,
@@ -2419,7 +2369,7 @@ function ue(e, t, n, r = !1, i = v) {
 			.245,
 			.081,
 			1.18
-		], L, "trim"), re(t, [
+		], z, "trim"), F(t, [
 			-.38,
 			2.538,
 			0
@@ -2435,7 +2385,7 @@ function ue(e, t, n, r = !1, i = v) {
 			.173,
 			.08,
 			1.07
-		], L, "trim"), re(t, [
+		], z, "trim"), F(t, [
 			-2.03,
 			2.541,
 			0
@@ -2443,26 +2393,26 @@ function ue(e, t, n, r = !1, i = v) {
 			.155,
 			.057,
 			1.04
-		], "#428bdd"), w(k, [
+		], "#428bdd"), E(A, [
 			-.42,
 			-.34,
 			-.26
-		], [.54, .605], b, "#2a69be", "warningBlueA", void 0, j.add(6)), w(k, [
+		], [.54, .605], S, "#2a69be", "warningBlueA", void 0, M.add(6)), E(A, [
 			.26,
 			.34,
 			.42
-		], [.54, .605], b, "#2a69be", "warningBlueB", void 0, j.add(6)), O(A.add(), "AMBULANCE", {
+		], [.54, .605], S, "#2a69be", "warningBlueB", void 0, M.add(6)), ee(j.add(), "AMBULANCE", {
 			width: 1.5,
 			height: .22,
-			color: de,
-			outward: y,
-			point: (e, t) => ee(-e / .96, .81 - t / .8)
-		}), O(ce.add(), "AMBULANCE", {
+			color: pe,
+			outward: x,
+			point: (e, t) => te(-e / .96, .81 - t / .8)
+		}), ee(R.add(), "AMBULANCE", {
 			width: 1.42,
 			height: .18,
-			color: de,
-			outward: x,
-			point: (e, t) => I(e / .77, .2 + t / .41)
+			color: pe,
+			outward: C,
+			point: (e, t) => L(e / .77, .2 + t / .41)
 		}), t([
 			-1.26,
 			.66,
@@ -2471,7 +2421,7 @@ function ue(e, t, n, r = !1, i = v) {
 			1.5,
 			.15,
 			.4
-		], z, "alloy");
+		], ce, "alloy");
 		for (let e of [-1.88, -.67]) t([
 			e,
 			.79,
@@ -2480,7 +2430,7 @@ function ue(e, t, n, r = !1, i = v) {
 			.07,
 			.29,
 			.42
-		], z, "alloy");
+		], ce, "alloy");
 		t([
 			-1.26,
 			.944,
@@ -2489,7 +2439,7 @@ function ue(e, t, n, r = !1, i = v) {
 			1.96,
 			.063,
 			.57
-		], z, "alloy"), t([
+		], ce, "alloy"), t([
 			-1.29,
 			1.014,
 			-.31
@@ -2513,7 +2463,7 @@ function ue(e, t, n, r = !1, i = v) {
 			.12,
 			.026,
 			.52
-		], R, "trim"), t([
+		], B, "trim"), t([
 			-.94,
 			1.14,
 			.67
@@ -2530,7 +2480,7 @@ function ue(e, t, n, r = !1, i = v) {
 			.22,
 			.037,
 			.031
-		], R, "trim");
+		], B, "trim");
 		t([
 			-1.96,
 			.9,
@@ -2549,62 +2499,64 @@ function ue(e, t, n, r = !1, i = v) {
 			.1
 		], "#397b87", "plain");
 	}
-	for (let s of [-1, 1]) {
-		let v = s < 0 ? "doorFL" : "doorFR", y = s < 0 ? "trunk" : "doorRR", C = [
+	for (let l of [-1, 1]) {
+		let b = l < 0 ? "doorFL" : "doorFR", x = l < 0 ? "trunk" : "doorRR", T = [
 			0,
 			0,
-			s
-		], T = (e, t, n = 0) => [
+			l
+		], D = N(e, 2), j = (e, t, n = 0) => [
 			e,
 			t,
-			s * (E(e, t) + n)
-		], A = (e, t) => {
-			if (e !== a) return S(e, t, Math.ceil((t - e) / .23));
+			l * (O(e, t) + n)
+		], P = (e, t) => {
+			if (e !== s) return w(e, t, Math.ceil((t - e) / .23));
 			let n = -2.09;
-			return [...S(a, n, 5), ...S(n, t, Math.ceil((t - n) / .23)).slice(1)];
-		}, M = (e, t, r, i, a) => w(T, A(e, t), S(r, i, 5), C, n, "paint", a);
-		M(a, .208, l, u), w(T, A(a, .208), S(u, d, 8), C, n, "paint"), e([
+			return [...w(s, n, 5), ...w(n, t, Math.ceil((t - n) / .23)).slice(1)];
+		}, F = (e, t, r, i, a) => E(j, P(e, t), w(r, i, 5), T, n, "paint", a, D.skin);
+		F(s, .208, d, f), E(j, P(s, .208), w(f, p, 8), T, n, "paint", void 0, D.skin), e([
 			[
-				a,
+				s,
 				.58,
-				s * .855
+				l * .855
 			],
 			[
 				.135,
 				.58,
-				s * .91
+				l * .91
 			],
 			[
 				.135,
 				2.01,
-				s * .78
+				l * .78
 			],
 			[
-				a,
+				s,
 				2.01,
-				s * .77
+				l * .77
 			]
 		], [
 			0,
 			0,
-			-s
-		], ie, "trim"), w((e, t) => [
-			a,
+			-l
+		], ae, "trim");
+		let ie = (e, t) => [
+			s,
 			t,
-			s * N(.765, E(a, t), e)
-		], [
+			l * I(.765, O(s, t), e)
+		], L = N(e);
+		E(ie, [
 			0,
 			.5,
 			1
 		], [
 			.62,
 			.9,
-			u,
+			f,
 			1.56,
 			1.82,
-			d
-		], x, n, "paint"), M(m, h, l, u, v), M(1.172, f, l, u);
-		let ne = (e, t) => T(N(m, N(h, .718, t), e), N(u, d, t)), re = [
+			p
+		], C, n, "paint", void 0, L.skin), F(g, _, d, f, b), F(1.172, m, d, f);
+		let R = (e, t) => j(I(g, I(_, .718, t), e), I(f, p, t)), ce = [
 			0,
 			.055,
 			.27,
@@ -2612,125 +2564,163 @@ function ue(e, t, n, r = !1, i = v) {
 			.73,
 			.93,
 			1
-		], P = S(.065, .92, 7);
-		w(ne, re, [0, .065], C, L, "trim", v), w(ne, re, [.92, 1], C, n, "paint", v), w(ne, [0, .055], P, C, L, "trim", v), w(ne, [.93, 1], P, C, L, "trim", v), w(ne, re.slice(1, -1), P, C, oe, "glass", v), w((e, t) => T(N(N(1.172, p, t), D(s, t)[0], e), N(u, d, t)), [
+		], le = w(.065, .92, 7);
+		E(R, ce, [0, .065], T, z, "trim", b), E(R, ce, [.92, 1], T, n, "paint", b), E(R, [0, .055], le, T, z, "trim", b), E(R, [.93, 1], le, T, z, "trim", b), E(R, ce.slice(1, -1), le, T, se, "glass", b), E((e, t) => j(I(I(1.172, h, t), k(l, t)[0], e), I(f, p, t)), [
 			0,
 			.5,
 			1
-		], S(0, .999, 9), C, n, "paint");
-		let I = a;
-		for (let t of _) {
-			M(I, t - g, c, l);
+		], w(0, .999, 9), T, n, "paint");
+		let V = s;
+		for (let t of y) {
+			F(V, t - v, u, d);
 			let r = (e, n) => {
-				let r = t + g * Math.cos(e), i = c + .36 * Math.sin(e);
-				return T(r, N(i, l, n), .015 * Math.sin(Math.PI * n) * Math.sin(e));
-			}, a = S(0, Math.PI, 18);
-			w(r, a, [
+				let r = t + v * Math.cos(e), i = u + .36 * Math.sin(e);
+				return j(r, I(i, d, n), .015 * Math.sin(Math.PI * n) * Math.sin(e));
+			}, i = w(0, Math.PI, 18);
+			E(r, i, [
 				0,
 				.13,
 				.22
-			], C, L, "trim"), w(r, a, [
+			], T, z, "trim"), E(r, i, [
 				.22,
 				.38,
 				.6,
 				.8,
 				1
-			], C, n, "paint"), i(e, {
+			], T, n, "paint", void 0, D.skin), o(e, {
 				x: t,
-				side: s,
+				side: l,
 				trackZ: .953,
 				radius: .35,
 				width: .215,
 				segments: 22
-			}, t > 0), I = t + g;
+			}, t > 0), V = t + v;
 		}
-		M(I, o, c, l), w((e, t) => {
-			let n = ee(s, e), r = Math.abs(n[2]) - E(n[0], n[1]);
-			return T(n[0], N(l, n[1], t), r * t);
-		}, S(0, 1, 7), S(0, 1, 6), C, n, "paint"), w((e, t) => T(e, N(.51, .62, t), .017 + .008 * Math.sin(Math.PI * t)), S(-1.12, 1.17, 12), [
-			0,
-			.3,
-			.68,
-			1
-		], C, R, "trim"), w((e, t) => T(e, N(1.13, 1.155, t), .008), S(-2.27, .04, 12), [0, 1], C, R, "trim"), t([
+		F(V, c, u, d), E((e, t) => {
+			let n = te(l, e), r = Math.abs(n[2]) - O(n[0], n[1]);
+			return j(n[0], I(d, n[1], t), r * t);
+		}, w(0, 1, 7), w(0, 1, 6), T, n, "paint");
+		let ue = (e, t, n, r, i, a, o = 0) => D.add(o)([
+			[
+				e,
+				n,
+				0
+			],
+			[
+				t,
+				n,
+				0
+			],
+			[
+				t,
+				r,
+				0
+			],
+			[
+				e,
+				r,
+				0
+			]
+		], T, i, a);
+		ue(-1.12, 1.17, .51, .62, B, "trim"), a || ue(-2.27, .04, 1.13, 1.155, B, "trim"), t([
 			-.09,
 			1.18,
-			s * .994
+			l * .994
 		], [
 			.13,
 			.035,
 			.036
-		], L, "trim"), t([
+		], z, "trim"), t([
 			.46,
 			1.18,
-			s * .994
+			l * .994
 		], [
 			.14,
 			.04,
 			.039
-		], L, "trim", v), t([
+		], z, "trim", b), t([
 			1.03,
 			1.33,
-			s * 1.018
+			l * 1.018
 		], [
 			.12,
 			.05,
 			.14
-		], L, "trim", v);
-		let z = (e, t) => [
+		], z, "trim", b);
+		let H = (e, t) => [
 			1.045 + .115 * Math.cos(e) * Math.cos(t),
 			1.365 + .076 * Math.sin(t),
-			s * (1.113 + .078 * Math.sin(e) * Math.cos(t))
+			l * (1.113 + .078 * Math.sin(e) * Math.cos(t))
 		];
-		w(z, S(0, Math.PI, 10), S(-1.55, 1.55, 8), C, L, "trim", v), w(z, S(Math.PI, 2 * Math.PI, 10), S(-1.55, 1.55, 8), [
+		E(H, w(0, Math.PI, 10), w(-1.55, 1.55, 8), T, z, "trim", b), E(H, w(Math.PI, 2 * Math.PI, 10), w(-1.55, 1.55, 8), [
 			0,
 			0,
-			-s
-		], L, "trim", v), t([
+			-l
+		], z, "trim", b), t([
 			1.08,
 			.83,
-			s * .48
+			l * .48
 		], [
 			.4,
 			.16,
 			.45
-		], ae, "trim"), t([
+		], oe, "trim"), t([
 			.9,
 			1.1,
-			s * .48
+			l * .48
 		], [
 			.11,
 			.52,
 			.42
-		], ae, "trim");
-		let se = (e) => (t, n) => {
-			let r = N(.7, .75, t) + e, i = N(.84, .92, t) - e, a = s * N(.56 + e, .94 - e, t);
-			return k(a, N(r, i, n));
+		], oe, "trim");
+		let de = (e) => (t, n) => {
+			let r = I(.7, .75, t) + e, i = I(.84, .92, t) - e, a = l * I(.56 + e, .94 - e, t);
+			return A(a, I(r, i, n));
 		};
-		w(se(0), S(0, 1, 5), [
+		E(de(0), w(0, 1, 5), [
 			0,
 			.5,
 			1
-		], b, L, "trim", void 0, j.add(4)), w(se(.03), S(0, 1, 5), [
+		], S, z, "trim", void 0, M.add(4));
+		let fe = M.add(5);
+		E(de(.03), w(0, .66, 4), [
 			0,
 			.5,
 			1
-		], b, "#f8f4e8", "headlamp", void 0, j.add(5));
-		let ce = (e, t) => {
-			let n = E(a, N(.88, 1.61, t));
+		], S, "#f8f4e8", "headlamp", void 0, fe), E(de(.03), [
+			.7,
+			.85,
+			1
+		], [
+			0,
+			.5,
+			1
+		], S, r, i(l), void 0, fe);
+		let he = (e, t) => {
+			let n = O(s, I(.88, 1.61, t));
 			return [
 				-2.565 - .018 * Math.sin(Math.PI * e),
-				N(.88, 1.61, t),
-				s * (n - N(.076, .014, e))
+				I(.88, 1.61, t),
+				l * (n - I(.076, .014, e))
 			];
 		};
-		w(ce, S(0, 1, 4), S(0, .45, 4), x, "#b81d2a", "rearPosition"), w(ce, S(0, 1, 4), S(.52, 1, 4), x, "#701824", "brakeLamp");
-		let B = (e, t) => [
+		E(he, [0, 1], [
+			0,
+			.53,
+			1
+		], C, z, "trim", void 0, L.add());
+		let ge = L.add(1);
+		E(he, [0, 1], [0, .45], C, "#b81d2a", "rearPosition", void 0, ge), E(he, [0, 1], [
+			.52,
+			.76,
+			1
+		], C, "#701824", "brakeLamp", void 0, ge), E(he, [0, 1], [.46, .51], C, r, i(l), void 0, ge), L.draw();
+		let _e = (e, t) => [
 			-2.569 - .041 * Math.sin(Math.PI * e) * Math.sin(Math.PI * t),
-			N(.62, 2.004, t),
-			s * N(.007, Math.min(N(.853, .767, t ** 1.4), E(a, N(.62, 2.004, t)) - .086), e)
+			I(.62, 2.004, t),
+			l * I(.007, Math.min(I(.853, .767, t ** 1.4), O(s, I(.62, 2.004, t)) - .086), e)
 		];
-		if (r) {
+		if (a) {
 			let e = [
 				0,
 				.19,
@@ -2748,87 +2738,77 @@ function ue(e, t, n, r = !1, i = v) {
 				1
 			];
 			for (let t = 1; t < e.length; t++) {
-				let r = e[t - 1], i = e[t], a = (e) => .13 * Math.min(.9, Math.max(.1, e)), o = (e, t) => B(e, N(r === 0 ? 0 : r + a(e), i === 1 ? 1 : i + a(e), t)), s = t % 3 == 2 ? fe : t % 3 == 0 ? "#d94e39" : n, c = r === 0 || i === 1 ? [
+				let r = e[t - 1], i = e[t], a = (e) => .13 * Math.min(.9, Math.max(.1, e)), o = (e, t) => _e(e, I(r === 0 ? 0 : r + a(e), i === 1 ? 1 : i + a(e), t)), s = t % 3 == 2 ? me : t % 3 == 0 ? "#d94e39" : n, c = r === 0 || i === 1 ? [
 					0,
 					.5,
 					1
 				] : [0, 1];
-				w(o, [0, .1], c, x, n, "paint", y), w(o, S(.1, .9, 8), c, x, s, s === n ? "paint" : "plain", y), w(o, [.9, 1], c, x, n, "paint", y);
+				E(o, [0, .1], c, C, n, "paint", x), E(o, w(.1, .9, 8), c, C, s, s === n ? "paint" : "plain", x), E(o, [.9, 1], c, C, n, "paint", x);
 			}
-		} else w(B, S(0, 1, 10), S(0, 1, 12), x, n, "paint", y);
-		let V = (e, t) => {
-			let n = B(e, t);
+		} else E(_e, w(0, 1, 10), w(0, 1, 12), C, n, "paint", x);
+		let ve = (e, t) => {
+			let n = _e(e, t);
 			return n[0] = -2.5229999999999997, n;
 		};
-		w(V, S(0, 1, 5), S(0, 1, 7), b, n, "paint", y);
+		E(ve, w(0, 1, 5), w(0, 1, 7), S, n, "paint", x);
 		for (let t of [0, 1]) e([
-			B(t, 0),
-			B(t, 1),
-			V(t, 1),
-			V(t, 0)
+			_e(t, 0),
+			_e(t, 1),
+			ve(t, 1),
+			ve(t, 0)
 		], [
 			0,
 			0,
-			t === 0 ? -s : s
-		], n, "paint", void 0, y);
+			t === 0 ? -l : l
+		], n, "paint", void 0, x);
 		for (let t of [0, 1]) e([
-			B(0, t),
-			B(1, t),
-			V(1, t),
-			V(0, t)
+			_e(0, t),
+			_e(1, t),
+			ve(1, t),
+			ve(0, t)
 		], [
 			0,
 			t === 0 ? -1 : 1,
 			0
-		], n, "paint", void 0, y);
+		], n, "paint", void 0, x);
 		if (t([
 			-2.598,
 			1.02,
-			s * .145
+			l * .145
 		], [
 			.033,
 			.048,
 			.137
-		], L, "trim", y), r) {
-			w((e, t) => [
+		], z, "trim", x), a) {
+			E((e, t) => [
 				e,
-				d + t * te(e),
-				s * E(e, d)
-			], F, [
+				p + t * ne(e),
+				l * O(e, p)
+			], re, [
 				0,
 				.4,
 				1
-			], C, n, "paint");
-			for (let [e, t, n] of [[
-				-2.46,
-				.18,
-				"body"
-			], [
-				.238,
-				1.145,
-				v
-			]]) {
-				let r = (e, t) => T(e, t, .009);
-				w(r, S(e, t, 14), [1.01, 1.13], C, fe, "plain", n), w(r, S(e, t, 14), [1.13, 1.177], C, de, "plain", n);
-			}
-			let t = (e, t, n) => T(-1.94 + Math.cos(e) * t - Math.sin(e) * n, 1.555 + Math.sin(e) * t + Math.cos(e) * n, .011), r = S(0, 2 * Math.PI, 6).slice(0, -1), i = .046, a = i * Math.sqrt(3);
-			e(r.map((e) => t(e, a, -.046)), C, de, "plain");
-			for (let n of r) e([
-				t(n, a, -.046),
-				t(n, .215, -.046),
-				t(n, .215, i),
-				t(n, a, i)
-			], C, de, "plain");
-			O(e, "AMBULANCE", {
+			], T, n, "paint");
+			for (let [e, t] of [[-2.46, .18], [.238, 1.145]]) ue(e, t, 1.01, 1.13, me, "plain"), ue(e, t, 1.13, 1.177, pe, "plain");
+			let e = (e, t, n) => j(-1.94 + Math.cos(e) * t - Math.sin(e) * n, 1.555 + Math.sin(e) * t + Math.cos(e) * n), t = w(0, 2 * Math.PI, 6).slice(0, -1), r = .046, i = r * Math.sqrt(3), a = D.add();
+			a(t.map((t) => e(t, i, -.046)), T, pe, "plain");
+			for (let n of t) a([
+				e(n, i, -.046),
+				e(n, .215, -.046),
+				e(n, .215, r),
+				e(n, i, r)
+			], T, pe, "plain");
+			ee(a, "AMBULANCE", {
 				width: 1.6,
 				height: .23,
-				color: de,
-				outward: C,
-				point: (e, t) => T(-.8 + s * e, 1.439 + t, .014)
+				color: pe,
+				outward: T,
+				point: (e, t) => j(-.8 + l * e, 1.439 + t)
 			});
 		}
+		D.draw();
 	}
-	j.draw(), A.draw(), ce.draw(), t([
+	M.draw(), j.draw(), R.draw(), t([
 		-2.589,
 		.76,
 		-.3
@@ -2836,17 +2816,17 @@ function ue(e, t, n, r = !1, i = v) {
 		.024,
 		.09,
 		.28
-	], se, "plain", "trunk");
+	], le, "plain", "trunk");
 }
-function de(e, t, n, r, i = v) {
-	let a = ce(e, t);
-	return l(a, B(e), (n, r) => {
-		e === "bus" ? V(n, r, a, t, i) : e === "tractor" ? H(n, r, a, t, i) : e === "van" ? ue(n, r, a, !1, i) : le(n, r, a, t, i);
+function me(e, t, n, r, i = b) {
+	let a = V(e, t);
+	return d(a, ue(e), (n, r) => {
+		e === "bus" ? H(n, r, a, t, i) : e === "tractor" ? de(n, r, a, t, i) : e === "van" ? pe(n, r, a, !1, i) : fe(n, r, a, t, i);
 	}, n, r);
 }
 //#endregion
 //#region src/vehicles/maritimeShape.ts
-var fe = (e) => {
+var he = (e) => {
 	let t = Math.hypot(...e) || 1;
 	return [
 		e[0] / t,
@@ -2854,29 +2834,34 @@ var fe = (e) => {
 		e[2] / t
 	];
 };
-function pe(e, t) {
+function ge(e, t) {
 	let n = Math.imul(e | 0, 374761393) + Math.imul(t | 0, 668265263) | 0;
 	return n = Math.imul(n ^ n >>> 13, 1274126177), ((n ^ n >>> 16) >>> 0) / 4294967296;
 }
-var me = [
+var _e = [
 	"#205d78",
 	"#1e3d59",
 	"#a33c34",
 	"#2c6b58",
 	"#d68c2d"
-], he = [
+], ve = [
 	"#1e4f73",
 	"#247f7e",
 	"#9e3636",
 	"#29425c",
 	"#c9852e"
-], ge = [
+], ye = [
 	"#243d54",
 	"#2d4c3e",
 	"#4a332d",
 	"#2c343d",
 	"#1e4b66"
-], _e = [
+], be = [
+	"#713d36",
+	"#344d56",
+	"#774237",
+	"#354e45"
+], xe = [
 	"#c24034",
 	"#2b5e8f",
 	"#d68d2e",
@@ -2884,12 +2869,12 @@ var me = [
 	"#6b4c3b",
 	"#455869",
 	"#b8553b"
-], U = "#edece4", ve = "#8f2c28", ye = "#9b744d", be = "#6c767d", xe = "#171c22", W = "#c8d0d4", Se = "#1d2c36", Ce = "#d9d4c7";
-function we(e, t) {
-	let n = e === "bayBoat" ? me : e === "touristShip" ? he : ge;
-	return t === 1 ? n[0] : n[Math.floor(pe(t, e.charCodeAt(0) * 43) * n.length)];
+], U = "#edece4", Se = "#8f2c28", Ce = "#9b744d", we = "#6c767d", Te = "#171c22", W = "#c8d0d4", G = "#1d2c36", Ee = "#d9d4c7";
+function De(e, t) {
+	let n = e === "bayBoat" ? _e : e === "touristShip" ? ve : e === "tanker" ? be : ye;
+	return t === 1 ? n[0] : n[Math.floor(ge(t, e.charCodeAt(0) * 43) * n.length)];
 }
-function Te(e, t, n, r, i, a = "plain", o = "paint") {
+function Oe(e, t, n, r, i, a = "plain", o = "paint") {
 	for (let s = 1; s < t.length; s++) {
 		let c = t[s - 1], l = t[s];
 		for (let t of [-1, 1]) e([
@@ -3002,8 +2987,8 @@ function Te(e, t, n, r, i, a = "plain", o = "paint") {
 		0
 	], r, o);
 }
-function Ee(e, t, n) {
-	Te(e, [
+function ke(e, t, n) {
+	Oe(e, [
 		[
 			-4.6,
 			.05,
@@ -3052,7 +3037,7 @@ function Ee(e, t, n) {
 			.04,
 			.06
 		]
-	], U, n, ye, "plain", "paint"), t([
+	], U, n, Ce, "plain", "paint"), t([
 		-4.85,
 		.56,
 		0
@@ -3069,7 +3054,7 @@ function Ee(e, t, n) {
 		.52,
 		.72,
 		.34
-	], xe, "trim"), t([
+	], Te, "trim"), t([
 		-5.12,
 		.38,
 		e * .48
@@ -3109,7 +3094,7 @@ function Ee(e, t, n) {
 		2.8,
 		.36,
 		.48
-	], Ce, "plain"), t([
+	], Ee, "plain"), t([
 		-2.4,
 		1.72,
 		e * 1.24
@@ -3117,7 +3102,7 @@ function Ee(e, t, n) {
 		2.8,
 		.28,
 		.1
-	], Ce, "plain");
+	], Ee, "plain");
 	t([
 		.9,
 		1.65,
@@ -3184,7 +3169,7 @@ function Ee(e, t, n) {
 		0,
 		0,
 		n
-	], Se, "glass");
+	], G, "glass");
 	e([
 		[
 			1.92,
@@ -3210,7 +3195,7 @@ function Ee(e, t, n) {
 		1,
 		.45,
 		0
-	], Se, "glass"), t([
+	], G, "glass"), t([
 		.85,
 		2.98,
 		0
@@ -3244,8 +3229,8 @@ function Ee(e, t, n) {
 		.08
 	], "#2ad66a", "headlamp");
 }
-function De(e, t, n) {
-	Te(e, [
+function Ae(e, t, n) {
+	Oe(e, [
 		[
 			-12.6,
 			0,
@@ -3294,7 +3279,7 @@ function De(e, t, n) {
 			.1,
 			.16
 		]
-	], ve, U, ye, "plain", "plain");
+	], Se, U, Ce, "plain", "plain");
 	for (let e of [-1, 1]) t([
 		-1.8,
 		1.95,
@@ -3312,7 +3297,7 @@ function De(e, t, n) {
 		17.8,
 		.16,
 		6.2
-	], be, "plain"), t([
+	], we, "plain"), t([
 		-1.8,
 		4.95,
 		0
@@ -3331,7 +3316,7 @@ function De(e, t, n) {
 			.75,
 			.55,
 			1.55
-		], Ce, "plain");
+		], Ee, "plain");
 	}
 	for (let n of [-1, 1]) {
 		e([
@@ -3359,7 +3344,7 @@ function De(e, t, n) {
 			0,
 			0,
 			n
-		], Se, "glass"), t([
+		], G, "glass"), t([
 			-1.8,
 			2.84,
 			n * 3.06
@@ -3376,7 +3361,7 @@ function De(e, t, n) {
 			.14,
 			1.72,
 			.08
-		], xe, "trim");
+		], Te, "trim");
 		t([
 			-3.6,
 			5.58,
@@ -3484,7 +3469,7 @@ function De(e, t, n) {
 		1,
 		.3,
 		0
-	], Se, "glass");
+	], G, "glass");
 	for (let t of [-1, 1]) e([
 		[
 			2.2,
@@ -3510,7 +3495,7 @@ function De(e, t, n) {
 		0,
 		0,
 		t
-	], Se, "glass");
+	], G, "glass");
 	t([
 		1.8,
 		7.65,
@@ -3527,7 +3512,7 @@ function De(e, t, n) {
 		1.7,
 		.25,
 		1.05
-	], xe, "trim"), t([
+	], Te, "trim"), t([
 		4.8,
 		7.9,
 		0
@@ -3553,8 +3538,8 @@ function De(e, t, n) {
 		.18
 	], "#f8f4e8", "headlamp");
 }
-function Oe(e, t, n, r) {
-	Te(e, [
+function je(e, t, n, r) {
+	Oe(e, [
 		[
 			-18.8,
 			0,
@@ -3603,7 +3588,7 @@ function Oe(e, t, n, r) {
 			.14,
 			.24
 		]
-	], ve, n, be, "plain", "paint");
+	], Se, n, we, "plain", "paint");
 	for (let e of [-1, 1]) t([
 		-1.8,
 		3.72,
@@ -3621,7 +3606,7 @@ function Oe(e, t, n, r) {
 		4.2,
 		.55,
 		4.6
-	], be, "plain"), t([
+	], we, "plain"), t([
 		16.8,
 		4.55,
 		0
@@ -3629,14 +3614,14 @@ function Oe(e, t, n, r) {
 		1.1,
 		.45,
 		1.8
-	], xe, "trim");
+	], Te, "trim");
 	let i = 7;
 	for (let e = 0; e < 3; e++) {
 		let n = -6.8 + e * 6.4;
 		for (let e = -1; e <= 1; e++) {
-			let a = e * 2.56, o = pe(r, i++) > .35 ? 3 : 2;
+			let a = e * 2.56, o = ge(r, i++) > .35 ? 3 : 2;
 			for (let e = 0; e < o; e++) {
-				let o = 4.62 + e * 2.48, s = _e[Math.floor(pe(r, i++) * _e.length)];
+				let o = 4.62 + e * 2.48, s = xe[Math.floor(ge(r, i++) * xe.length)];
 				t([
 					n,
 					o,
@@ -3723,7 +3708,7 @@ function Oe(e, t, n, r) {
 		1,
 		0,
 		0
-	], Se, "glass");
+	], G, "glass");
 	for (let n of [-1, 1]) e([
 		[
 			-16.4,
@@ -3749,7 +3734,7 @@ function Oe(e, t, n, r) {
 		0,
 		0,
 		n
-	], Se, "glass"), t([
+	], G, "glass"), t([
 		-14.8,
 		5.4,
 		n * 4.55
@@ -3774,7 +3759,7 @@ function Oe(e, t, n, r) {
 		2,
 		.45,
 		1.5
-	], xe, "trim"), t([
+	], Te, "trim"), t([
 		-13.8,
 		12.2,
 		0
@@ -3800,15 +3785,306 @@ function Oe(e, t, n, r) {
 		.22
 	], "#f8f4e8", "headlamp");
 }
-function ke(e, t, n, r) {
-	let i = we(e, t), o = () => ({
+function Me(e, t, n) {
+	Oe(e, [
+		[
+			-41,
+			.9,
+			2.85,
+			6.05,
+			5.4,
+			6.5
+		],
+		[
+			-37,
+			.3,
+			2.7,
+			5.85,
+			6.25,
+			7
+		],
+		[
+			-25,
+			0,
+			2.7,
+			5.8,
+			6.8,
+			7.25
+		],
+		[
+			20,
+			0,
+			2.7,
+			5.8,
+			6.8,
+			7.25
+		],
+		[
+			32,
+			.35,
+			2.8,
+			6.12,
+			4.9,
+			5.8
+		],
+		[
+			39,
+			.95,
+			3.35,
+			6.65,
+			2.45,
+			3.4
+		],
+		[
+			43,
+			2.2,
+			4,
+			7.1,
+			.19,
+			.24
+		]
+	], Se, n, "#52625a");
+	for (let e of [
+		-2.4,
+		-.75,
+		.75,
+		2.4
+	]) {
+		t([
+			-.8,
+			6.18,
+			e
+		], [
+			52,
+			.27,
+			.31
+		], Math.abs(e) > 2 ? "#b9a67c" : "#b5bfc2", "alloy");
+		for (let n of [
+			-23,
+			-10,
+			3,
+			16,
+			24
+		]) t([
+			n,
+			5.99,
+			e
+		], [
+			.42,
+			.38,
+			.52
+		], "#66746d", "plain");
+	}
+	for (let e of [-5, 5]) {
+		for (let n of [
+			-19,
+			-10,
+			-1,
+			8,
+			17
+		]) t([
+			n,
+			6.02,
+			e
+		], [
+			1.35,
+			.46,
+			1.05
+		], "#a4a69e", "plain");
+		t([
+			5.4,
+			6.13,
+			e * .88
+		], [
+			3.05,
+			.66,
+			3.15
+		], "#856441", "plain"), t([
+			3.8,
+			6.66,
+			e * .94
+		], [
+			.37,
+			.9,
+			.45
+		], W, "alloy"), t([
+			-.5,
+			5.98,
+			e * 1.39
+		], [
+			56,
+			.32,
+			.15
+		], U, "plain");
+	}
+	t([
+		-32.1,
+		8.3,
+		0
+	], [
+		9.4,
+		4.9,
+		10.1
+	], U, "plain"), t([
+		-31.6,
+		11.6,
+		0
+	], [
+		7,
+		1.7,
+		10.9
+	], U, "plain");
+	let [r, i, a, o, s] = [
+		-35.2,
+		-28.15,
+		12.45,
+		13.45,
+		5.5
+	];
+	e([
+		[
+			i,
+			a,
+			-s
+		],
+		[
+			i,
+			a,
+			s
+		],
+		[
+			i,
+			o,
+			s
+		],
+		[
+			i,
+			o,
+			-s
+		]
+	], [
+		1,
+		0,
+		0
+	], G, "glass"), e([
+		[
+			r,
+			a,
+			-s
+		],
+		[
+			r,
+			a,
+			s
+		],
+		[
+			r,
+			o,
+			s
+		],
+		[
+			r,
+			o,
+			-s
+		]
+	], [
+		-1,
+		0,
+		0
+	], U, "plain");
+	for (let n of [-1, 1]) e([
+		[
+			r,
+			a,
+			n * s
+		],
+		[
+			i,
+			a,
+			n * s
+		],
+		[
+			i,
+			o,
+			n * s
+		],
+		[
+			r,
+			o,
+			n * s
+		]
+	], [
+		0,
+		0,
+		n
+	], G, "glass"), t([
+		-35.4,
+		8.15,
+		n * 5.3
+	], [
+		3.9,
+		1.18,
+		1.34
+	], "#d27237", "plain");
+	t([
+		-31.675,
+		13.56,
+		0
+	], [
+		7.28,
+		.22,
+		11.21
+	], U, "plain"), t([
+		-37.6,
+		13.4,
+		0
+	], [
+		2.4,
+		3.4,
+		2.15
+	], n, "paint"), t([
+		-37.6,
+		15.15,
+		0
+	], [
+		2.18,
+		.34,
+		1.98
+	], Te, "trim"), t([
+		-31.1,
+		15,
+		0
+	], [
+		.24,
+		2.9,
+		.24
+	], W, "alloy"), t([
+		-31.1,
+		16.02,
+		0
+	], [
+		.21,
+		.14,
+		3.1
+	], W, "alloy"), t([
+		36.3,
+		6.65,
+		0
+	], [
+		2,
+		.64,
+		2.6
+	], "#626e6b", "plain");
+}
+function Ne(e, t, n, r) {
+	let i = De(e, t), a = () => ({
 		positions: [],
 		normals: [],
 		uvs: [],
 		colors: [],
 		indices: [],
 		skipTangentGeneration: !0
-	}), s = o(), c = o(), l = o();
+	}), o = a(), c = a(), l = a();
 	function u(e, t, n, r, i) {
 		e.positions.push(t[0], t[1], t[2]), e.normals.push(n[0], n[1], n[2]), e.uvs.push(i, .5), e.colors.push(r[0], r[1], r[2], 1);
 	}
@@ -3820,12 +4096,12 @@ function ke(e, t, n, r) {
 			mesh: c,
 			layer: "paint"
 		} : {
-			mesh: s,
+			mesh: o,
 			layer: "details"
 		};
 	}
-	let f = (e, t, r, i = "plain", o) => {
-		let [s, c, l] = e, f = c.map((e, t) => e - s[t]), p = l.map((e, t) => e - s[t]), m = [
+	let f = (e, t, r, i = "plain", a) => {
+		let [o, c, l] = e, f = c.map((e, t) => e - o[t]), p = l.map((e, t) => e - o[t]), m = [
 			f[1] * p[2] - f[2] * p[1],
 			f[2] * p[0] - f[0] * p[2],
 			f[0] * p[1] - f[1] * p[0]
@@ -3835,26 +4111,26 @@ function ke(e, t, n, r) {
 			1,
 			1,
 			1
-		] : n(r), x = a(i), S = fe(m.map((e) => e / h * (g ? -1 : 1)));
-		e.forEach((e, t) => u(_, e, o?.[t] ?? S, b, x));
+		] : n(r), x = s(i), S = he(m.map((e) => e / h * (g ? -1 : 1)));
+		e.forEach((e, t) => u(_, e, a?.[t] ?? S, b, x));
 		for (let t = 1; t < e.length - 1; t++) _.indices.push(y, y + t + +!!g, y + t + +!g);
-	}, p = (e, t, i, o = "plain") => {
-		let { mesh: s, layer: c } = d(i, o), l = s.positions.length / 3, f = c === "paint" ? [
+	}, p = (e, t, i, a = "plain") => {
+		let { mesh: o, layer: c } = d(i, a), l = o.positions.length / 3, f = c === "paint" ? [
 			1,
 			1,
 			1
-		] : n(i), p = a(o);
-		for (let n = 0; n < r.positions.length; n += 3) u(s, [
+		] : n(i), p = s(a);
+		for (let n = 0; n < r.positions.length; n += 3) u(o, [
 			e[0] + r.positions[n] * t[0],
 			e[1] + r.positions[n + 1] * t[1],
 			e[2] + r.positions[n + 2] * t[2]
 		], r.normals.slice(n, n + 3), f, p);
-		for (let e of r.indices) s.indices.push(l + e);
+		for (let e of r.indices) o.indices.push(l + e);
 	};
-	return e === "bayBoat" ? Ee(f, p, i) : e === "touristShip" ? De(f, p, i) : Oe(f, p, i, t), {
+	return e === "bayBoat" ? ke(f, p, i) : e === "touristShip" ? Ae(f, p, i) : e === "tanker" ? Me(f, p, i) : je(f, p, i, t), {
 		model: {
 			body: {
-				details: s,
+				details: o,
 				paint: c,
 				glass: l
 			},
@@ -3865,21 +4141,21 @@ function ke(e, t, n, r) {
 }
 //#endregion
 //#region src/vehicles/coastalVehicleShape.ts
-var G = "#e9eeeb", Ae = "#213743", K = "#abb7ba", je = "#666f74", Me = "#262d34", Ne = "#282e34", Pe = "#e9ba43", Fe = "#d92e3b", Ie = [
+var K = "#e9eeeb", Pe = "#213743", q = "#abb7ba", Fe = "#666f74", Ie = "#262d34", Le = "#282e34", Re = "#e9ba43", ze = "#d92e3b", Be = [
 	0,
 	1,
 	0
-], Le = [
+], Ve = [
 	1,
 	0,
 	0
-], Re = -11.68, q = 1.16, ze = [{
+], He = -11.68, J = 1.16, Ue = [{
 	id: "trunk",
 	label: "Stern Vehicle Ramp",
 	group: "trunk",
 	pivot: [
-		Re,
-		q,
+		He,
+		J,
 		0
 	],
 	axis: [
@@ -3889,13 +4165,13 @@ var G = "#e9eeeb", Ae = "#213743", K = "#abb7ba", je = "#666f74", Me = "#262d34"
 	],
 	maxAngle: 1.66
 }];
-function Be(e, t, n) {
-	Te(e, [
+function We(e, t, n) {
+	Oe(e, [
 		[
 			-11.66,
 			-.46,
 			.24,
-			q,
+			J,
 			3.13,
 			3.92
 		],
@@ -3903,7 +4179,7 @@ function Be(e, t, n) {
 			-10.8,
 			-.64,
 			.22,
-			q,
+			J,
 			3.64,
 			4.12
 		],
@@ -3911,7 +4187,7 @@ function Be(e, t, n) {
 			-8.8,
 			-.7,
 			.23,
-			q,
+			J,
 			3.75,
 			4.25
 		],
@@ -3919,7 +4195,7 @@ function Be(e, t, n) {
 			-4.5,
 			-.73,
 			.23,
-			q,
+			J,
 			3.78,
 			4.26
 		],
@@ -3927,7 +4203,7 @@ function Be(e, t, n) {
 			0,
 			-.73,
 			.24,
-			q,
+			J,
 			3.75,
 			4.24
 		],
@@ -3935,7 +4211,7 @@ function Be(e, t, n) {
 			5.8,
 			-.68,
 			.24,
-			q,
+			J,
 			3.65,
 			4.17
 		],
@@ -3943,7 +4219,7 @@ function Be(e, t, n) {
 			8.68,
 			-.53,
 			.29,
-			q,
+			J,
 			3.25,
 			3.82
 		],
@@ -3951,7 +4227,7 @@ function Be(e, t, n) {
 			10.33,
 			-.22,
 			.34,
-			q,
+			J,
 			2.45,
 			3.12
 		],
@@ -3959,7 +4235,7 @@ function Be(e, t, n) {
 			11.45,
 			-.02,
 			.45,
-			q,
+			J,
 			1.26,
 			2.04
 		],
@@ -3967,7 +4243,7 @@ function Be(e, t, n) {
 			11.96,
 			.13,
 			.65,
-			q,
+			J,
 			.27,
 			.67
 		],
@@ -3975,11 +4251,11 @@ function Be(e, t, n) {
 			12.11,
 			.29,
 			.77,
-			q,
+			J,
 			.035,
 			.17
 		]
-	], "#7b3537", n, je, "plain", "paint"), e([
+	], "#7b3537", n, Fe, "plain", "paint"), e([
 		[
 			12.11,
 			.29,
@@ -3992,12 +4268,12 @@ function Be(e, t, n) {
 		],
 		[
 			12.11,
-			q,
+			J,
 			-.17
 		],
 		[
 			12.11,
-			q,
+			J,
 			.17
 		],
 		[
@@ -4005,7 +4281,7 @@ function Be(e, t, n) {
 			.77,
 			.035
 		]
-	], Le, n, "paint"), t([
+	], Ve, n, "paint"), t([
 		-.95,
 		1.1789999999999998,
 		0
@@ -4033,7 +4309,7 @@ function Be(e, t, n) {
 		1.05,
 		.008,
 		.07
-	], G, "plain");
+	], K, "plain");
 	t([
 		-11.67,
 		2.58,
@@ -4051,7 +4327,7 @@ function Be(e, t, n) {
 		.05,
 		2.84,
 		.11
-	], Pe, "plain", "trunk");
+	], Re, "plain", "trunk");
 	for (let e of [
 		.08,
 		.43,
@@ -4064,7 +4340,7 @@ function Be(e, t, n) {
 		2.78
 	]) t([
 		-11.596,
-		q + e,
+		J + e,
 		0
 	], [
 		.043,
@@ -4081,9 +4357,9 @@ function Be(e, t, n) {
 		5.36
 	], "#515b60", "trim");
 	let r = (e, t) => [
-		u(6.75, 6.42, t) + .21 * (1 - e * e),
-		u(4.5, 5.54, t),
-		u(2.46, 2.33, t) * e
+		f(6.75, 6.42, t) + .21 * (1 - e * e),
+		f(4.5, 5.54, t),
+		f(2.46, 2.33, t) * e
 	], i = [
 		-1,
 		-.95,
@@ -4100,14 +4376,14 @@ function Be(e, t, n) {
 		.95,
 		1
 	];
-	h(e, r, i, [0, .1], Le, G, "plain"), h(e, r, i, [.94, 1], Le, G, "plain");
+	_(e, r, i, [0, .1], Ve, K, "plain"), _(e, r, i, [.94, 1], Ve, K, "plain");
 	for (let t = 1; t < i.length; t++) {
 		let n = t % 2 == 1;
-		h(e, r, i.slice(t - 1, t + 1), [
+		_(e, r, i.slice(t - 1, t + 1), [
 			.1,
 			.54,
 			.94
-		], Le, n ? Me : Ae, n ? "trim" : "glass");
+		], Ve, n ? Ie : Pe, n ? "trim" : "glass");
 	}
 	t([
 		4.75,
@@ -4117,7 +4393,7 @@ function Be(e, t, n) {
 		4.3,
 		.42,
 		4.82
-	], G, "plain"), t([
+	], K, "plain"), t([
 		3.06,
 		4.97,
 		0
@@ -4125,7 +4401,7 @@ function Be(e, t, n) {
 		.155,
 		1.12,
 		4.57
-	], G, "plain"), t([
+	], K, "plain"), t([
 		4.54,
 		5.61,
 		0
@@ -4133,7 +4409,7 @@ function Be(e, t, n) {
 		4.25,
 		.18,
 		4.84
-	], G, "plain"), t([
+	], K, "plain"), t([
 		5.96,
 		5.82,
 		0
@@ -4141,7 +4417,7 @@ function Be(e, t, n) {
 		.26,
 		.22,
 		.38
-	], Me, "trim"), _(e, [
+	], Ie, "trim"), y(e, [
 		4.15,
 		5.65,
 		0
@@ -4149,7 +4425,7 @@ function Be(e, t, n) {
 		4.15,
 		6.75,
 		0
-	], .055, K, "alloy"), _(e, [
+	], .055, q, "alloy"), y(e, [
 		4.15,
 		6.48,
 		-.58
@@ -4157,7 +4433,7 @@ function Be(e, t, n) {
 		4.15,
 		6.48,
 		.58
-	], .035, K, "alloy"), t([
+	], .035, q, "alloy"), t([
 		4.15,
 		6.74,
 		0
@@ -4165,7 +4441,7 @@ function Be(e, t, n) {
 		.11,
 		.12,
 		.11
-	], G, "headlamp"), t([
+	], K, "headlamp"), t([
 		6.46,
 		4.12,
 		0
@@ -4173,7 +4449,7 @@ function Be(e, t, n) {
 		1.48,
 		.17,
 		7.72
-	], G, "plain");
+	], K, "plain");
 	for (let i of [-1, 1]) {
 		let a = [
 			0,
@@ -4196,7 +4472,7 @@ function Be(e, t, n) {
 			20.1,
 			.026,
 			.085
-		], Pe, "plain"), t([
+		], Re, "plain"), t([
 			4.12,
 			2.61,
 			i * 3.48
@@ -4204,7 +4480,7 @@ function Be(e, t, n) {
 			2.78,
 			2.92,
 			.82
-		], G, "plain"), t([
+		], K, "plain"), t([
 			4.12,
 			1.54,
 			i * 3.043
@@ -4220,42 +4496,42 @@ function Be(e, t, n) {
 			5.03,
 			.17,
 			1.01
-		], G, "plain");
+		], K, "plain");
 		let o = (e, t) => [
-			u(3.13, r(i, t)[0], e),
-			u(4.5, 5.54, t),
-			i * u(2.46, 2.33, t)
+			f(3.13, r(i, t)[0], e),
+			f(4.5, 5.54, t),
+			i * f(2.46, 2.33, t)
 		];
-		h(e, o, [
+		_(e, o, [
 			0,
 			.26,
 			.5,
 			.72,
 			1
-		], [0, .1], a, G, "plain"), h(e, o, [
+		], [0, .1], a, K, "plain"), _(e, o, [
 			0,
 			.26,
 			.5,
 			.72,
 			1
-		], [.94, 1], a, G, "plain");
+		], [.94, 1], a, K, "plain");
 		for (let [t, n] of [
 			[0, .03],
 			[.28, .307],
 			[.54, .566],
 			[.79, .816],
 			[.97, 1]
-		]) h(e, o, [t, n], [.1, .94], a, Me, "trim");
+		]) _(e, o, [t, n], [.1, .94], a, Ie, "trim");
 		for (let [t, n] of [
 			[.03, .28],
 			[.307, .54],
 			[.566, .79],
 			[.816, .97]
-		]) h(e, o, [t, n], [
+		]) _(e, o, [t, n], [
 			.1,
 			.54,
 			.94
-		], a, Ae, "glass");
+		], a, Pe, "glass");
 		t([
 			3.3,
 			5.52,
@@ -4264,7 +4540,7 @@ function Be(e, t, n) {
 			.24,
 			.11,
 			.13
-		], i < 0 ? Fe : "#36c071", i < 0 ? "tailLamp" : "headlamp"), t([
+		], i < 0 ? ze : "#36c071", i < 0 ? "tailLamp" : "headlamp"), t([
 			4.87,
 			5.92,
 			i * 1.6
@@ -4280,7 +4556,7 @@ function Be(e, t, n) {
 			.74,
 			.14,
 			.44
-		], Me, "trim");
+		], Ie, "trim");
 		for (let t of [
 			-10.6,
 			-8.4,
@@ -4291,7 +4567,7 @@ function Be(e, t, n) {
 			2.6,
 			4.8,
 			7
-		]) _(e, [
+		]) y(e, [
 			t,
 			1.3,
 			i * 3.79
@@ -4299,21 +4575,21 @@ function Be(e, t, n) {
 			t,
 			2.06,
 			i * 3.79
-		], .04, K, "alloy", 8);
+		], .04, q, "alloy", 8);
 		for (let [t, n] of [
 			[9.25, 3.2],
 			[10.95, 2.18],
 			[11.86, .53]
-		]) _(e, [
+		]) y(e, [
 			t,
-			q,
+			J,
 			i * n
 		], [
 			t,
 			2.06,
 			i * n
-		], .038, K, "alloy", 8);
-		for (let t of [1.68, 2.06]) _(e, [
+		], .038, q, "alloy", 8);
+		for (let t of [1.68, 2.06]) y(e, [
 			-10.65,
 			t,
 			i * 3.79
@@ -4321,7 +4597,7 @@ function Be(e, t, n) {
 			7,
 			t,
 			i * 3.79
-		], .034, K, "alloy", 8), _(e, [
+		], .034, q, "alloy", 8), y(e, [
 			7,
 			t,
 			i * 3.79
@@ -4329,7 +4605,7 @@ function Be(e, t, n) {
 			9.25,
 			t,
 			i * 3.2
-		], .034, K, "alloy", 8), _(e, [
+		], .034, q, "alloy", 8), y(e, [
 			9.25,
 			t,
 			i * 3.2
@@ -4337,7 +4613,7 @@ function Be(e, t, n) {
 			10.95,
 			t,
 			i * 2.18
-		], .034, K, "alloy", 8), _(e, [
+		], .034, q, "alloy", 8), y(e, [
 			10.95,
 			t,
 			i * 2.18
@@ -4345,7 +4621,7 @@ function Be(e, t, n) {
 			11.86,
 			t,
 			i * .53
-		], .034, K, "alloy", 8);
+		], .034, q, "alloy", 8);
 		for (let t of [
 			-9.9,
 			-6.5,
@@ -4355,7 +4631,7 @@ function Be(e, t, n) {
 			7.1
 		]) {
 			let n = i * (t < -9.5 ? 4.04 : t > 6.5 ? 3.93 : 4.2);
-			_(e, [
+			y(e, [
 				t,
 				.54,
 				n
@@ -4363,7 +4639,7 @@ function Be(e, t, n) {
 				t,
 				1.15,
 				n
-			], .166, Ne, "rubber", 12);
+			], .166, Le, "rubber", 12);
 		}
 		t([
 			-11.64,
@@ -4373,7 +4649,7 @@ function Be(e, t, n) {
 			.18,
 			1.07,
 			.25
-		], G, "plain"), t([
+		], K, "plain"), t([
 			-11.738999999999999,
 			2.01,
 			i * 2.73
@@ -4381,10 +4657,10 @@ function Be(e, t, n) {
 			.04,
 			.13,
 			.17
-		], Fe, "tailLamp");
+		], ze, "tailLamp");
 	}
 }
-function Ve(e, t, n, r, i, a, o) {
+function Ge(e, t, n, r, i, a, o) {
 	let s = (e, i, a) => [
 		t[0] + n[0] * e + r[0] * i + o[0] * a,
 		t[1] + n[1] * e + r[1] * i + o[1] * a,
@@ -4393,13 +4669,13 @@ function Ve(e, t, n, r, i, a, o) {
 	for (let [t, n, r] of [[
 		0,
 		.91,
-		Me
+		Ie
 	], [
 		.91,
 		1,
-		Pe
+		Re
 	]]) {
-		let c = a * u(.52, 1, Math.min(1, t * 8)), l = a * u(1, .78, n ** 4);
+		let c = a * f(.52, 1, Math.min(1, t * 8)), l = a * f(1, .78, n ** 4);
 		for (let a of [-1, 1]) {
 			let u = a * .011;
 			e([
@@ -4415,8 +4691,8 @@ function Ve(e, t, n, r, i, a, o) {
 		}
 	}
 }
-function He(e, t, n) {
-	g(e, [
+function Ke(e, t, n) {
+	v(e, [
 		[
 			-2.12,
 			1.79,
@@ -4491,7 +4767,7 @@ function He(e, t, n) {
 		]
 	], (e, t) => {
 		let r = Math.sin(t);
-		return (e >= -1 && e < -.31 || e > .15 && e < 2.25) && r > .06 && r < .94 ? [Ae, "glass"] : r < -.74 ? [Me, "trim"] : r < -.3 ? [G, "plain"] : [n, "paint"];
+		return (e >= -1 && e < -.31 || e > .15 && e < 2.25) && r > .06 && r < .94 ? [Pe, "glass"] : r < -.74 ? [Ie, "trim"] : r < -.3 ? [K, "plain"] : [n, "paint"];
 	}, 28), t([
 		.16,
 		1.14,
@@ -4500,7 +4776,7 @@ function He(e, t, n) {
 		2.65,
 		.15,
 		1.18
-	], Me, "trim"), t([
+	], Ie, "trim"), t([
 		1.13,
 		1.54,
 		0
@@ -4508,7 +4784,7 @@ function He(e, t, n) {
 		.24,
 		.2,
 		1.09
-	], Me, "trim"), g(e, [
+	], Ie, "trim"), v(e, [
 		[
 			-1.79,
 			2.29,
@@ -4545,7 +4821,7 @@ function He(e, t, n) {
 			.051,
 			.12
 		]
-	], () => [G, "plain"], 24), g(e, [
+	], () => [K, "plain"], 24), v(e, [
 		[
 			-5.87,
 			2.24,
@@ -4582,7 +4858,7 @@ function He(e, t, n) {
 			.38,
 			.42
 		]
-	], (e) => e < -5.33 ? [G, "plain"] : [n, "paint"]);
+	], (e) => e < -5.33 ? [K, "plain"] : [n, "paint"]);
 	let r = [
 		[
 			-5.67,
@@ -4637,7 +4913,7 @@ function He(e, t, n) {
 				i * 1.03
 			]
 		];
-		e(a, Ie, G, "plain"), e(a.map(([e, t, n]) => [
+		e(a, Be, K, "plain"), e(a.map(([e, t, n]) => [
 			e,
 			t - .04,
 			n
@@ -4645,9 +4921,9 @@ function He(e, t, n) {
 			0,
 			-1,
 			0
-		], G, "plain");
+		], K, "plain");
 		let o = i * .93;
-		_(e, [
+		y(e, [
 			-1.91,
 			.058,
 			o
@@ -4655,7 +4931,7 @@ function He(e, t, n) {
 			1.7,
 			.058,
 			o
-		], .058, K, "alloy", 16), _(e, [
+		], .058, q, "alloy", 16), y(e, [
 			1.7,
 			.058,
 			o
@@ -4663,7 +4939,7 @@ function He(e, t, n) {
 			1.96,
 			.115,
 			o
-		], .056, K, "alloy", 14), _(e, [
+		], .056, q, "alloy", 14), y(e, [
 			1.96,
 			.115,
 			o
@@ -4671,8 +4947,8 @@ function He(e, t, n) {
 			2.12,
 			.255,
 			o
-		], .054, K, "alloy", 14);
-		for (let t of [-1.2, 1.01]) _(e, [
+		], .054, q, "alloy", 14);
+		for (let t of [-1.2, 1.01]) y(e, [
 			t,
 			1.04,
 			i * .49
@@ -4680,7 +4956,7 @@ function He(e, t, n) {
 			t,
 			.49,
 			i * .68
-		], .062, K, "alloy"), _(e, [
+		], .062, q, "alloy"), y(e, [
 			t,
 			.49,
 			i * .68
@@ -4688,7 +4964,7 @@ function He(e, t, n) {
 			t + .13,
 			.092,
 			o
-		], .061, K, "alloy");
+		], .061, q, "alloy");
 		t([
 			-.95,
 			2.55,
@@ -4697,7 +4973,7 @@ function He(e, t, n) {
 			.33,
 			.153,
 			.102
-		], Me, "trim"), t([
+		], Ie, "trim"), t([
 			.45,
 			1.34,
 			i * .829
@@ -4705,7 +4981,7 @@ function He(e, t, n) {
 			.13,
 			.05,
 			.052
-		], K, "alloy"), t([
+		], q, "alloy"), t([
 			.42,
 			1.135,
 			i * .51
@@ -4729,7 +5005,7 @@ function He(e, t, n) {
 			.126,
 			.065,
 			.069
-		], i < 0 ? Fe : "#32c86a", i < 0 ? "tailLamp" : "headlamp");
+		], i < 0 ? ze : "#32c86a", i < 0 ? "tailLamp" : "headlamp");
 	}
 	for (let t = 0; t < r.length; t++) {
 		let i = r[t], a = r[(t + 1) % r.length], o = [
@@ -4760,7 +5036,7 @@ function He(e, t, n) {
 			]
 		], o, n, "paint");
 	}
-	_(e, [
+	y(e, [
 		-.42,
 		2.76,
 		0
@@ -4768,7 +5044,7 @@ function He(e, t, n) {
 		-.42,
 		3.25,
 		0
-	], .075, K, "alloy", 16), _(e, [
+	], .075, q, "alloy", 16), y(e, [
 		-.42,
 		3.06,
 		0
@@ -4776,8 +5052,8 @@ function He(e, t, n) {
 		-.42,
 		3.23,
 		0
-	], .2, Me, "trim", 16);
-	for (let t of m(Math.PI / 5, Math.PI / 5 + 2 * Math.PI, 4).slice(0, -1)) {
+	], .2, Ie, "trim", 16);
+	for (let t of g(Math.PI / 5, Math.PI / 5 + 2 * Math.PI, 4).slice(0, -1)) {
 		let n = [
 			Math.cos(t),
 			0,
@@ -4787,13 +5063,13 @@ function He(e, t, n) {
 			0,
 			n[0]
 		];
-		Ve(e, [
+		Ge(e, [
 			-.42 + n[0] * .15,
 			3.17,
 			n[2] * .15
-		], n, r, 4.67, .37, Ie);
+		], n, r, 4.67, .37, Be);
 	}
-	_(e, [
+	y(e, [
 		-5.44,
 		2.35,
 		.01
@@ -4801,8 +5077,8 @@ function He(e, t, n) {
 		-5.44,
 		2.35,
 		.27
-	], .081, K, "alloy");
-	for (let t of m(0, 2 * Math.PI, 3).slice(0, -1)) Ve(e, [
+	], .081, q, "alloy");
+	for (let t of g(0, 2 * Math.PI, 3).slice(0, -1)) Ge(e, [
 		-5.44,
 		2.35,
 		.25
@@ -4827,7 +5103,7 @@ function He(e, t, n) {
 		.19,
 		.18,
 		.23
-	], Me, "trim"), t([
+	], Ie, "trim"), t([
 		1.917,
 		.962,
 		0
@@ -4835,7 +5111,7 @@ function He(e, t, n) {
 		.036,
 		.128,
 		.16
-	], G, "headlamp"), t([
+	], K, "headlamp"), t([
 		-5.83,
 		3.11,
 		0
@@ -4843,25 +5119,25 @@ function He(e, t, n) {
 		.13,
 		.07,
 		.128
-	], G, "headlamp");
+	], K, "headlamp");
 }
 //#endregion
 //#region src/vehicles/roadServiceShape.ts
-var J = "#23272d", Y = "#aab7bf", Ue = "#1f303c", We = "#faf4e5", Ge = "#d32d39", Ke = "#d99732", X = [
+var Y = "#23272d", X = "#aab7bf", qe = "#1f303c", Je = "#faf4e5", Ye = "#d32d39", Xe = "#d99732", Z = [
 	1,
 	0,
 	0
-], qe = [
+], Ze = [
 	-1,
 	0,
 	0
-], Je = [
+], Qe = [
 	0,
 	1,
 	0
 ];
-function Ye(e, t, n, r = v) {
-	for (let t of [-.67, .66]) for (let n of [-1, 1]) r(e, {
+function $e(e, t, n, a = b) {
+	for (let t of [-.67, .66]) for (let n of [-1, 1]) a(e, {
 		x: t,
 		side: n,
 		trackZ: .078,
@@ -4871,7 +5147,7 @@ function Ye(e, t, n, r = v) {
 		spokes: 5,
 		pivotZ: 0
 	}, t > 0);
-	g(e, [
+	v(e, [
 		[
 			-.995,
 			.64,
@@ -4908,7 +5184,7 @@ function Ye(e, t, n, r = v) {
 			.098,
 			.137
 		]
-	], (e, t) => Math.sin(t) < -.67 ? [J, "trim"] : [n, "paint"]), g(e, [
+	], (e, t) => Math.sin(t) < -.67 ? [Y, "trim"] : [n, "paint"]), v(e, [
 		[
 			-.92,
 			.785,
@@ -4939,14 +5215,14 @@ function Ye(e, t, n, r = v) {
 			.028,
 			.076
 		]
-	], () => [J, "trim"]), h(e, (e, t) => {
+	], () => [Y, "trim"]), _(e, (e, t) => {
 		let n = .185 - .045 * ((e - .08) / .37) ** 2;
 		return [
 			e,
 			.333 + .012 * Math.cos(t * Math.PI / 2),
 			n * t
 		];
-	}, m(-.26, .42, 8), m(-1, 1, 8), Je, J, "trim"), g(e, [
+	}, g(-.26, .42, 8), g(-1, 1, 8), Qe, Y, "trim"), v(e, [
 		[
 			-.37,
 			.295,
@@ -4972,22 +5248,22 @@ function Ye(e, t, n, r = v) {
 			.134
 		]
 	], () => [n, "paint"]);
-	let i = (e, t) => [
-		u(.39, .55, t) + .145 * (1 - e * e) * Math.sin(Math.PI * (.25 + .73 * t)),
-		u(.37, .99, t) + .035 * (1 - e * e),
+	let o = (e, t) => [
+		f(.39, .55, t) + .145 * (1 - e * e) * Math.sin(Math.PI * (.25 + .73 * t)),
+		f(.37, .99, t) + .035 * (1 - e * e),
 		(.12 + .1 * Math.sin(Math.PI * t * .81)) * e
-	], a = M(e);
-	h(a.skin, i, m(-1, 1, 14), m(0, 1, 11), X, n, "paint"), h(e, (e, t) => {
-		let n = i(e, t);
+	], s = N(e);
+	_(s.skin, o, g(-1, 1, 14), g(0, 1, 11), Z, n, "paint"), _(e, (e, t) => {
+		let n = o(e, t);
 		return n[0] -= .045 * (1 - e ** 4), n;
-	}, m(-1, 1, 14), m(0, 1, 11), qe, J, "trim"), h(e, (e, t) => {
-		let n = u(.32, 2.67, e), r = .267 + .023 * (1 - t * t);
+	}, g(-1, 1, 14), g(0, 1, 11), Ze, Y, "trim"), _(e, (e, t) => {
+		let n = f(.32, 2.67, e), r = .267 + .023 * (1 - t * t);
 		return [
 			.66 + r * Math.cos(n),
 			.249 + r * Math.sin(n),
 			.092 * t
 		];
-	}, m(0, 1, 13), m(-1, 1, 8), Je, n, "paint"), g(e, [
+	}, g(0, 1, 13), g(-1, 1, 8), Qe, n, "paint"), v(e, [
 		[
 			.4,
 			1.005,
@@ -5012,7 +5288,7 @@ function Ye(e, t, n, r = v) {
 			.031,
 			.102
 		]
-	], () => [n, "paint"]), g(e, [
+	], () => [n, "paint"]), v(e, [
 		[
 			.629,
 			1.01,
@@ -5031,7 +5307,7 @@ function Ye(e, t, n, r = v) {
 			.031,
 			.071
 		]
-	], () => [We, "headlamp"]), g(e, [
+	], () => [Je, "headlamp"]), v(e, [
 		[
 			-1.019,
 			.672,
@@ -5050,7 +5326,7 @@ function Ye(e, t, n, r = v) {
 			.042,
 			.129
 		]
-	], () => [Ge, "rearPosition"]), g(e, [
+	], () => [Ye, "rearPosition"]), v(e, [
 		[
 			-1.025,
 			.706,
@@ -5077,22 +5353,22 @@ function Ye(e, t, n, r = v) {
 		.037,
 		.085,
 		.143
-	], We, "plain");
+	], Je, "plain");
 	for (let n of [-1, 1]) {
-		let r = [
+		let a = [
 			.365,
 			1.047,
 			n * .3
 		];
-		_(e, [
+		y(e, [
 			.51,
 			1.025,
 			n * .09
-		], r, .015, Y, "alloy"), _(e, r, [
+		], a, .015, X, "alloy"), y(e, a, [
 			.365,
 			1.047,
 			n * .41
-		], .022, J, "rubber"), _(e, [
+		], .022, Y, "rubber"), y(e, [
 			.4,
 			1.045,
 			n * .24
@@ -5100,7 +5376,7 @@ function Ye(e, t, n, r = v) {
 			.41,
 			1.2,
 			n * .33
-		], .009, Y, "alloy"), t([
+		], .009, X, "alloy"), t([
 			.405,
 			1.209,
 			n * .351
@@ -5108,7 +5384,7 @@ function Ye(e, t, n, r = v) {
 			.051,
 			.07,
 			.098
-		], J, "trim"), _(e, [
+		], Y, "trim"), y(e, [
 			.665,
 			.253,
 			n * .089
@@ -5116,7 +5392,7 @@ function Ye(e, t, n, r = v) {
 			.49,
 			.74,
 			n * .091
-		], .024, Y, "alloy"), _(e, [
+		], .024, X, "alloy"), y(e, [
 			-.69,
 			.253,
 			n * .09
@@ -5124,13 +5400,23 @@ function Ye(e, t, n, r = v) {
 			-.37,
 			.46,
 			n * .113
-		], .025, J, "trim"), h(a.add(), (e, t) => i(n * e, t), m(.61, .91, 6), [
+		], .025, Y, "trim"), _(s.add(), (e, t) => o(n * e, t), g(.61, .91, 6), [
 			.56,
 			.6,
 			.643
-		], X, Ke, "headlamp");
+		], Z, r, i(n));
+		let c = P(e, [
+			-.987,
+			.647,
+			n * .139
+		], [
+			.061,
+			.051,
+			.066
+		], 0, -1, Y, "trim");
+		c.rect(.6295, .6645, n * .121, n * .169, r, i(n)), c.draw();
 	}
-	a.draw(), _(e, [
+	s.draw(), y(e, [
 		-.925,
 		.324,
 		.158
@@ -5138,7 +5424,7 @@ function Ye(e, t, n, r = v) {
 		-.48,
 		.313,
 		.145
-	], .045, J, "trim"), _(e, [
+	], .045, Y, "trim"), y(e, [
 		-.95,
 		.327,
 		.159
@@ -5146,9 +5432,9 @@ function Ye(e, t, n, r = v) {
 		-.91,
 		.325,
 		.158
-	], .036, Y, "alloy");
+	], .036, X, "alloy");
 }
-var Xe = [
+var et = [
 	{
 		id: "doorFL",
 		label: "Driver Cab Door",
@@ -5214,29 +5500,21 @@ var Xe = [
 		maxAngle: 1.95
 	}
 ];
-function Ze(e, t, n, r = !1, i = v) {
-	let a = r ? n : "#dbe0de", o = r ? "paint" : "plain", s = "#fffdf3", c = 1.04, l = r ? 3.19 : 3.36, d = r ? 2.981 : 3.307;
-	t([
-		-3.405,
-		d,
+function tt(e, t, n, a = !1, o = b) {
+	let s = a ? n : "#dbe0de", c = a ? "paint" : "plain", l = "#fffdf3", u = 1.04, d = a ? 3.19 : 3.36, p = a ? 2.981 : 3.307, m = P(e, [
+		-3.35,
+		a ? 3.06 : 3.286,
 		0
 	], [
-		.035,
-		.036,
-		.34
-	], J, "trim"), t([
-		-3.426,
-		d,
-		0
-	], [
-		.018,
-		.021,
-		.29
-	], "#701824", "brakeLamp");
-	let f = 1.15, p = .09, g = (e) => [
+		.1,
+		a ? .2 : .1,
+		2.11
+	], 0, -1, s, c);
+	m.rect(p - .018, p + .018, -.17, .17, Y, "trim", 2), m.rect(p - .0105, p + .0105, -.145, .145, "#701824", "brakeLamp", 3);
+	let h = 1.15, v = .09, x = (e) => [
 		[
 			e,
-			c,
+			u,
 			-1.0599999999999998
 		],
 		[
@@ -5246,49 +5524,49 @@ function Ze(e, t, n, r = !1, i = v) {
 		],
 		[
 			e,
-			l - p,
+			d - v,
 			-1.15
 		],
 		[
 			e,
-			l,
+			d,
 			-1.0599999999999998
 		],
 		[
 			e,
-			l,
+			d,
 			1.0599999999999998
 		],
 		[
 			e,
-			l - p,
-			f
+			d - v,
+			h
 		],
 		[
 			e,
 			1.1300000000000001,
-			f
+			h
 		],
 		[
 			e,
-			c,
+			u,
 			1.0599999999999998
 		]
-	], y = g(-3.32), b = g(1.18);
-	for (let t = 0; t < y.length; t++) {
-		let n = (t + 1) % y.length, r = [
+	], S = x(-3.32), C = x(1.18), w = [N(e, 2), N(e, 2)];
+	for (let t = 0; t < S.length; t++) {
+		let n = (t + 1) % S.length, r = [
 			0,
-			(y[t][1] + y[n][1]) / 2 - (l + c) / 2,
-			(y[t][2] + y[n][2]) / 2
+			(S[t][1] + S[n][1]) / 2 - (d + u) / 2,
+			(S[t][2] + S[n][2]) / 2
 		];
-		e([
-			y[t],
-			b[t],
-			b[n],
-			y[n]
-		], r, a, o);
+		(t === 1 ? w[0].skin : t === 5 ? w[1].skin : e)([
+			S[t],
+			C[t],
+			C[n],
+			S[n]
+		], r, s, c);
 	}
-	e(b, X, a, o), t([
+	e(C, Z, s, c), t([
 		-1.07,
 		1.08,
 		0
@@ -5298,7 +5576,7 @@ function Ze(e, t, n, r = !1, i = v) {
 		2.08
 	], "#777c7d", "trim"), t([
 		-1.08,
-		l - .12,
+		d - .12,
 		0
 	], [
 		4.37,
@@ -5312,7 +5590,7 @@ function Ze(e, t, n, r = !1, i = v) {
 		6.61,
 		.26,
 		1.49
-	], J, "trim"), t([
+	], Y, "trim"), t([
 		-3.3,
 		.51,
 		0
@@ -5320,7 +5598,7 @@ function Ze(e, t, n, r = !1, i = v) {
 		.25,
 		.17,
 		2.2
-	], Y, "alloy"), t([
+	], X, "alloy"), t([
 		-3.314,
 		1.09,
 		0
@@ -5328,7 +5606,7 @@ function Ze(e, t, n, r = !1, i = v) {
 		.08,
 		.1,
 		2.19
-	], Y, "alloy"), t([
+	], X, "alloy"), t([
 		-3.435,
 		.77,
 		0
@@ -5336,7 +5614,7 @@ function Ze(e, t, n, r = !1, i = v) {
 		.035,
 		.09,
 		.34
-	], We, "plain"), t([
+	], Je, "plain"), t([
 		2.18,
 		1.12,
 		0
@@ -5344,7 +5622,7 @@ function Ze(e, t, n, r = !1, i = v) {
 		2.05,
 		.15,
 		1.83
-	], J, "trim"), t([
+	], Y, "trim"), t([
 		2.87,
 		1.76,
 		0
@@ -5352,7 +5630,7 @@ function Ze(e, t, n, r = !1, i = v) {
 		.42,
 		.32,
 		1.84
-	], J, "trim"), t([
+	], Y, "trim"), t([
 		2.59,
 		1.99,
 		-.49
@@ -5361,24 +5639,24 @@ function Ze(e, t, n, r = !1, i = v) {
 		.29,
 		.29
 	], "#353b43", "trim");
-	let x = (e, t) => [
-		u(3.21, 2.86, t) + .088 * (1 - e ** 2),
-		u(1.97, 2.81, t),
-		u(1.05, .95, t) * e
-	], S = m(-1, 1, 16);
-	h(e, x, S, [0, .075], X, J, "trim"), h(e, x, S, [.93, 1], X, n, "paint"), h(e, x, S, [
+	let T = (e, t) => [
+		f(3.21, 2.86, t) + .088 * (1 - e ** 2),
+		f(1.97, 2.81, t),
+		f(1.05, .95, t) * e
+	], E = g(-1, 1, 16);
+	_(e, T, E, [0, .075], Z, Y, "trim"), _(e, T, E, [.93, 1], Z, n, "paint"), _(e, T, E, [
 		.075,
 		.33,
 		.64,
 		.93
-	], X, Ue, "glass"), h(e, (e, t) => {
-		let n = x(e, 1);
+	], Z, qe, "glass"), _(e, (e, t) => {
+		let n = T(e, 1);
 		return [
-			u(1.3, n[0], t),
+			f(1.3, n[0], t),
 			n[1] + (1 - e * e) * (.116 * Math.sin(Math.PI * t) + .04 * (1 - t)),
 			n[2]
 		];
-	}, S, m(0, 1, 10), Je, n, "paint"), e([
+	}, E, g(0, 1, 10), Qe, n, "paint"), e([
 		[
 			1.3,
 			1.125,
@@ -5399,32 +5677,32 @@ function Ze(e, t, n, r = !1, i = v) {
 			2.81,
 			-.95
 		]
-	], qe, n, "paint");
-	let C = (e, t) => {
-		let n = x(e, 0);
+	], Ze, n, "paint");
+	let D = (e, t) => {
+		let n = T(e, 0);
 		return [
 			n[0] + .125 * (1 - t) * (1 - e ** 4),
-			u(.68, n[1], t),
-			n[2] * u(.94, 1, t)
+			f(.68, n[1], t),
+			n[2] * f(.94, 1, t)
 		];
-	}, w = M(e);
-	h(w.skin, C, S, m(0, 1, 10), X, n, "paint"), h(w.add(1), C, m(-.73, .73, 8), [
+	}, O = N(e);
+	_(O.skin, D, E, g(0, 1, 10), Z, n, "paint"), _(O.add(1), D, g(-.73, .73, 8), [
 		.3,
 		.38,
 		.6,
 		.68
-	], X, J, "trim"), h(w.add(1), C, m(-.95, .95, 10), [
+	], Z, Y, "trim"), _(O.add(1), D, g(-.95, .95, 10), [
 		.05,
 		.13,
 		.22
-	], X, J, "trim");
+	], Z, Y, "trim");
 	for (let e of [
 		.37,
 		.47,
 		.57,
 		.64
-	]) h(w.add(2), C, m(-.69, .69, 8), [e, e + .019], X, Y, "alloy");
-	if (r) {
+	]) _(O.add(2), D, g(-.69, .69, 8), [e, e + .019], Z, X, "alloy");
+	if (a) {
 		t([
 			2.02,
 			2.933,
@@ -5433,7 +5711,7 @@ function Ze(e, t, n, r = !1, i = v) {
 			.26,
 			.14,
 			1.49
-		], J, "trim"), re(t, [
+		], Y, "trim"), F(t, [
 			2.03,
 			3.026,
 			0
@@ -5443,94 +5721,63 @@ function Ze(e, t, n, r = !1, i = v) {
 			1.45
 		], "#307fda"), t([
 			-2.81,
-			l + .082,
+			d + .082,
 			0
 		], [
 			.265,
 			.135,
 			1.27
-		], J, "trim"), re(t, [
+		], Y, "trim"), F(t, [
 			-2.82,
-			l + .165,
+			d + .165,
 			0
 		], [
 			.225,
 			.062,
 			1.23
-		], "#307fda"), h(w.add(4), C, [
+		], "#307fda"), _(O.add(4), D, [
 			-.5,
 			-.43,
 			-.36
-		], [.5, .55], X, "#2a69be", "warningBlueA"), h(w.add(4), C, [
+		], [.5, .55], Z, "#2a69be", "warningBlueA"), _(O.add(4), D, [
 			.36,
 			.43,
 			.5
-		], [.5, .55], X, "#2a69be", "warningBlueB");
+		], [.5, .55], Z, "#2a69be", "warningBlueB");
 		for (let e of [-.28, .28]) t([
 			-1.01,
-			l + .09,
+			d + .09,
 			e
 		], [
 			4.08,
 			.115,
 			.073
-		], Y, "alloy");
-		for (let t of m(-2.87, .87, 14)) _(e, [
+		], X, "alloy");
+		for (let t of g(-2.87, .87, 14)) y(e, [
 			t,
-			l + .1,
+			d + .1,
 			-.28
 		], [
 			t,
-			l + .1,
+			d + .1,
 			.28
-		], .027, Y, "alloy", 8);
-		t([
-			-3.337,
-			3.06,
-			0
-		], [
-			.1,
-			.2,
-			2.11
-		], n, "paint");
-		let r = M(e), i = -3.406;
-		r.skin([
-			[
-				i,
-				2.96,
-				-1.055
-			],
-			[
-				i,
-				2.96,
-				1.055
-			],
-			[
-				i,
-				3.16,
-				1.055
-			],
-			[
-				i,
-				3.16,
-				-1.055
-			]
-		], qe, n, "paint"), O(r.add(), "FIRE RESCUE", {
+		], .027, X, "alloy", 8);
+		ee(m.add(), "FIRE RESCUE", {
 			width: 1.76,
 			height: .14,
-			color: s,
-			outward: qe,
+			color: l,
+			outward: Ze,
 			point: (e, t) => [
-				i,
-				2.987 + t,
+				0,
+				3.006 + t,
 				e
 			]
-		}), r.draw(), O(w.add(3), "FIRE RESCUE", {
+		}), ee(O.add(3), "FIRE RESCUE", {
 			width: 1.2,
 			height: .133,
-			color: s,
-			outward: X,
-			point: (e, t) => C(-e / 1.05, .768 + t / 1.29)
+			color: l,
+			outward: Z,
+			point: (e, t) => D(-e / 1.05, .768 + t / 1.29)
 		}), t([
 			-2.91,
 			1.64,
@@ -5547,12 +5794,12 @@ function Ze(e, t, n, r = !1, i = v) {
 			.09,
 			.53,
 			.66
-		], J, "trim");
+		], Y, "trim");
 		for (let n of [
 			-.64,
 			-.41,
 			-.18
-		]) _(e, [
+		]) y(e, [
 			-3.19,
 			1.64,
 			n
@@ -5560,7 +5807,7 @@ function Ze(e, t, n, r = !1, i = v) {
 			-3.27,
 			1.64,
 			n
-		], .052, Y, "alloy"), t([
+		], .052, X, "alloy"), t([
 			-3.234,
 			1.92,
 			n
@@ -5569,7 +5816,7 @@ function Ze(e, t, n, r = !1, i = v) {
 			.07,
 			.071
 		], "#e7ebe9", "plain");
-		_(e, [
+		y(e, [
 			-3.15,
 			1.73,
 			.48
@@ -5577,7 +5824,7 @@ function Ze(e, t, n, r = !1, i = v) {
 			-2.64,
 			1.73,
 			.48
-		], .295, "#534646", "rubber", 20), _(e, [
+		], .295, "#534646", "rubber", 20), y(e, [
 			-3.19,
 			1.73,
 			.48
@@ -5585,7 +5832,7 @@ function Ze(e, t, n, r = !1, i = v) {
 			-3.14,
 			1.73,
 			.48
-		], .319, Y, "alloy", 20), _(e, [
+		], .319, X, "alloy", 20), y(e, [
 			-3.24,
 			1.73,
 			.48
@@ -5595,38 +5842,54 @@ function Ze(e, t, n, r = !1, i = v) {
 			.48
 		], .11, "#935245", "plain");
 	}
-	for (let c of [-1, 1]) {
-		let l = [
+	for (let u of [-1, 1]) {
+		let d = [
 			0,
 			0,
-			c
-		], d = c < 0 ? "doorFL" : "doorFR", f = c < 0 ? "trunk" : "doorRR", p = (e, t) => C(c * u(.65, .96, e), u(.31 + .12 * e, .46 + .17 * e, t));
-		if (h(w.add(2), p, m(0, 1, 5), [
+			u
+		], p = u < 0 ? "doorFL" : "doorFR", m = u < 0 ? "trunk" : "doorRR", h = (e, t) => D(u * f(.65, .96, e), f(.31 + .12 * e, .46 + .17 * e, t));
+		_(O.add(2), h, g(0, 1, 5), [
 			0,
 			.5,
 			1
-		], X, J, "trim"), h(w.add(3), p, m(.09, .92, 5), [
+		], Z, Y, "trim");
+		let v = O.add(3);
+		if (_(v, h, g(.09, .64, 4), [
 			.18,
 			.52,
 			.8
-		], X, We, "headlamp"), r) {
-			t([
-				-1.07,
-				1.21,
-				c * 1.156
-			], [
-				4.26,
-				.095,
-				.025
-			], "#f2cb48", "plain"), t([
-				-1.07,
-				1.27,
-				c * 1.157
-			], [
-				4.26,
-				.023,
-				.024
-			], s, "plain");
+		], Z, Je, "headlamp"), _(v, h, [
+			.68,
+			.8,
+			.92
+		], [
+			.18,
+			.52,
+			.8
+		], Z, r, i(u)), a) {
+			let e = w[u < 0 ? 0 : 1].add(), n = (t, n, r) => e([
+				[
+					-3.2,
+					t,
+					0
+				],
+				[
+					1.06,
+					t,
+					0
+				],
+				[
+					1.06,
+					n,
+					0
+				],
+				[
+					-3.2,
+					n,
+					0
+				]
+			], d, r, "plain");
+			n(1.163, 1.258, "#f2cb48"), n(1.259, 1.282, l);
 			for (let [e, n] of [
 				[-2.48, 1.22],
 				[-1.12, 1.26],
@@ -5635,24 +5898,24 @@ function Ze(e, t, n, r = !1, i = v) {
 				t([
 					e,
 					1.984,
-					c * 1.167
+					u * 1.167
 				], [
 					n,
 					1.35,
 					.062
-				], J, "trim"), t([
+				], Y, "trim"), t([
 					e,
 					1.984,
-					c * 1.201
+					u * 1.201
 				], [
 					n - .08,
 					1.27,
 					.026
 				], "#798991", "alloy");
-				for (let r of m(1.4, 2.56, 12)) t([
+				for (let r of g(1.4, 2.56, 12)) t([
 					e,
 					r,
-					c * 1.219
+					u * 1.219
 				], [
 					n - .093,
 					.019,
@@ -5661,28 +5924,28 @@ function Ze(e, t, n, r = !1, i = v) {
 				t([
 					e,
 					1.47,
-					c * 1.235
+					u * 1.235
 				], [
 					.22,
 					.045,
 					.05
-				], J, "trim");
+				], Y, "trim");
 			}
-			O(e, "FIRE RESCUE", {
+			ee(e, "FIRE RESCUE", {
 				width: 2.94,
 				height: .257,
-				color: s,
-				outward: l,
+				color: l,
+				outward: d,
 				point: (e, t) => [
-					-1.04 + c * e,
+					-1.04 + u * e,
 					2.776 + t,
-					c * 1.161
+					u * 1.161
 				]
 			});
 		} else t([
 			-1.07,
 			1.19,
-			c * 1.156
+			u * 1.156
 		], [
 			4.26,
 			.083,
@@ -5690,7 +5953,7 @@ function Ze(e, t, n, r = !1, i = v) {
 		], n, "paint"), t([
 			-.99,
 			2.82,
-			c * 1.155
+			u * 1.155
 		], [
 			3.58,
 			.047,
@@ -5699,7 +5962,7 @@ function Ze(e, t, n, r = !1, i = v) {
 		t([
 			-1.07,
 			2.12,
-			c * 1.065
+			u * 1.065
 		], [
 			4.42,
 			2.1,
@@ -5712,123 +5975,109 @@ function Ze(e, t, n, r = !1, i = v) {
 		]) t([
 			e,
 			1.01,
-			c * 1.13
+			u * 1.13
 		], [
 			.115,
 			.06,
 			.075
-		], Ke, "headlamp");
-		t([
+		], Xe, "headlamp");
+		let y = P(e, [
 			-3.38,
 			.76,
-			c * .9
+			u * .9
 		], [
 			.13,
 			.16,
 			.32
-		], J, "trim"), t([
-			-3.455,
-			.725,
-			c * .9
-		], [
-			.026,
-			.036,
-			.251
-		], Ge, "rearPosition"), t([
-			-3.455,
-			.785,
-			c * .9
-		], [
-			.026,
-			.041,
-			.251
-		], "#701824", "brakeLamp"), t([
+		], 0, -1, Y, "trim");
+		y.rect(.707, .743, u * .775, u * 1.025, Ye, "rearPosition"), y.rect(.7645, .8055, u * .775, u * 1.025, "#701824", "brakeLamp"), y.rect(.81, .838, u * .775, u * 1.025, r, i(u)), y.draw(), t([
 			-3.323,
 			2.2,
-			c * 1.105
+			u * 1.105
 		], [
 			.08,
 			2.14,
 			.08
-		], Y, "alloy");
-		let g = r ? 2.06 : 2.2;
-		if (t([
+		], X, "alloy");
+		let b = a ? 2.06 : 2.2, x = P(e, [
 			-3.32,
-			g,
-			c * .553
+			b,
+			u * .553
 		], [
 			.088,
-			r ? 1.82 : 2.12,
+			a ? 1.82 : 2.12,
 			1.075
-		], a, o, f), t([
-			-3.377,
-			g,
-			c * .38
-		], [
-			.029,
-			r ? 1.65 : 1.92,
-			.04
-		], Y, "alloy", f), t([
-			-3.405,
-			1.85,
-			c * .27
-		], [
-			.045,
-			.055,
-			.18
-		], J, "trim", f), t([
-			-3.35,
-			r ? 3.167 : 3.286,
-			c * .56
-		], [
-			.089,
-			.065,
-			1.08
-		], Y, "alloy"), r) for (let t of [
+		], 0, -1, s, c, m);
+		if (a) for (let e of [
 			1.23,
 			1.46,
 			1.69
 		]) {
-			let n = c * .089, r = c * 1.025;
-			e([
+			let t = u * .089, n = u * 1.025;
+			x.add()([
 				[
-					-3.368,
-					t,
+					0,
+					e,
+					t
+				],
+				[
+					0,
+					e + .18,
 					n
 				],
 				[
-					-3.368,
-					t + .18,
-					r
-				],
-				[
-					-3.368,
-					t + .27,
-					r
-				],
-				[
-					-3.368,
-					t + .09,
+					0,
+					e + .27,
 					n
+				],
+				[
+					0,
+					e + .09,
+					t
 				]
-			], qe, "#f2cb48", "plain", void 0, f);
+			], Ze, "#f2cb48", "plain");
 		}
+		x.draw(), t([
+			-3.377,
+			b,
+			u * .38
+		], [
+			.029,
+			a ? 1.65 : 1.92,
+			.04
+		], X, "alloy", m), t([
+			-3.405,
+			1.85,
+			u * .27
+		], [
+			.045,
+			.055,
+			.18
+		], Y, "trim", m), a && t([
+			-3.35,
+			3.191,
+			u * .56
+		], [
+			.089,
+			.056,
+			1.08
+		], X, "alloy");
 		for (let t of [-1.78, 2.42]) {
 			let n = .414;
-			h(e, (e, r) => {
-				let i = u(.479, .535, r);
+			_(e, (e, r) => {
+				let i = f(.479, .535, r);
 				return [
 					t + i * Math.cos(e),
 					n + i * Math.sin(e),
-					c * u(1.075, 1.11, r)
+					u * f(1.075, 1.11, r)
 				];
-			}, m(0, Math.PI, 14), [
+			}, g(0, Math.PI, 14), [
 				0,
 				.35,
 				1
-			], l, J, "trim"), i(e, {
+			], d, Y, "trim"), o(e, {
 				x: t,
-				side: c,
+				side: u,
 				trackZ: 1.069,
 				radius: n,
 				width: .245,
@@ -5836,73 +6085,73 @@ function Ze(e, t, n, r = !1, i = v) {
 				spokes: 6
 			}, t > 0);
 		}
-		h(e, (e, t) => [
+		_(e, (e, t) => [
 			2.42 + .522 * Math.cos(e),
-			u(.414 + .522 * Math.sin(e), 1.137, t),
-			c * u(1.088, 1.043, t)
-		], m(0, Math.PI, 14), [
+			f(.414 + .522 * Math.sin(e), 1.137, t),
+			u * f(1.088, 1.043, t)
+		], g(0, Math.PI, 14), [
 			0,
 			.35,
 			.68,
 			1
-		], l, n, "paint"), e([
+		], d, n, "paint"), e([
 			[
 				2.942,
 				.414,
-				c * 1.088
+				u * 1.088
 			],
 			[
 				3.18,
 				.65,
-				c * .994
+				u * .994
 			],
-			C(c, .353),
+			D(u, .353),
 			[
 				2.942,
 				1.137,
-				c * 1.043
+				u * 1.043
 			]
-		], l, n, "paint"), e([
+		], d, n, "paint"), e([
 			[
 				1.61,
 				.8,
-				c * 1.01
+				u * 1.01
 			],
 			[
 				1.898,
 				.64,
-				c * 1.088
+				u * 1.088
 			],
 			[
 				1.898,
 				1.137,
-				c * 1.043
+				u * 1.043
 			],
 			[
 				1.61,
 				1.135,
-				c * 1.064
+				u * 1.064
 			]
-		], l, n, "paint"), t([
+		], d, n, "paint"), t([
 			1.66,
 			.72,
-			c * .95
+			u * .95
 		], [
 			.5,
 			.148,
 			.29
-		], J, "trim"), t([
+		], Y, "trim"), t([
 			1.6,
 			.53,
-			c * .97
+			u * .97
 		], [
 			.32,
 			.1,
 			.24
-		], Y, "alloy"), t([
+		], X, "alloy"), t([
 			2.12,
 			1.37,
-			c * .46
+			u * .46
 		], [
 			.42,
 			.16,
@@ -5910,7 +6159,7 @@ function Ze(e, t, n, r = !1, i = v) {
 		], "#424d56", "trim"), t([
 			1.95,
 			1.6,
-			c * .46
+			u * .46
 		], [
 			.11,
 			.52,
@@ -5919,50 +6168,50 @@ function Ze(e, t, n, r = !1, i = v) {
 			[
 				1.3,
 				1.125,
-				c * 1.04
+				u * 1.04
 			],
 			[
 				1.6,
 				1.125,
-				c * 1.063
+				u * 1.063
 			],
 			[
 				1.6,
 				2.81,
-				c * .95
+				u * .95
 			],
 			[
 				1.3,
 				2.81,
-				c * .95
+				u * .95
 			]
-		], l, n, "paint"), e([
+		], d, n, "paint"), e([
 			[
 				1.61,
 				1.135,
-				c * 1.064
+				u * 1.064
 			],
 			[
 				3.06,
 				1.135,
-				c * 1.035
+				u * 1.035
 			],
 			[
 				3.15,
 				1.97,
-				c * 1.05
+				u * 1.05
 			],
 			[
 				1.61,
 				1.97,
-				c * 1.068
+				u * 1.068
 			]
-		], l, n, "paint", void 0, d);
-		let _ = (e, t) => [
-			u(1.61, u(3.15, 2.82, t), e),
-			u(1.97, 2.81, t),
-			c * u(1.05, .95, t)
-		], v = [
+		], d, n, "paint", void 0, p);
+		let S = (e, t) => [
+			f(1.61, f(3.15, 2.82, t), e),
+			f(1.97, 2.81, t),
+			u * f(1.05, .95, t)
+		], C = [
 			0,
 			.065,
 			.3,
@@ -5971,79 +6220,80 @@ function Ze(e, t, n, r = !1, i = v) {
 			.94,
 			1
 		];
-		h(e, _, v, [0, .055], l, J, "trim", d), h(e, _, v, [.92, 1], l, n, "paint", d), h(e, _, [0, .065], [.055, .92], l, J, "trim", d), h(e, _, [.94, 1], [.055, .92], l, J, "trim", d), h(e, _, v.slice(1, -1), [
+		_(e, S, C, [0, .055], d, Y, "trim", p), _(e, S, C, [.92, 1], d, n, "paint", p), _(e, S, [0, .065], [.055, .92], d, Y, "trim", p), _(e, S, [.94, 1], [.055, .92], d, Y, "trim", p), _(e, S, C.slice(1, -1), [
 			.055,
 			.3,
 			.6,
 			.92
-		], l, Ue, "glass", d), e([
+		], d, qe, "glass", p), e([
 			[
 				3.16,
 				1.97,
-				c * 1.05
+				u * 1.05
 			],
-			x(c, 0),
-			x(c, 1),
+			T(u, 0),
+			T(u, 1),
 			[
 				2.83,
 				2.81,
-				c * .95
+				u * .95
 			]
-		], l, n, "paint"), e([
+		], d, n, "paint"), e([
 			[
 				3.075,
 				1.135,
-				c * 1.035
+				u * 1.035
 			],
-			C(c, .353),
-			x(c, 0),
+			D(u, .353),
+			T(u, 0),
 			[
 				3.16,
 				1.97,
-				c * 1.05
+				u * 1.05
 			]
-		], l, n, "paint"), t([
+		], d, n, "paint"), t([
 			1.83,
 			1.86,
-			c * 1.07
+			u * 1.07
 		], [
 			.19,
 			.048,
 			.041
-		], J, "trim", d), t([
+		], Y, "trim", p), t([
 			2.97,
 			2.21,
-			c * 1.15
+			u * 1.15
 		], [
 			.14,
 			.06,
 			.28
-		], J, "trim", d), t([
+		], Y, "trim", p), t([
 			3.01,
 			2.15,
-			c * 1.28
+			u * 1.28
 		], [
 			.13,
 			.28,
 			.11
-		], J, "trim", d);
+		], Y, "trim", p);
 	}
-	w.draw();
+	O.draw(), m.draw();
+	for (let e of w) e.draw();
 }
 //#endregion
 //#region src/vehicles/additionalVehicleModels.ts
-var Qe = {
+var nt = {
 	ambulance: {
-		emit: (e, t, n, r) => ue(e, t, n, !0, r),
+		emit: (e, t, n, r) => pe(e, t, n, !0, r),
 		palette: [
 			"#e8ece8",
 			"#e7e5d7",
 			"#d9e3eb"
 		],
-		parts: B("van")
+		parts: ue("van")
 	},
 	scooter: {
-		emit: Ye,
+		emit: $e,
 		palette: [
 			"#4c8b87",
 			"#d2a347",
@@ -6053,7 +6303,7 @@ var Qe = {
 		]
 	},
 	boxTruck: {
-		emit: (e, t, n, r) => Ze(e, t, n, !1, r),
+		emit: (e, t, n, r) => tt(e, t, n, !1, r),
 		palette: [
 			"#33776a",
 			"#b46533",
@@ -6061,29 +6311,29 @@ var Qe = {
 			"#96504c",
 			"#e3e1d8"
 		],
-		parts: Xe
+		parts: et
 	},
 	fireEngine: {
-		emit: (e, t, n, r) => Ze(e, t, n, !0, r),
+		emit: (e, t, n, r) => tt(e, t, n, !0, r),
 		palette: [
 			"#bc2529",
 			"#a31f27",
 			"#cf302b"
 		],
-		parts: Xe
+		parts: et
 	},
 	carFerry: {
-		emit: Be,
+		emit: We,
 		palette: [
 			"#22546c",
 			"#26806c",
 			"#964348",
 			"#496473"
 		],
-		parts: ze
+		parts: Ue
 	},
 	helicopter: {
-		emit: He,
+		emit: Ke,
 		palette: [
 			"#bd482f",
 			"#e4923b",
@@ -6092,11 +6342,11 @@ var Qe = {
 		]
 	}
 };
-function $e(e) {
-	return Object.hasOwn(Qe, e);
+function rt(e) {
+	return Object.hasOwn(nt, e);
 }
-function et(e, t) {
-	let n = Qe[e], r = n.palette.length, i = (((t | 0) - 1) % r + r) % r;
+function it(e, t) {
+	let n = nt[e], r = n.palette.length, i = (((t | 0) - 1) % r + r) % r;
 	return {
 		emit: n.emit,
 		paint: n.palette[i],
@@ -6105,15 +6355,15 @@ function et(e, t) {
 }
 //#endregion
 //#region src/vehicles/aircraftShape.ts
-var tt = (e, t) => [
+var at = (e, t) => [
 	e[0] - t[0],
 	e[1] - t[1],
 	e[2] - t[2]
-], nt = (e, t) => [
+], ot = (e, t) => [
 	e[1] * t[2] - e[2] * t[1],
 	e[2] * t[0] - e[0] * t[2],
 	e[0] * t[1] - e[1] * t[0]
-], rt = (e) => {
+], st = (e) => {
 	let t = Math.hypot(...e) || 1;
 	return [
 		e[0] / t,
@@ -6121,29 +6371,29 @@ var tt = (e, t) => [
 		e[2] / t
 	];
 };
-function it(e, t) {
+function ct(e, t) {
 	let n = Math.imul(e | 0, 374761393) + Math.imul(t | 0, 668265263) | 0;
 	return n = Math.imul(n ^ n >>> 13, 1274126177), ((n ^ n >>> 16) >>> 0) / 4294967296;
 }
-var at = [
+var lt = [
 	"#1e4f82",
 	"#b83632",
 	"#1f6e6d",
 	"#c77d24",
 	"#2e3c52"
-], ot = "#eeede6", st = "#c4ccd0", ct = "#cfd5d8", lt = "#161b21", ut = "#c8d0d4", dt = "#1d2c36";
-function ft(e) {
-	return e === 1 ? at[0] : at[Math.floor(it(e, 91) * at.length)];
+], ut = "#eeede6", dt = "#c4ccd0", ft = "#cfd5d8", pt = "#161b21", mt = "#c8d0d4", ht = "#1d2c36";
+function gt(e) {
+	return e === 1 ? lt[0] : lt[Math.floor(ct(e, 91) * lt.length)];
 }
-function pt(e, t, n) {
-	let r = ft(e), i = () => ({
+function _t(e, t, n) {
+	let r = gt(e), i = () => ({
 		positions: [],
 		normals: [],
 		uvs: [],
 		colors: [],
 		indices: [],
 		skipTangentGeneration: !0
-	}), o = i(), s = i(), c = i();
+	}), a = i(), o = i(), c = i();
 	function l(e, t, n, r, i) {
 		e.positions.push(t[0], t[1], t[2]), e.normals.push(n[0], n[1], n[2]), e.uvs.push(i, .5), e.colors.push(r[0], r[1], r[2], 1);
 	}
@@ -6152,15 +6402,15 @@ function pt(e, t, n) {
 			mesh: c,
 			layer: "details"
 		} : e === r && t === "paint" ? {
-			mesh: s,
+			mesh: o,
 			layer: "paint"
 		} : {
-			mesh: o,
+			mesh: a,
 			layer: "details"
 		};
 	}
-	let d = (e, n, r, i = "plain", o) => {
-		let [s, c, d] = e, f = c.map((e, t) => e - s[t]), p = d.map((e, t) => e - s[t]), m = [
+	let d = (e, n, r, i = "plain", a) => {
+		let [o, c, d] = e, f = c.map((e, t) => e - o[t]), p = d.map((e, t) => e - o[t]), m = [
 			f[1] * p[2] - f[2] * p[1],
 			f[2] * p[0] - f[0] * p[2],
 			f[0] * p[1] - f[1] * p[0]
@@ -6170,21 +6420,21 @@ function pt(e, t, n) {
 			1,
 			1,
 			1
-		] : t(r), x = a(i), S = rt(m.map((e) => e / h * (g ? -1 : 1)));
-		e.forEach((e, t) => l(_, e, o?.[t] ?? S, b, x));
+		] : t(r), x = s(i), S = st(m.map((e) => e / h * (g ? -1 : 1)));
+		e.forEach((e, t) => l(_, e, a?.[t] ?? S, b, x));
 		for (let t = 1; t < e.length - 1; t++) _.indices.push(y, y + t + +!!g, y + t + +!g);
-	}, f = (e, r, i, o = "plain") => {
-		let { mesh: s, layer: c } = u(i, o), d = s.positions.length / 3, f = c === "paint" ? [
+	}, f = (e, r, i, a = "plain") => {
+		let { mesh: o, layer: c } = u(i, a), d = o.positions.length / 3, f = c === "paint" ? [
 			1,
 			1,
 			1
-		] : t(i), p = a(o);
-		for (let t = 0; t < n.positions.length; t += 3) l(s, [
+		] : t(i), p = s(a);
+		for (let t = 0; t < n.positions.length; t += 3) l(o, [
 			e[0] + n.positions[t] * r[0],
 			e[1] + n.positions[t + 1] * r[1],
 			e[2] + n.positions[t + 2] * r[2]
 		], n.normals.slice(t, t + 3), f, p);
-		for (let e of n.indices) s.indices.push(d + e);
+		for (let e of n.indices) o.indices.push(d + e);
 	};
 	function p(e, t, n, r = 24) {
 		let i = (n, r) => {
@@ -6195,8 +6445,8 @@ function pt(e, t, n) {
 				t + s * Math.cos(r)
 			];
 		}, a = (t, n) => {
-			let r = Math.max(0, t - 1), a = Math.min(e.length - 1, t + 1), o = tt(i(a, n), i(r, n)), [, , s, c] = e[t];
-			return rt(nt(o, [
+			let r = Math.max(0, t - 1), a = Math.min(e.length - 1, t + 1), o = at(i(a, n), i(r, n)), [, , s, c] = e[t];
+			return st(ot(o, [
 				0,
 				s * Math.cos(n),
 				-c * Math.sin(n)
@@ -6278,19 +6528,19 @@ function pt(e, t, n) {
 	], 0, (e, t) => {
 		let n = Math.sin(t);
 		return e > 12.6 && e < 14.3 && n > .22 && n < .72 ? {
-			color: dt,
+			color: ht,
 			finish: "glass"
 		} : e < -10.8 ? {
 			color: r,
 			finish: "paint"
 		} : n < -.18 ? {
-			color: st,
+			color: dt,
 			finish: "plain"
 		} : n >= -.18 && n < -.02 ? {
 			color: r,
 			finish: "paint"
 		} : {
-			color: ot,
+			color: ut,
 			finish: "plain"
 		};
 	}, 28);
@@ -6303,7 +6553,7 @@ function pt(e, t, n) {
 			.34,
 			.42,
 			.08
-		], dt, "glass");
+		], ht, "glass");
 		f([
 			10.5,
 			3.65,
@@ -6373,7 +6623,7 @@ function pt(e, t, n) {
 			0,
 			-1,
 			0
-		], st, "plain"), d([
+		], dt, "plain"), d([
 			[
 				e,
 				n - i * .5,
@@ -6398,10 +6648,10 @@ function pt(e, t, n) {
 			1,
 			0,
 			0
-		], ut, "alloy");
+		], mt, "alloy");
 	};
 	for (let e of [-1, 1]) {
-		m(3.4, -2.4, 2.35, e * 1.5, .36, -3.8, -6.2, 3.25, e * 15.2, .14, ct, "plain"), d([
+		m(3.4, -2.4, 2.35, e * 1.5, .36, -3.8, -6.2, 3.25, e * 15.2, .14, ft, "plain"), d([
 			[
 				-3.8,
 				3.28,
@@ -6459,7 +6709,7 @@ function pt(e, t, n) {
 			.35,
 			.16,
 			.16
-		], e < 0 ? "#e02a36" : "#2ad66a", e < 0 ? "tailLamp" : "headlamp"), m(-12.2, -15.4, 3.95, e * .65, .16, -15.6, -17.2, 4.25, e * 5.8, .08, ct, "plain");
+		], e < 0 ? "#e02a36" : "#2ad66a", e < 0 ? "tailLamp" : "headlamp"), m(-12.2, -15.4, 3.95, e * .65, .16, -15.6, -17.2, 4.25, e * 5.8, .08, ft, "plain");
 		let t = e * 5.3;
 		p([
 			[
@@ -6487,7 +6737,7 @@ function pt(e, t, n) {
 				.86
 			]
 		], t, (e) => ({
-			color: e > 2.9 ? ut : e < -.3 ? "#394048" : r,
+			color: e > 2.9 ? mt : e < -.3 ? "#394048" : r,
 			finish: e > 2.9 || e < -.3 ? "alloy" : "paint"
 		}), 18), f([
 			3.1,
@@ -6497,7 +6747,7 @@ function pt(e, t, n) {
 			.22,
 			1.35,
 			1.35
-		], lt, "trim"), f([
+		], pt, "trim"), f([
 			1.1,
 			2.38,
 			t
@@ -6505,7 +6755,7 @@ function pt(e, t, n) {
 			2.4,
 			.72,
 			.34
-		], ct, "plain");
+		], ft, "plain");
 	}
 	for (let e of [-1, 1]) d([
 		[
@@ -6558,7 +6808,7 @@ function pt(e, t, n) {
 		1,
 		.5,
 		0
-	], ut, "alloy"), f([
+	], mt, "alloy"), f([
 		12.2,
 		1.05,
 		0
@@ -6566,7 +6816,7 @@ function pt(e, t, n) {
 		.22,
 		1.55,
 		.22
-	], ut, "alloy"), f([
+	], mt, "alloy"), f([
 		12.4,
 		1.45,
 		0
@@ -6575,7 +6825,7 @@ function pt(e, t, n) {
 		.18,
 		.22
 	], "#f8f4e8", "headlamp");
-	for (let e of [-1, 1]) y((e, t, n, r, i) => d(e, t, n, r, i), {
+	for (let e of [-1, 1]) x((e, t, n, r, i) => d(e, t, n, r, i), {
 		x: 12.2,
 		side: e,
 		trackZ: .34,
@@ -6591,7 +6841,7 @@ function pt(e, t, n) {
 		.28,
 		1.85,
 		.28
-	], ut, "alloy"), y((e, t, n, r, i) => d(e, t, n, r, i), {
+	], mt, "alloy"), x((e, t, n, r, i) => d(e, t, n, r, i), {
 		x: -.6,
 		side: e,
 		trackZ: 3.55,
@@ -6599,7 +6849,7 @@ function pt(e, t, n) {
 		width: .28,
 		segments: 22,
 		spokes: 6
-	}), y((e, t, n, r, i) => d(e, t, n, r, i), {
+	}), x((e, t, n, r, i) => d(e, t, n, r, i), {
 		x: -.6,
 		side: e,
 		trackZ: 2.95,
@@ -6611,8 +6861,8 @@ function pt(e, t, n) {
 	return {
 		model: {
 			body: {
-				details: o,
-				paint: s,
+				details: a,
+				paint: o,
 				glass: c
 			},
 			parts: []
@@ -6620,18 +6870,18 @@ function pt(e, t, n) {
 		defaultPaint: r
 	};
 }
-var mt = [
+var vt = [
 	"#347880",
 	"#1e5b88",
 	"#b53f36",
 	"#c6882c",
 	"#2d6e57"
 ];
-function ht(e) {
-	return e === 1 ? mt[0] : mt[Math.floor(it(e, 53) * mt.length)];
+function yt(e) {
+	return e === 1 ? vt[0] : vt[Math.floor(ct(e, 53) * vt.length)];
 }
-function gt(e, t, n) {
-	let r = ht(e), i = "#e9e8db", o = "#becac5", s = "#33485c", c = () => ({
+function bt(e, t, n) {
+	let r = yt(e), i = "#e9e8db", a = "#becac5", o = "#33485c", c = () => ({
 		positions: [],
 		normals: [],
 		uvs: [],
@@ -6644,11 +6894,11 @@ function gt(e, t, n) {
 		let r = t(e);
 		return f.set(e, r), r;
 	}, m = (e, t, n, r = "plain", i) => {
-		let o = r === "glass", s = !o && r === "paint", c = o ? d : s ? u : l, f = rt(nt(tt(e[1], e[0]), tt(e[2], e[0]))), m = f[0] * t[0] + f[1] * t[1] + f[2] * t[2] < 0, h = s ? [
+		let a = r === "glass", o = !a && r === "paint", c = a ? d : o ? u : l, f = st(ot(at(e[1], e[0]), at(e[2], e[0]))), m = f[0] * t[0] + f[1] * t[1] + f[2] * t[2] < 0, h = o ? [
 			1,
 			1,
 			1
-		] : p(n), g = c.positions.length / 3, _ = a(r);
+		] : p(n), g = c.positions.length / 3, _ = s(r);
 		for (let t = 0; t < e.length; t++) {
 			let n = m ? e.length - 1 - t : t, r = i?.[n] ?? (m ? [
 				-f[0],
@@ -6659,11 +6909,11 @@ function gt(e, t, n) {
 		}
 		c.indices.push(g, g + 1, g + 2), e.length === 4 && c.indices.push(g, g + 2, g + 3);
 	}, h = (e, t, r, i = "plain") => {
-		let o = i === "glass", s = !o && i === "paint", c = o ? d : s ? u : l, f = s ? [
+		let a = i === "glass", o = !a && i === "paint", c = a ? d : o ? u : l, f = o ? [
 			1,
 			1,
 			1
-		] : p(r), m = c.positions.length / 3, h = a(i);
+		] : p(r), m = c.positions.length / 3, h = s(i);
 		for (let r = 0; r < n.positions.length; r += 3) c.positions.push(e[0] + n.positions[r] * t[0], e[1] + n.positions[r + 1] * t[1], e[2] + n.positions[r + 2] * t[2]), c.normals.push(n.normals[r], n.normals[r + 1], n.normals[r + 2]), c.uvs.push(h, .5), c.colors.push(f[0], f[1], f[2], 1);
 		for (let e of n.indices) c.indices.push(m + e);
 	};
@@ -6677,7 +6927,7 @@ function gt(e, t, n) {
 			];
 		}, s = (t, n) => {
 			let [, , r, i] = e[t];
-			return rt(nt(tt(o(Math.min(t + 1, e.length - 1), n), o(Math.max(t - 1, 0), n)), [
+			return st(ot(at(o(Math.min(t + 1, e.length - 1), n), o(Math.max(t - 1, 0), n)), [
 				0,
 				r * Math.cos(n),
 				-i * Math.sin(n)
@@ -6776,23 +7026,23 @@ function gt(e, t, n) {
 			.11,
 			.15
 		]
-	], v = Array.from({ length: 5 }, (e, t) => [-2.72 + t * .96, -2.14 + t * .96]), b = _.slice();
+	], v = Array.from({ length: 5 }, (e, t) => [-2.72 + t * .96, -2.14 + t * .96]), y = _.slice();
 	for (let e of v.flat()) {
 		let t = _.findIndex((t) => t[0] >= e), n = _[t - 1], r = _[t], i = (e - n[0]) / (r[0] - n[0]);
-		b.push([
+		y.push([
 			e,
 			n[1] + (r[1] - n[1]) * i,
 			n[2] + (r[2] - n[2]) * i,
 			n[3] + (r[3] - n[3]) * i
 		]);
 	}
-	b.sort((e, t) => e[0] - t[0]), g(b, 0, (e, t) => {
-		let n = Math.sin(t), a = Math.min(t, Math.PI - t);
-		return e > 2.36 && e < 3.65 && n > .24 && n < .98 || a > .035 && a < .46 && v.some(([t, n]) => e > t && e < n) ? {
-			color: dt,
+	y.sort((e, t) => e[0] - t[0]), g(y, 0, (e, t) => {
+		let n = Math.sin(t), o = Math.min(t, Math.PI - t);
+		return e > 2.36 && e < 3.65 && n > .24 && n < .98 || o > .035 && o < .46 && v.some(([t, n]) => e > t && e < n) ? {
+			color: ht,
 			finish: "glass"
 		} : n < -.43 ? {
-			color: o,
+			color: a,
 			finish: "plain"
 		} : n < -.22 ? {
 			color: r,
@@ -6832,7 +7082,7 @@ function gt(e, t, n) {
 			.36,
 			.62,
 			.38
-		], s, "plain");
+		], o, "plain");
 		for (let t = 0; t < 4; t++) h([
 			-2.25 + t * .96,
 			1.46,
@@ -6841,9 +7091,9 @@ function gt(e, t, n) {
 			.32,
 			.56,
 			.36
-		], s, "plain");
+		], o, "plain");
 	}
-	let x = [
+	let b = [
 		[1, 0],
 		[.91, .07],
 		[.63, .105],
@@ -6854,32 +7104,32 @@ function gt(e, t, n) {
 		[.93, -.027]
 	];
 	function S(e, t, n) {
-		let a = (e, n) => {
-			let [r, i, a, o, s] = e, [c, l] = x[n];
+		let o = (e, n) => {
+			let [r, i, a, o, s] = e, [c, l] = b[n];
 			return [
 				i - a * (1 - c),
 				o + l * s,
 				t * r
 			];
 		};
-		for (let s = 1; s < e.length; s++) for (let c = 0; c < x.length; c++) {
-			let l = (c + 1) % x.length, u = c < 4, d = [
+		for (let s = 1; s < e.length; s++) for (let c = 0; c < b.length; c++) {
+			let l = (c + 1) % b.length, u = c < 4, d = [
 				c === 0 ? .25 : c === 4 ? -.3 : 0,
 				u ? 1 : -1,
 				t * .02
 			];
 			m([
-				a(e[s - 1], c),
-				a(e[s], c),
-				a(e[s], l),
-				a(e[s - 1], l)
-			], d, n ? r : u ? i : o, n ? "paint" : "plain");
+				o(e[s - 1], c),
+				o(e[s], c),
+				o(e[s], l),
+				o(e[s - 1], l)
+			], d, n ? r : u ? i : a, n ? "paint" : "plain");
 		}
 		let s = e[e.length - 1];
-		for (let e = 1; e < x.length - 1; e++) m([
-			a(s, 0),
-			a(s, e),
-			a(s, e + 1)
+		for (let e = 1; e < b.length - 1; e++) m([
+			o(s, 0),
+			o(s, e),
+			o(s, e + 1)
 		], [
 			0,
 			0,
@@ -7004,7 +7254,7 @@ function gt(e, t, n) {
 			i - n,
 			t - r,
 			0
-		], ut, "alloy");
+		], mt, "alloy");
 	}
 	h([
 		-5.22,
@@ -7016,7 +7266,7 @@ function gt(e, t, n) {
 		.1
 	], "#d63b30", "tailLamp");
 	function E(e, t, n, r, i = "alloy") {
-		let a = rt(tt(t, e)), o = rt(nt(a, Math.abs(a[1]) > .85 ? [
+		let a = st(at(t, e)), o = st(ot(a, Math.abs(a[1]) > .85 ? [
 			1,
 			0,
 			0
@@ -7024,7 +7274,7 @@ function gt(e, t, n) {
 			0,
 			1,
 			0
-		])), s = nt(a, o), c = (e, t) => {
+		])), s = ot(a, o), c = (e, t) => {
 			let r = Math.cos(t * Math.PI / 4) * n, i = Math.sin(t * Math.PI / 4) * n;
 			return [
 				e[0] + r * o[0] + i * s[0],
@@ -7037,7 +7287,7 @@ function gt(e, t, n) {
 			c(t, n),
 			c(t, n + 1),
 			c(e, n + 1)
-		], tt(c(e, n), e), r, i);
+		], at(c(e, n), e), r, i);
 	}
 	for (let e of [-1, 1]) {
 		let t = 2.66 * e;
@@ -7079,10 +7329,10 @@ function gt(e, t, n) {
 				.09
 			]
 		], t, (e, t) => e > 1.85 ? {
-			color: ut,
+			color: mt,
 			finish: "alloy"
 		} : Math.sin(t) < -.3 ? {
-			color: o,
+			color: a,
 			finish: "plain"
 		} : {
 			color: i,
@@ -7103,7 +7353,7 @@ function gt(e, t, n) {
 				1,
 				0,
 				0
-			], lt, "trim"), m([
+			], pt, "trim"), m([
 				r(.83, -.075),
 				r(1, -.04),
 				r(1.03, .015),
@@ -7122,7 +7372,7 @@ function gt(e, t, n) {
 			-.15,
 			2.52,
 			e * 2.55
-		], .048, ut, "alloy"), E([
+		], .048, mt, "alloy"), E([
 			-.41,
 			.91,
 			e * .55
@@ -7130,7 +7380,7 @@ function gt(e, t, n) {
 			-.53,
 			.36,
 			e * 1.34
-		], .073, ut, "alloy"), y((e, t, n, r, i) => m(e, t, n, r, i), {
+		], .073, mt, "alloy"), x((e, t, n, r, i) => m(e, t, n, r, i), {
 			x: -.53,
 			side: e,
 			trackZ: 1.46,
@@ -7148,7 +7398,7 @@ function gt(e, t, n) {
 		3.29,
 		.26,
 		0
-	], .075, ut, "alloy"), h([
+	], .075, mt, "alloy"), h([
 		3.26,
 		.72,
 		0
@@ -7156,7 +7406,7 @@ function gt(e, t, n) {
 		.14,
 		.14,
 		.14
-	], "#f8f4e8", "headlamp"), y((e, t, n, r, i) => m(e, t, n, r, i), {
+	], "#f8f4e8", "headlamp"), x((e, t, n, r, i) => m(e, t, n, r, i), {
 		x: 3.29,
 		side: 1,
 		trackZ: .105,
@@ -7178,41 +7428,41 @@ function gt(e, t, n) {
 }
 //#endregion
 //#region src/vehicles/passengerShape.ts
-var Z = (e, t, n) => e + (t - e) * n, _t = (e) => {
+var Q = (e, t, n) => e + (t - e) * n, xt = (e) => {
 	let t = Math.hypot(...e) || 1;
 	return [
 		e[0] / t,
 		e[1] / t,
 		e[2] / t
 	];
-}, vt = (e, t) => [
+}, St = (e, t) => [
 	t[0] - e[0],
 	t[1] - e[1],
 	t[2] - e[2]
-], yt = (e, t) => [
+], Ct = (e, t) => [
 	e[1] * t[2] - e[2] * t[1],
 	e[2] * t[0] - e[0] * t[2],
 	e[0] * t[1] - e[1] * t[0]
-], bt = (e) => [...new Set(e)].sort((e, t) => e - t);
-function xt(e, t) {
+], wt = (e) => [...new Set(e)].sort((e, t) => e - t);
+function Tt(e, t) {
 	let n = Math.imul(e | 0, 374761393) + Math.imul(t | 0, 668265263) | 0;
 	return n = Math.imul(n ^ n >>> 13, 1274126177), ((n ^ n >>> 16) >>> 0) / 4294967296;
 }
-function St(e) {
+function Et(e) {
 	let t = 1;
-	return () => xt(e, t++);
+	return () => Tt(e, t++);
 }
-function Ct(e, t) {
+function Dt(e, t) {
 	let n = e.findIndex((e) => e[0] >= t), r = Math.max(0, n < 0 ? e.length - 2 : n - 1), i = e[r], a = e[r + 1], o = a[0] - i[0], s = Math.min(1, Math.max(0, (t - i[0]) / o)), c = (t, n) => {
 		let r = e[Math.max(0, t - 1)], i = e[t], a = e[Math.min(t + 1, e.length - 1)], o = r === i ? (a[n] - i[n]) / (a[0] - i[0]) : (i[n] - r[n]) / (i[0] - r[0]), s = a === i ? o : (a[n] - i[n]) / (a[0] - i[0]);
 		return o * s > 0 ? 2 * o * s / (o + s) : 0;
 	};
 	return i.slice(1).map((e, t) => {
 		let n = s * (1 - s), i = t + 1;
-		return Z(e, a[i], s * s * (3 - 2 * s)) + o * n * ((1 - s) * c(r, i) - s * c(r + 1, i));
+		return Q(e, a[i], s * s * (3 - 2 * s)) + o * n * ((1 - s) * c(r, i) - s * c(r + 1, i));
 	});
 }
-var wt = [
+var Ot = [
 	[
 		-2.41,
 		.28,
@@ -7311,7 +7561,7 @@ var wt = [
 		.708,
 		.695
 	]
-], Tt = {
+], kt = {
 	sedan: [
 		[
 			-2.04,
@@ -7684,7 +7934,7 @@ var wt = [
 			.92
 		]
 	]
-}, Et = [
+}, At = [
 	"#889198",
 	"#445f74",
 	"#a54c3e",
@@ -7694,13 +7944,13 @@ var wt = [
 	"#7a6a5e",
 	"#b58d52"
 ];
-function Dt(e, t, n = "civil", r) {
-	let i = St(t + e.charCodeAt(0) * 97), a = e === "suv", o = e === "hatchback", s = e === "wagon", c = e === "coupe", l = e === "luxury", u = t === 1 ? 0 : 1, d = (e) => (i() * 2 - 1) * e * u, f = o ? .9 : s ? 1.02 : a ? .99 : c ? .97 : l ? 1.09 : 1, p = a ? 1.04 : o ? .97 : c ? 1.06 : l ? 1.04 : 1, m = f * (1 + d(.032)), h = p * (1 + d(.025)), g = a ? .11 + d(.018) : c ? -.028 + d(.008) : d(.01), _ = a ? .115 : c ? -.025 : .01, v = (a ? .39 : o ? .33 : c ? .36 : l ? .365 : .345) * (1 + d(.025)), y = v + (a ? .11 : c ? .092 : .1), b = [
+function jt(e, t, n = "civil", r) {
+	let i = Et(t + e.charCodeAt(0) * 97), a = e === "suv", o = e === "hatchback", s = e === "wagon", c = e === "coupe", l = e === "luxury", u = t === 1 ? 0 : 1, d = (e) => (i() * 2 - 1) * e * u, f = o ? .9 : s ? 1.02 : a ? .99 : c ? .97 : l ? 1.09 : 1, p = a ? 1.04 : o ? .97 : c ? 1.06 : l ? 1.04 : 1, m = f * (1 + d(.032)), h = p * (1 + d(.025)), g = a ? .11 + d(.018) : c ? -.028 + d(.008) : d(.01), _ = a ? .115 : c ? -.025 : .01, v = (a ? .39 : o ? .33 : c ? .36 : l ? .365 : .345) * (1 + d(.025)), y = v + (a ? .11 : c ? .092 : .1), b = [
 		5,
 		6,
 		7,
 		10
-	], x = t === 1 ? l ? 10 : c ? 7 : 5 : b[Math.floor(i() * b.length)], S = t === 1 ? l : i() < (l || c ? .65 : .35), C = t === 1 ? c : i() < (c ? .7 : l ? .15 : .38), w = t === 1 || i() < .72, T = s || a, E = o || s || a, D = c, O = c || l, k = (l ? 1.12 : c ? 1.08 : 1) + d(.08), ee = n === "taxi" ? "#eeaf37" : n === "police" ? "#f4f4ed" : t === 1 ? e === "sedan" ? "#889198" : e === "wagon" ? "#5e6b73" : e === "hatchback" ? "#a54c3e" : e === "coupe" ? "#b5282c" : e === "luxury" ? "#1f2a38" : "#4c6d61" : Et[Math.floor(i() * Et.length)];
+	], x = t === 1 ? l ? 10 : c ? 7 : 5 : b[Math.floor(i() * b.length)], S = t === 1 ? l : i() < (l || c ? .65 : .35), C = t === 1 ? c : i() < (c ? .7 : l ? .15 : .38), w = t === 1 || i() < .72, T = s || a, E = o || s || a, D = c, O = c || l, k = (l ? 1.12 : c ? 1.08 : 1) + d(.08), ee = n === "taxi" ? "#eeaf37" : n === "police" ? "#f4f4ed" : t === 1 ? e === "sedan" ? "#889198" : e === "wagon" ? "#5e6b73" : e === "hatchback" ? "#a54c3e" : e === "coupe" ? "#b5282c" : e === "luxury" ? "#1f2a38" : "#4c6d61" : At[Math.floor(i() * At.length)];
 	return {
 		family: e,
 		livery: n,
@@ -7724,14 +7974,14 @@ function Dt(e, t, n = "civil", r) {
 		paint: r || ee
 	};
 }
-function Ot(e) {
-	let { family: t, scaleX: n, scaleZ: r, liftY: i, bodyLiftY: a } = e, o = wt.map(([e, t, o, s, c]) => [
+function Mt(e) {
+	let { family: t, scaleX: n, scaleZ: r, liftY: i, bodyLiftY: a } = e, o = Ot.map(([e, t, o, s, c]) => [
 		e * n,
 		t + i,
 		o + a,
 		s + a,
 		c * r
-	]), s = Tt[t].map(([e, t, a, o]) => [
+	]), s = kt[t].map(([e, t, a, o]) => [
 		e * n,
 		t + i * .45,
 		a * r,
@@ -7833,9 +8083,9 @@ function Ot(e) {
 		]
 	};
 }
-var kt = "#1e2329", Q = "#15191e", At = "#1b1f24", jt = "#2c3138", Mt = "#1d2c36", Nt = "#162028", Pt = "#1e2126", Ft = "#c4ccd0";
-function It(e, t, n, r = v) {
-	let { bodyStations: i, cabinStations: a, axles: o, rearDoorX0: s, rearDoorX1: c, frontDoorX0: l, frontDoorX1: u, cabinStart: d, cabinEnd: f, trunkX0: p, trunkX1: m, trunkHalfZ: h } = Ot(n), { family: g, livery: _, twoDoor: y, scaleX: b, scaleZ: x, liftY: S, bodyLiftY: C, wheelRadius: w, archRadius: T, spokes: E, panoramicRoof: D, darkTrim: k, fullTailBar: ee, roofRails: A, rearSpoiler: j, sportWing: te, quadExhaust: ne, grilleWidthScale: re, paint: N } = n, P = g === "sedan" || g === "coupe" || g === "luxury", F = k ? "#363e47" : Ft, I = k ? "trim" : "alloy", L = [
+var Nt = "#1e2329", $ = "#15191e", Pt = "#1b1f24", Ft = "#2c3138", It = "#1d2c36", Lt = "#162028", Rt = "#1e2126", zt = "#c4ccd0";
+function Bt(e, t, n, a = b) {
+	let { bodyStations: o, cabinStations: s, axles: c, rearDoorX0: l, rearDoorX1: u, frontDoorX0: d, frontDoorX1: f, cabinStart: p, cabinEnd: m, trunkX0: h, trunkX1: g, trunkHalfZ: _ } = Mt(n), { family: v, livery: y, twoDoor: x, scaleX: S, scaleZ: C, liftY: w, bodyLiftY: T, wheelRadius: E, archRadius: D, spokes: O, panoramicRoof: k, darkTrim: A, fullTailBar: te, roofRails: j, rearSpoiler: M, sportWing: ne, quadExhaust: P, grilleWidthScale: re, paint: F } = n, I = v === "sedan" || v === "coupe" || v === "luxury", ie = A ? "#363e47" : zt, L = A ? "trim" : "alloy", R = [
 		0,
 		.13,
 		.17,
@@ -7845,7 +8095,7 @@ function It(e, t, n, r = v) {
 		.84,
 		.93,
 		1
-	], R = [
+	], z = [
 		0,
 		.08,
 		.17,
@@ -7853,86 +8103,115 @@ function It(e, t, n, r = v) {
 		.52,
 		.76,
 		1
-	], ie = y ? [[l - .006, l], [u, u + .006]] : [
-		[s - .006, s],
-		[c, l],
-		[u, u + .006]
-	], ae = y ? [[-.42 * b, -.28 * b]] : [[-.82 * b, -.68 * b], [.02 * b, .16 * b]], oe = (e, t) => e > l && e < u ? t < 0 ? "doorFL" : "doorFR" : !y && e > s && e < c ? t < 0 ? "doorRL" : "doorRR" : "body", z = /* @__PURE__ */ new Map(), se = /* @__PURE__ */ new Map(), ce = (e, t, n) => {
+	], B = x ? [[d - .006, d], [f, f + .006]] : [
+		[l - .006, l],
+		[u, d],
+		[f, f + .006]
+	], ae = x ? [[-.42 * S, -.28 * S]] : [[-.82 * S, -.68 * S], [.02 * S, .16 * S]], oe = (e, t) => e > d && e < f ? t < 0 ? "doorFL" : "doorFR" : !x && e > l && e < u ? t < 0 ? "doorRL" : "doorRR" : "body", se = /* @__PURE__ */ new Map(), ce = /* @__PURE__ */ new Map(), le = (e, t, n) => {
 		let r = t.get(n);
-		return r || (r = Ct(e, n), t.set(n, r)), r;
-	}, B = (e) => ce(i, z, e), V = (e) => ce(a, se, e), H = (e, t, n) => {
-		let [r, i, , a] = B(e), s = Math.sin(t * Math.PI) * .032, c = Math.min(...o.map((t) => Math.abs(t - e))), l = c < T * 1.32 ? (1 - c / (T * 1.32)) ** 2 * .024 * Math.sin(t * Math.PI * .85) : 0, u = t < .24 ? ((.24 - t) / .24) ** 2 * .042 : 0, d = t > .76 ? ((t - .76) / .24) ** 2 * .022 : 0, f = a * (.952 + .07 * t - .022 * t * t) + s + l - u - d;
+		return r || (r = Dt(e, n), t.set(n, r)), r;
+	}, V = (e) => le(o, se, e), ue = (e) => le(s, ce, e), H = (e, t, n) => {
+		let [r, i, , a] = V(e), o = Math.sin(t * Math.PI) * .032, s = Math.min(...c.map((t) => Math.abs(t - e))), l = s < D * 1.32 ? (1 - s / (D * 1.32)) ** 2 * .024 * Math.sin(t * Math.PI * .85) : 0, u = t < .24 ? ((.24 - t) / .24) ** 2 * .042 : 0, d = t > .76 ? ((t - .76) / .24) ** 2 * .022 : 0, f = a * (.952 + .07 * t - .022 * t * t) + o + l - u - d;
 		return [
 			e,
-			Z(r, i, t),
+			Q(r, i, t),
 			n * f
 		];
-	}, le = (e, t, n) => {
-		let [, r, i, a] = B(e), o = a - .022, s = t * Math.PI / 2;
+	}, de = (e, t, n) => {
+		let [, r, i, a] = V(e), o = a - .022, s = t * Math.PI / 2;
 		return [
 			e,
-			Z(r, i, Math.sin(s) ** .85),
+			Q(r, i, Math.sin(s) ** .85),
 			n * o * Math.cos(s)
 		];
-	}, ue = (e) => {
-		let t = Math.min(...o.map((t) => Math.abs(t - e)));
-		if (t >= T) return 0;
-		let [n, r] = B(e), i = w * 2 + .075;
-		return Math.min(.88, (i - n) * Math.sqrt(1 - (t / T) ** 2) / (r - n));
+	}, fe = (e) => {
+		let t = Math.min(...c.map((t) => Math.abs(t - e)));
+		if (t >= D) return 0;
+		let [n, r] = V(e), i = E * 2 + .075;
+		return Math.min(.88, (i - n) * Math.sqrt(1 - (t / D) ** 2) / (r - n));
 	};
-	function de(t, n, r, i, a, o, s, c, l, u, d = "body") {
-		let f = [
+	function pe(t, n, r, i, a, o, s, c, l, u, d = "body", f = e) {
+		let p = [
 			[n, i],
 			[r, a],
 			[r, o],
 			[n, s]
-		], p = f.map(([e, n]) => {
-			let r = yt(vt(t(e - .003, n, c), t(e + .003, n, c)), vt(t(e, Math.max(0, n - .004), c), t(e, Math.min(1, n + .004), c)));
-			return _t([
+		], m = p.map(([e, n]) => {
+			let r = Ct(St(t(e - .003, n, c), t(e + .003, n, c)), St(t(e, Math.max(0, n - .004), c), t(e, Math.min(1, n + .004), c)));
+			return xt([
 				c * r[0],
 				c * r[1],
 				c * r[2]
 			]);
 		});
-		e(f.map(([e, n]) => t(e, n, c)), p[0], l, u, p, d);
+		f(p.map(([e, n]) => t(e, n, c)), m[0], l, u, m, d);
 	}
-	let fe = o.map((e) => Array.from({ length: 13 }, (t, n) => e - T * Math.cos(n * Math.PI / 12))), pe = i[0][0], me = i.at(-1)[0], he = bt([
-		...i.map((e) => e[0]),
-		...Array.from({ length: 19 }, (e, t) => Z(pe, me, (t + 1) / 20)),
-		...fe.flat(),
-		...ie.flat(),
+	let me = c.map((e) => Array.from({ length: 13 }, (t, n) => e - D * Math.cos(n * Math.PI / 12))), he = o[0][0], ge = o.at(-1)[0], _e = wt([
+		...o.map((e) => e[0]),
+		...Array.from({ length: 19 }, (e, t) => Q(he, ge, (t + 1) / 20)),
+		...me.flat(),
+		...B.flat(),
 		...ae.flat(),
-		d,
-		m,
-		f
-	]), ge = -1.25 * b, _e = 1.02 * b;
+		p,
+		g,
+		m
+	]), ve = -1.25 * S, ye = 1.02 * S, be = [.578 + T, .608 + T], xe = [.775 + T, .803 + T], U = [.705 + T, .733 + T];
 	for (let t of [-1, 1]) {
-		for (let n = 1; n < he.length; n++) {
-			let r = he[n - 1], i = he[n], a = (r + i) * .5, c = ue(r), l = ue(i), v = ie.some(([e, t]) => e < a && a < t), y = ae.some(([e, t]) => e < a && a < t), b = oe(a, t), S = a > o[0] + T && a < o[1] - T;
-			for (let n = 1; n < L.length; n++) {
-				let [o, d] = [L[n - 1], L[n]], f = n === 1 || g === "suv" && n === 2, p = n === 2 && S && g !== "suv", m = v && n >= 3 && n < L.length - 1, h = y && n === 7, x = n <= 2 ? "body" : b, C = _ === "police" && n >= 4 && n <= 6 && a > ge && a < _e, w = _ === "taxi" && n === 5 && a > s && a < u, T = f ? Q : p ? F : h ? "#7a848a" : m ? "#59626a" : C ? "#1f5b99" : w ? "#26282b" : N, E = f ? "trim" : p ? I : h ? "alloy" : C || w ? "paint" : void 0;
-				if (de(H, r, i, Z(c, 1, o), Z(l, 1, o), Z(l, 1, d), Z(c, 1, d), t, T, E, x), x !== "body" && n >= 3) {
-					let n = H(r, Z(c, 1, o), t), a = H(i, Z(l, 1, o), t), s = H(i, Z(l, 1, d), t), u = H(r, Z(c, 1, d), t), f = (e) => [
+		let n = N(e, 2), o = (e, r, [i, a], o, s, c, l, u = 1) => {
+			n.add(u)([
+				[
+					e,
+					i,
+					0
+				],
+				[
+					r,
+					i + o,
+					0
+				],
+				[
+					r,
+					i + o + s,
+					0
+				],
+				[
+					e,
+					a,
+					0
+				]
+			], [
+				0,
+				0,
+				t
+			], c, l);
+		}, s = ge - .44 * S, b = he + .39 * S;
+		o(ge, s, [be[0] - .018, be[1] + .047], .151, .018, $, "trim", 0), o(ge, s, be, .142, .007, r, i(t)), o(he, b, xe, .071, .007, "#b81d2a", "rearPosition"), o(he, he + .25 * S, U, .05, .006, r, i(t));
+		for (let r = 1; r < _e.length; r++) {
+			let i = _e[r - 1], a = _e[r], o = (i + a) * .5, s = fe(i), u = fe(a), d = B.some(([e, t]) => e < o && o < t), b = ae.some(([e, t]) => e < o && o < t), x = oe(o, t), S = o > c[0] + D && o < c[1] - D;
+			for (let r = 1; r < R.length; r++) {
+				let [c, p] = [R[r - 1], R[r]], m = r === 1 || v === "suv" && r === 2, h = r === 2 && S && v !== "suv", g = d && r >= 3 && r < R.length - 1, _ = b && r === 7, C = r <= 2 ? "body" : x, w = y === "police" && r >= 4 && r <= 6 && o > ve && o < ye, T = y === "taxi" && r === 5 && o > l && o < f, E = m ? $ : h ? ie : _ ? "#7a848a" : g ? "#59626a" : w ? "#1f5b99" : T ? "#26282b" : F, D = m ? "trim" : h ? L : _ ? "alloy" : w || T ? "paint" : void 0;
+				if (pe(H, i, a, Q(s, 1, c), Q(u, 1, c), Q(u, 1, p), Q(s, 1, p), t, E, D, C, n.skin), C !== "body" && r >= 3) {
+					let n = H(i, Q(s, 1, c), t), r = H(a, Q(u, 1, c), t), o = H(a, Q(u, 1, p), t), l = H(i, Q(s, 1, p), t), d = (e) => [
 						e[0],
 						e[1],
 						e[2] - t * .055
 					];
 					e([
-						f(n),
-						f(u),
-						f(s),
-						f(a)
+						d(n),
+						d(l),
+						d(o),
+						d(r)
 					], [
 						0,
 						0,
 						-t
-					], At, "trim", void 0, x);
+					], Pt, "trim", void 0, C);
 				}
 			}
-			if (!(a > d && a < f)) for (let n = 1; n < R.length; n++) {
-				let o = R[n - 1], s = R[n], c = le(a, (o + s) * .5, t), l = Math.abs(c[2]), u = P && a >= p && a <= m && l <= h;
-				if (de(le, r, i, o, o, s, s, t, N, void 0, u ? "trunk" : "body"), u) {
-					let n = le(r, o, t), a = le(i, o, t), c = le(i, s, t), l = le(r, s, t), u = (e) => [
+			if (!(o > p && o < m)) for (let n = 1; n < z.length; n++) {
+				let r = z[n - 1], s = z[n], c = de(o, (r + s) * .5, t), l = Math.abs(c[2]), u = I && o >= h && o <= g && l <= _;
+				if (pe(de, i, a, r, r, s, s, t, F, void 0, u ? "trunk" : "body"), u) {
+					let n = de(i, r, t), o = de(a, r, t), c = de(a, s, t), l = de(i, s, t), u = (e) => [
 						e[0],
 						e[1] - .028,
 						e[2]
@@ -7941,80 +8220,80 @@ function It(e, t, n, r = v) {
 						u(n),
 						u(l),
 						u(c),
-						u(a)
+						u(o)
 					], [
 						0,
 						-1,
 						0
-					], At, "trim", void 0, "trunk");
+					], Pt, "trim", void 0, "trunk");
 				}
 			}
-			let C = H(r, c, t), w = H(i, l, t);
-			if (o.some((e) => Math.abs(a - e) < T)) {
+			let w = H(i, s, t), T = H(a, u, t);
+			if (c.some((e) => Math.abs(o - e) < D)) {
 				let n = (e) => [
 					e[0],
 					e[1] + .015,
 					e[2] - t * .038
-				], r = n(C), i = n(w);
+				], r = n(w), i = n(T);
 				e([
-					C,
 					w,
+					T,
 					i,
 					r
 				], [
 					0,
 					-1,
 					t
-				], Q, "trim", void 0, "body"), e([
+				], $, "trim", void 0, "body"), e([
 					r,
 					i,
 					[
 						i[0],
 						i[1] + .014,
-						t * .52 * x
+						t * .52 * C
 					],
 					[
 						r[0],
 						r[1] + .014,
-						t * .52 * x
+						t * .52 * C
 					]
 				], [
 					0,
 					-1,
 					0
-				], Pt, "rubber", void 0, "body");
+				], Rt, "rubber", void 0, "body");
 			} else e([
-				C,
 				w,
+				T,
 				[
-					i,
-					w[1],
+					a,
+					T[1],
 					0
 				],
 				[
-					r,
-					C[1],
+					i,
+					w[1],
 					0
 				]
 			], [
 				0,
 				-1,
 				0
-			], kt, "trim", void 0, "body");
+			], Nt, "trim", void 0, "body");
 		}
-		for (let n of o) r((t, n, r, i, a) => e(t, n, r, i, a, "body"), {
+		for (let n of c) a((t, n, r, i, a) => e(t, n, r, i, a, "body"), {
 			x: n,
 			side: t,
-			trackZ: .895 * x,
-			radius: w,
-			width: g === "suv" ? .255 : .235,
+			trackZ: .895 * C,
+			radius: E,
+			width: v === "suv" ? .255 : .235,
 			segments: 28,
-			spokes: E
+			spokes: O
 		}, n > 0);
-		if (_ === "police") {
-			let n = (l + u) / 2;
-			O(e, "POLICE", {
-				width: (u - l) * .88,
+		if (y === "police") {
+			let n = (d + f) / 2;
+			ee(e, "POLICE", {
+				width: (f - d) * .88,
 				height: 1,
 				color: "#fffdf3",
 				outward: [
@@ -8024,217 +8303,218 @@ function It(e, t, n, r = v) {
 				],
 				part: t < 0 ? "doorFL" : "doorFR",
 				point: (e, r) => {
-					let i = n + t * e, a = H(i, Z(ue(i), 1, .43 + r * .32), t);
+					let i = n + t * e, a = H(i, Q(fe(i), 1, .43 + r * .32), t);
 					return a[2] += t * .014, a;
 				}
 			});
 		}
-		let n = y ? [[
-			l,
-			u,
+		let w = x ? [[
+			d,
+			f,
 			t < 0 ? "doorFL" : "doorFR"
 		]] : [[
-			l,
-			u,
+			d,
+			f,
 			t < 0 ? "doorFL" : "doorFR"
 		], [
-			s,
-			c,
+			l,
+			u,
 			t < 0 ? "doorRL" : "doorRR"
 		]];
-		for (let [r, i, a] of n) for (let [n, o] of [[r, -1], [i, 1]]) {
-			let r = H(n, Z(ue(n), 1, L[2]), t), i = H(n, 1, t), s = [
-				r[0],
-				r[1],
-				r[2] - t * .055
+		for (let [n, r, i] of w) for (let [a, o] of [[n, -1], [r, 1]]) {
+			let n = H(a, Q(fe(a), 1, R[2]), t), r = H(a, 1, t), s = [
+				n[0],
+				n[1],
+				n[2] - t * .055
 			];
 			e([
+				n,
 				r,
-				i,
 				[
-					i[0],
-					i[1],
-					i[2] - t * .055
+					r[0],
+					r[1],
+					r[2] - t * .055
 				],
 				s
 			], [
 				o,
 				0,
 				0
-			], At, "trim", void 0, a);
+			], Pt, "trim", void 0, i);
 		}
+		n.draw();
 	}
-	let U = "#3d444d", ve = "#262c33";
+	let Se = "#3d444d", Ce = "#262c33";
 	t([
 		0,
-		.225 + S,
+		.225 + w,
 		0
 	], [
-		4.38 * b,
+		4.38 * S,
 		.065,
-		1.06 * x
-	], kt, "trim", "body"), t([
-		-.1 * b,
-		.33 + C,
+		1.06 * C
+	], Nt, "trim", "body"), t([
+		-.1 * S,
+		.33 + T,
 		0
 	], [
-		2.25 * b,
+		2.25 * S,
 		.06,
-		1.54 * x
-	], At, "trim", "body"), t([
-		-.12 * b,
-		.48 + C,
+		1.54 * C
+	], Pt, "trim", "body"), t([
+		-.12 * S,
+		.48 + T,
 		0
 	], [
-		1.78 * b,
+		1.78 * S,
 		.24,
 		.26
-	], ve, "trim", "body"), t([
-		.74 * b,
-		.8 + C,
+	], Ce, "trim", "body"), t([
+		.74 * S,
+		.8 + T,
 		0
 	], [
-		.5 * b,
+		.5 * S,
 		.26,
-		1.56 * x
-	], ve, "trim", "body"), t([
-		.52 * b,
-		.94 + C,
+		1.56 * C
+	], Ce, "trim", "body"), t([
+		.52 * S,
+		.94 + T,
 		0
 	], [
 		.05,
 		.16,
 		.32
 	], "#2b4252", "alloy", "body"), t([
-		.54 * b,
-		.9 + C,
-		-.39 * x
+		.54 * S,
+		.9 + T,
+		-.39 * C
 	], [
 		.05,
 		.31,
 		.31
 	], "#444c56", "trim", "body"), t([
-		.56 * b,
-		.9 + C,
-		-.39 * x
+		.56 * S,
+		.9 + T,
+		-.39 * C
 	], [
 		.06,
 		.11,
 		.11
 	], "#7b848c", "alloy", "body");
 	for (let e of [-1, 1]) t([
-		.06 * b,
-		.5 + C,
-		e * .39 * x
+		.06 * S,
+		.5 + T,
+		e * .39 * C
 	], [
 		.5,
 		.14,
 		.48
-	], jt, "trim", "body"), t([
-		-.17 * b,
-		.82 + C,
-		e * .39 * x
+	], Ft, "trim", "body"), t([
+		-.17 * S,
+		.82 + T,
+		e * .39 * C
 	], [
 		.15,
 		.56,
 		.46
-	], U, "trim", "body"), t([
-		-.2 * b,
-		1.16 + C,
-		e * .39 * x
+	], Se, "trim", "body"), t([
+		-.2 * S,
+		1.16 + T,
+		e * .39 * C
 	], [
 		.11,
 		.18,
 		.24
-	], U, "trim", "body");
+	], Se, "trim", "body");
 	t([
-		-.76 * b,
-		.52 + C,
+		-.76 * S,
+		.52 + T,
 		0
 	], [
 		.48,
 		.16,
-		1.46 * x
-	], jt, "trim", "body"), t([
-		-1.02 * b,
-		.84 + C,
+		1.46 * C
+	], Ft, "trim", "body"), t([
+		-1.02 * S,
+		.84 + T,
 		0
 	], [
 		.16,
 		.56,
-		1.46 * x
-	], U, "trim", "body");
+		1.46 * C
+	], Se, "trim", "body");
 	for (let e of [
 		-.46,
 		0,
 		.46
 	]) t([
-		-1.05 * b,
-		1.15 + C,
-		e * x
+		-1.05 * S,
+		1.15 + T,
+		e * C
 	], [
 		.1,
 		.15,
 		.22
-	], U, "trim", "body");
+	], Se, "trim", "body");
 	t([
-		-1.92 * b,
-		.46 + C,
+		-1.92 * S,
+		.46 + T,
 		0
 	], [
-		.56 * b,
+		.56 * S,
 		.06,
-		1.24 * x
-	], At, "trim", "body"), t([
-		-1.62 * b,
-		.68 + C,
+		1.24 * C
+	], Pt, "trim", "body"), t([
+		-1.62 * S,
+		.68 + T,
 		0
 	], [
 		.08,
 		.42,
-		1.26 * x
-	], At, "trim", "body");
+		1.26 * C
+	], Pt, "trim", "body");
 	for (let e of [-1, 1]) t([
-		-1.92 * b,
-		.62 + C,
-		e * .6 * x
+		-1.92 * S,
+		.62 + T,
+		e * .6 * C
 	], [
-		.54 * b,
+		.54 * S,
 		.32,
 		.06
-	], At, "trim", "body");
-	function ye(n, r) {
-		let i = M(e), a = [...L.map((e) => H(n, e, 1)), ...R.slice(1).map((e) => le(n, e, 1))], o = (e) => {
-			let t = a.findIndex((t) => t[1] >= e);
-			if (t <= 0) return a[t === 0 ? 0 : a.length - 1][2];
-			let n = a[t - 1], r = a[t];
-			return Z(n[2], r[2], (e - n[1]) / (r[1] - n[1]));
-		}, s = r > 0, [c, l] = B(n), u = (c + l) * .5, d = C, f = (e, t) => {
-			let i = Math.max(.2, o(e)), a = Math.min(1, Math.abs(t) / i), c = Math.max(0, Math.min(1, (l - e) / .14));
-			return n + (s ? .088 : .056) * c * r * (1 - a * a);
-		}, p = (e) => {
-			let t = Math.max(.25, o(e[1])), n = e[2] / t * .42, i = (e[1] - u) / Math.max(.18, l - c) * .34;
-			return _t([
-				r * .9,
-				i,
+	], Pt, "trim", "body");
+	function we(n, a) {
+		let o = N(e), s = [...R.map((e) => H(n, e, 1)), ...z.slice(1).map((e) => de(n, e, 1))], c = (e) => {
+			let t = s.findIndex((t) => t[1] >= e);
+			if (t <= 0) return s[t === 0 ? 0 : s.length - 1][2];
+			let n = s[t - 1], r = s[t];
+			return Q(n[2], r[2], (e - n[1]) / (r[1] - n[1]));
+		}, l = a > 0, [u, d] = V(n), f = (u + d) * .5, p = T, m = (e, t) => {
+			let r = Math.max(.2, c(e)), i = Math.min(1, Math.abs(t) / r), o = Math.max(0, Math.min(1, (d - e) / .14));
+			return n + (l ? .088 : .056) * o * a * (1 - i * i);
+		}, h = (e) => {
+			let t = Math.max(.25, c(e[1])), n = e[2] / t * .42, r = (e[1] - f) / Math.max(.18, d - u) * .34;
+			return xt([
+				a * .9,
+				r,
 				n
 			]);
-		}, m = bt([...a.map((e) => e[1]), ...s ? [
-			c,
-			.33 + d,
-			.4 + d,
-			.52 + d,
-			.62 + d,
-			l
+		}, g = wt([...s.map((e) => e[1]), ...l ? [
+			u,
+			.33 + p,
+			.4 + p,
+			.52 + p,
+			.62 + p,
+			d
 		] : [
-			c,
-			.35 + d,
-			.45 + d,
-			.58 + d,
-			.72 + d,
-			.81 + d,
-			l
-		]]), h = [
+			u,
+			.35 + p,
+			.45 + p,
+			.58 + p,
+			.72 + p,
+			.81 + p,
+			d
+		]]), _ = [
 			-1,
 			-.82,
 			-.62,
@@ -8245,40 +8525,40 @@ function It(e, t, n, r = v) {
 			.82,
 			1
 		];
-		for (let e = 1; e < m.length; e++) {
-			let t = m[e - 1], n = m[e], a = (t + n) * .5 < (s ? .335 : .445) + d;
-			for (let e = 1; e < h.length; e++) {
-				let s = h[e - 1], c = h[e], l = [
+		for (let e = 1; e < g.length; e++) {
+			let t = g[e - 1], n = g[e], r = (t + n) * .5 < (l ? .335 : .445) + p;
+			for (let e = 1; e < _.length; e++) {
+				let i = _[e - 1], s = _[e], l = [
 					[
-						f(t, o(t) * s),
+						m(t, c(t) * i),
 						t,
-						o(t) * s
+						c(t) * i
 					],
 					[
-						f(t, o(t) * c),
+						m(t, c(t) * s),
 						t,
-						o(t) * c
+						c(t) * s
 					],
 					[
-						f(n, o(n) * c),
+						m(n, c(n) * s),
 						n,
-						o(n) * c
+						c(n) * s
 					],
 					[
-						f(n, o(n) * s),
+						m(n, c(n) * i),
 						n,
-						o(n) * s
+						c(n) * i
 					]
 				];
-				i.skin(l, [
-					r,
+				o.skin(l, [
+					a,
 					0,
 					0
-				], a ? Q : N, a ? "trim" : void 0, l.map(p), "body");
+				], r ? $ : F, r ? "trim" : void 0, l.map(h), "body");
 			}
 		}
-		let g = (e, t, n, a, o, s, c) => {
-			i.add(o)([
+		let v = (e, t, n, r, i, s, c) => {
+			o.add(i)([
 				[
 					0,
 					e,
@@ -8287,12 +8567,12 @@ function It(e, t, n, r = v) {
 				[
 					0,
 					e,
-					a(e)
+					r(e)
 				],
 				[
 					0,
 					t,
-					a(t)
+					r(t)
 				],
 				[
 					0,
@@ -8300,100 +8580,28 @@ function It(e, t, n, r = v) {
 					n(t)
 				]
 			], [
-				r,
+				a,
 				0,
 				0
 			], s, c);
 		};
-		if (s) {
-			let t = (e) => Z(.36, .5, (e - (.365 + d)) / .275) * x * re;
-			g(.37 + d, .635 + d, (e) => -t(e), (e) => t(e), .012, Q, "trim");
-			for (let e = 0; e < 5; e++) {
-				let n = Z(.405 + d, .595 + d, e / 4), r = t(n) - .03;
-				g(n - .006, n + .006, () => -r, () => r, .016, "#2c333b", "alloy");
+		if (l) {
+			let e = (e) => Q(.36, .5, (e - (.365 + p)) / .275) * C * re;
+			v(.37 + p, .635 + p, (t) => -e(t), (t) => e(t), .012, $, "trim");
+			for (let t = 0; t < 5; t++) {
+				let n = Q(.405 + p, .595 + p, t / 4), r = e(n) - .03;
+				v(n - .006, n + .006, () => -r, () => r, .016, "#2c333b", "alloy");
 			}
-			g(.36 + d, .378 + d, () => -.37 * x * re, () => .37 * x * re, .018, F, I);
-			for (let e of [-1, 1]) g(.372 + d, .615 + d, (n) => e * (t(n) - .022), (n) => e * (t(n) + .014), .019, F, I), g(.365 + d, .59 + d, (n) => e * (t(n) + .014), (n) => e * Math.min(o(n) - .04, t(n) + .135), .013, Q, "trim"), g(.31 + d, .52 + d, () => e * .65 * x, () => e * .68 * x, .012, Q, "trim"), g(.285 + d, .305 + d, () => e * .39 * x, () => e * .68 * x, .016, F, I);
-			g(.305 + d, .355 + d, () => -.22, () => .22, .02, "#dfe2e0", "trim"), _ === "police" && (g(.47 + d, .508 + d, () => -.36 * x, () => -.17 * x, .031, "#246be1", "warningBlueA"), g(.47 + d, .508 + d, () => .17 * x, () => .36 * x, .031, "#d82d39", "warningRedB"));
-			for (let t of [-1, 1]) {
-				g(.575 + d, .695 + d, () => t * .39 * x, () => t * .75 * x, .015, Q, "trim"), g(.578 + d, .608 + d, () => t * .38 * x, () => t * .755 * x, .022, "#fffaf0", "headlamp"), g(.68 + d, .694 + d, () => t * .42 * x, () => t * .74 * x, .02, "#eef5ff", "headlamp"), g(.616 + d, .672 + d, () => t * .44 * x, () => t * .56 * x, .021, "#ffffff", "headlamp"), g(.616 + d, .672 + d, () => t * .59 * x, () => t * .715 * x, .021, "#ffffff", "headlamp");
-				let n = [
-					2.43,
-					2.36,
-					2.26,
-					2.14,
-					2.01,
-					1.88
-				].map((e) => e * b);
-				for (let r = 1; r < n.length; r++) {
-					let i = n[r - 1], a = n[r], o = (r - 1) / (n.length - 1), s = r / (n.length - 1), c = Z(.97, .945, o), l = Z(.97, .945, s), u = Z(.72, .925, o), d = Z(.72, .925, s), f = Z(.805, .935, o), p = Z(.805, .935, s), m = (e, n) => [
-						e[0] + .004,
-						e[1] + .002,
-						e[2] + t * n
-					];
-					e([
-						m(H(i, f, t), .013),
-						m(H(a, p, t), .013),
-						m(H(a, l, t), .013),
-						m(H(i, c, t), .013)
-					], [
-						.35,
-						.2,
-						t * .9
-					], "#192028", "glass", void 0, "body"), e([
-						m(H(i, u, t), .016),
-						m(H(a, d, t), .016),
-						m(H(a, p, t), .016),
-						m(H(i, f, t), .016)
-					], [
-						.35,
-						.1,
-						t * .92
-					], "#fffaf0", "headlamp", void 0, "body");
-				}
-			}
+			v(.36 + p, .378 + p, () => -.37 * C * re, () => .37 * C * re, .018, ie, L);
+			for (let t of [-1, 1]) v(.372 + p, .615 + p, (n) => t * (e(n) - .022), (n) => t * (e(n) + .014), .019, ie, L), v(.365 + p, .59 + p, (n) => t * (e(n) + .014), (n) => t * Math.min(c(n) - .04, e(n) + .135), .013, $, "trim"), v(.31 + p, .52 + p, () => t * .65 * C, () => t * .68 * C, .012, $, "trim"), v(.285 + p, .305 + p, () => t * .39 * C, () => t * .68 * C, .016, ie, L);
+			v(.305 + p, .355 + p, () => -.22, () => .22, .02, "#dfe2e0", "trim"), y === "police" && (v(.47 + p, .508 + p, () => -.36 * C, () => -.17 * C, .031, "#246be1", "warningBlueA"), v(.47 + p, .508 + p, () => .17 * C, () => .36 * C, .031, "#d82d39", "warningRedB"));
+			for (let e of [-1, 1]) v(.575 + p, .695 + p, () => e * .39 * C, () => e * .75 * C, .015, $, "trim"), v(.578 + p, .608 + p, () => e * .38 * C, () => e * .55 * C, .022, "#fffaf0", "headlamp"), v(...be, () => e * .563 * C, (t) => e * c(t), .022, r, i(e)), v(.68 + p, .694 + p, () => e * .42 * C, () => e * .74 * C, .02, "#eef5ff", "headlamp"), v(.616 + p, .672 + p, () => e * .44 * C, () => e * .56 * C, .021, "#ffffff", "headlamp"), v(.616 + p, .672 + p, () => e * .59 * C, () => e * .715 * C, .021, "#ffffff", "headlamp");
 		} else {
-			if (g(.735 + d, .822 + d, () => -.73 * x, () => .73 * x, .014, Q, "trim"), ee) g(.775 + d, .802 + d, () => -.73 * x, () => .73 * x, .02, "#b81d2a", "rearPosition");
-			else for (let e of [-1, 1]) g(.775 + d, .808 + d, () => e * .34 * x, () => e * .73 * x, .02, "#b81d2a", "rearPosition");
-			for (let t of [-1, 1]) {
-				g(.738 + d, .763 + d, () => t * .46 * x, () => t * .55 * x, .022, "#701824", "brakeLamp"), g(.738 + d, .763 + d, () => t * .575 * x, () => t * .69 * x, .022, "#701824", "brakeLamp");
-				let n = [
-					-2.4,
-					-2.35,
-					-2.27,
-					-2.17,
-					-2.07,
-					-1.96
-				].map((e) => e * b);
-				for (let r = 1; r < n.length; r++) {
-					let i = n[r - 1], a = n[r], o = (r - 1) / (n.length - 1), s = r / (n.length - 1), c = Z(.92, .9, o), l = Z(.92, .9, s), u = Z(.78, .895, o), d = Z(.78, .895, s), f = Z(.84, .898, o), p = Z(.84, .898, s), m = (e, n) => [
-						e[0] - .004,
-						e[1] + .002,
-						e[2] + t * n
-					];
-					e([
-						m(H(i, u, t), .012),
-						m(H(a, d, t), .012),
-						m(H(a, p, t), .012),
-						m(H(i, f, t), .012)
-					], [
-						-.35,
-						.1,
-						t * .92
-					], "#1e161a", "glass", void 0, "body"), e([
-						m(H(i, f, t), .014),
-						m(H(a, p, t), .014),
-						m(H(a, l, t), .014),
-						m(H(i, c, t), .014)
-					], [
-						-.35,
-						.2,
-						t * .9
-					], "#b81d2a", "rearPosition", void 0, "body");
-				}
-			}
-			P && g(.828 + d, .852 + d, () => -.66 * x, () => .66 * x, .022, Q, "trim"), g(.56 + d, .665 + d, () => -.23, () => .23, .014, "#1b2026", "trim"), g(.57 + d, .655 + d, () => -.215, () => .215, .018, "#dfe2e0", "trim"), _ === "police" && (g(.675 + d, .821 + d, () => -.44 * x, () => .44 * x, .026, "#1f5b99", "plain"), O(i.add(.033), "POLICE", {
-				width: .77 * x,
+			if (v(.735 + p, .822 + p, () => -.73 * C, () => .73 * C, .014, $, "trim"), te) v(...xe, (e) => -c(e), (e) => c(e), .02, "#b81d2a", "rearPosition");
+			else for (let e of [-1, 1]) v(...xe, () => e * .34 * C, (t) => e * c(t), .02, "#b81d2a", "rearPosition");
+			for (let e of [-1, 1]) v(.738 + p, .763 + p, () => e * .46 * C, () => e * .55 * C, .022, "#701824", "brakeLamp"), v(.738 + p, .763 + p, () => e * .575 * C, () => e * .69 * C, .022, "#701824", "brakeLamp"), v(...U, () => e * .53 * C, (t) => e * c(t), .022, r, i(e));
+			I && v(.828 + p, .852 + p, () => -.66 * C, () => .66 * C, .022, $, "trim"), v(.56 + p, .665 + p, () => -.23, () => .23, .014, "#1b2026", "trim"), v(.57 + p, .655 + p, () => -.215, () => .215, .018, "#dfe2e0", "trim"), y === "police" && (v(.675 + p, .821 + p, () => -.44 * C, () => .44 * C, .026, "#1f5b99", "plain"), ee(o.add(.033), "POLICE", {
+				width: .77 * C,
 				height: .108,
 				color: "#fffdf3",
 				outward: [
@@ -8403,11 +8611,11 @@ function It(e, t, n, r = v) {
 				],
 				point: (e, t) => [
 					0,
-					.692 + d + t,
+					.692 + p + t,
 					e
 				]
-			})), g(.415 + d, .435 + d, () => -.65 * x, () => .65 * x, .018, F, I);
-			for (let e of [-1, 1]) g(.388 + d, .412 + d, () => e * .43 * x, () => e * .63 * x, .018, "#8c202a", "plain");
+			})), v(.415 + p, .435 + p, () => -.65 * C, () => .65 * C, .018, ie, L);
+			for (let e of [-1, 1]) v(.388 + p, .412 + p, () => e * .43 * C, () => e * .63 * C, .018, "#8c202a", "plain");
 			for (let e of [
 				-.42,
 				-.21,
@@ -8415,81 +8623,81 @@ function It(e, t, n, r = v) {
 				.21,
 				.42
 			]) t([
-				f(.32 + d, e * x) - .012,
-				.325 + d,
-				e * x
+				m(.32 + p, e * C) - .012,
+				.325 + p,
+				e * C
 			], [
 				.04,
 				.085,
 				.018
 			], "#252b32", "trim", "body");
-			if (ne) for (let e of [-1, 1]) for (let n of [.46, .56]) {
-				let r = e * n * x;
+			if (P) for (let e of [-1, 1]) for (let n of [.46, .56]) {
+				let r = e * n * C;
 				t([
-					f(.34 + d, r) - .015,
-					.34 + d,
+					m(.34 + p, r) - .015,
+					.34 + p,
 					r
 				], [
 					.09,
 					.052,
 					.072
-				], Ft, "alloy", "body"), t([
-					f(.34 + d, r) - .022,
-					.34 + d,
+				], zt, "alloy", "body"), t([
+					m(.34 + p, r) - .022,
+					.34 + p,
 					r
 				], [
 					.09,
 					.036,
 					.054
-				], Q, "trim", "body");
+				], $, "trim", "body");
 			}
 		}
-		i.draw();
+		o.draw();
 	}
-	ye(pe, -1), ye(me, 1);
-	let be = (e, t) => {
-		let [, n, r, i] = B(e);
-		return Z(n, r, Math.sqrt(Math.max(0, 1 - Math.min(1, (t / i) ** 2))));
-	}, xe = (e, t, n) => {
-		let [r, i] = V(e), a = i * (1 - t), o = .032 * (1 - (1 - t) ** 2.2), s = be(e, i);
+	we(he, -1), we(ge, 1);
+	let Te = (e, t) => {
+		let [, n, r, i] = V(e);
+		return Q(n, r, Math.sqrt(Math.max(0, 1 - Math.min(1, (t / i) ** 2))));
+	}, W = (e, t, n) => {
+		let [r, i] = ue(e), a = i * (1 - t), o = .032 * (1 - (1 - t) ** 2.2), s = Te(e, i);
 		return [
 			e,
 			Math.max(s + .004, r - .032) + o,
 			a * n
 		];
-	}, W = (e, t, n) => {
-		let r = H(e, 1, n), i = xe(e, 0, n), a = Math.sin(t * Math.PI) * .026;
+	}, G = (e, t, n) => {
+		let r = H(e, 1, n), i = W(e, 0, n), a = Math.sin(t * Math.PI) * .026;
 		return [
 			e,
-			Z(r[1], i[1], t),
-			Z(r[2], i[2], t) + n * a
+			Q(r[1], i[1], t),
+			Q(r[2], i[2], t) + n * a
 		];
-	}, Se = (P ? -1.52 : -1.94) * b, Ce = .96 * b, we = P ? -1.14 * b : m, Te = .34 * b, Ee = [
-		d,
-		Se,
-		s,
-		-.255 * b,
-		c,
+	}, Ee = (I ? -1.52 : -1.94) * S, De = .96 * S, Oe = I ? -1.14 * S : g, ke = .34 * S, Ae = [
+		p,
+		Ee,
 		l,
-		-.205 * b,
-		.68 * b,
-		.76 * b,
+		-.255 * S,
 		u,
-		Ce,
-		f
-	], De = bt([
-		...a.map((e) => e[0]),
-		...Ee,
-		we,
-		...Array.from({ length: 18 }, (e, t) => Z(d, f, (t + 1) / 19))
-	]), Oe = [
+		d,
+		-.205 * S,
+		.68 * S,
+		.76 * S,
+		f,
+		De,
+		m
+	], je = wt([
+		...s.map((e) => e[0]),
+		...Ae,
+		Oe,
+		...Array.from({ length: 18 }, (e, t) => Q(p, m, (t + 1) / 19))
+	]), Me = [
 		0,
 		.05,
 		.24,
 		.44,
 		.94,
 		1
-	], ke = [
+	], Ne = [
 		0,
 		.075,
 		.16,
@@ -8497,14 +8705,55 @@ function It(e, t, n, r = v) {
 		.54,
 		.78,
 		1
-	];
+	], K = N(e, 1), Pe = Oe - (M ? .083 : .06) * S;
+	for (let [e, t, n, r, i] of [[
+		.255,
+		.039,
+		$,
+		"trim",
+		0
+	], [
+		.218,
+		.021,
+		"#701824",
+		"brakeLamp",
+		1
+	]]) {
+		let a = e * C, o = t * S;
+		K.add(i)([
+			[
+				Pe - o,
+				0,
+				-a
+			],
+			[
+				Pe - o,
+				0,
+				a
+			],
+			[
+				Pe + o,
+				0,
+				a
+			],
+			[
+				Pe + o,
+				0,
+				-a
+			]
+		], [
+			0,
+			1,
+			0
+		], n, r);
+	}
 	for (let n of [-1, 1]) {
-		for (let t = 1; t < De.length; t++) {
-			let r = De[t - 1], i = De[t], a = (r + i) * .5, o = a < Se || a > Ce, s = !y && a > -.255 * b && a < -.205 * b, c = !P && a > -1.04 * b && a < -.94 * b, l = !o && !s && !c ? oe(a, n) : "body";
-			for (let t = 1; t < Oe.length; t++) {
-				let u = Oe[t - 1], d = Oe[t], f = (u + d) * .5, p = .68 * b, m = !o && a > p && a < Ce && f > .05 && f < .18 + .32 * ((a - p) / (Ce - p)) ** .75, h = t === 1 && !o, g = t === Oe.length - 1 && !o;
-				if (de(W, r, i, u, u, d, d, n, o || h || g ? N : s || c || m ? Q : Mt, !o && !s && !c && !h && !g && !m ? "glass" : s || c || m ? "trim" : void 0, l), l !== "body" && (g || h)) {
-					let t = W(r, u, n), a = W(i, u, n), o = W(i, d, n), s = W(r, d, n), c = (e) => [
+		for (let t = 1; t < je.length; t++) {
+			let r = je[t - 1], i = je[t], a = (r + i) * .5, o = a < Ee || a > De, s = !x && a > -.255 * S && a < -.205 * S, c = !I && a > -1.04 * S && a < -.94 * S, l = !o && !s && !c ? oe(a, n) : "body";
+			for (let t = 1; t < Me.length; t++) {
+				let u = Me[t - 1], d = Me[t], f = (u + d) * .5, p = .68 * S, m = !o && a > p && a < De && f > .05 && f < .18 + .32 * ((a - p) / (De - p)) ** .75, h = t === 1 && !o, g = t === Me.length - 1 && !o;
+				if (pe(G, r, i, u, u, d, d, n, o || h || g ? F : s || c || m ? $ : It, !o && !s && !c && !h && !g && !m ? "glass" : s || c || m ? "trim" : void 0, l), l !== "body" && (g || h)) {
+					let t = G(r, u, n), a = G(i, u, n), o = G(i, d, n), s = G(r, d, n), c = (e) => [
 						e[0],
 						e[1],
 						e[2] - n * .012
@@ -8518,20 +8767,20 @@ function It(e, t, n, r = v) {
 						0,
 						0,
 						-n
-					], At, "trim", void 0, l);
+					], Pt, "trim", void 0, l);
 				}
 			}
-			for (let e = 1; e < ke.length; e++) {
-				let t = ke[e - 1], o = ke[e], s = e === 1, c = a > Te, l = a < we, u = !P && a < m ? "trunk" : "body", d = (c || l) && !s;
-				de(xe, r, i, t, t, o, o, n, d ? Mt : N, d ? "glass" : void 0, u);
+			for (let e = 1; e < Ne.length; e++) {
+				let t = Ne[e - 1], o = Ne[e], s = e === 1, c = a > ke, l = a < Oe, u = !I && a < g ? "trunk" : "body", d = (c || l) && !s;
+				pe(W, r, i, t, t, o, o, n, d ? It : F, d ? "glass" : void 0, u, K.skin);
 			}
 		}
-		for (let [t, r] of [[De[0], -1], [De.at(-1), 1]]) {
-			let i = r < 0 && !P ? "trunk" : "body";
-			for (let a = 1; a < ke.length; a++) {
-				let o = xe(t, ke[a - 1], n), s = xe(t, ke[a], n), c = (e) => [
+		for (let [t, r] of [[je[0], -1], [je.at(-1), 1]]) {
+			let i = r < 0 && !I ? "trunk" : "body";
+			for (let a = 1; a < Ne.length; a++) {
+				let o = W(t, Ne[a - 1], n), s = W(t, Ne[a], n), c = (e) => [
 					t,
-					be(t, Math.abs(e[2])) - .004,
+					Te(t, Math.abs(e[2])) - .004,
 					e[2]
 				];
 				e([
@@ -8543,14 +8792,14 @@ function It(e, t, n, r = v) {
 					r,
 					0,
 					0
-				], Q, "trim", void 0, i);
+				], $, "trim", void 0, i);
 			}
-			let a = H(t, 1, n), o = xe(t, 0, n);
+			let a = H(t, 1, n), o = W(t, 0, n);
 			e([
 				a,
 				[
 					t,
-					be(t, Math.abs(o[2])) - .004,
+					Te(t, Math.abs(o[2])) - .004,
 					o[2]
 				],
 				o
@@ -8558,20 +8807,20 @@ function It(e, t, n, r = v) {
 				r,
 				.3,
 				n * .3
-			], N, void 0, void 0, i);
+			], F, void 0, void 0, i);
 		}
-		if (!y) {
+		if (!x) {
 			let t = [[
-				l + .004,
-				u - .004,
+				d + .004,
+				f - .004,
 				n < 0 ? "doorFL" : "doorFR"
 			], [
-				s + .004,
-				c - .004,
+				l + .004,
+				u - .004,
 				n < 0 ? "doorRL" : "doorRR"
 			]];
 			for (let [r, i, a] of t) for (let [t, o] of [[r, 1], [i, -1]]) {
-				let r = t, i = t + o * .026, s = W(r, .04, n), c = W(i, .04, n), l = W(i, .96, n), u = W(r, .96, n);
+				let r = t, i = t + o * .026, s = G(r, .04, n), c = G(i, .04, n), l = G(i, .96, n), u = G(r, .96, n);
 				e([
 					s,
 					c,
@@ -8581,7 +8830,7 @@ function It(e, t, n, r = v) {
 					0,
 					0,
 					n
-				], Q, "trim", void 0, a);
+				], $, "trim", void 0, a);
 				let d = (e) => [
 					e[0],
 					e[1],
@@ -8596,10 +8845,10 @@ function It(e, t, n, r = v) {
 					0,
 					0,
 					-n
-				], Q, "trim", void 0, a);
+				], $, "trim", void 0, a);
 			}
 		}
-		let r = n < 0 ? "doorFL" : "doorFR", i = W(.76 * b, .16, n);
+		let r = n < 0 ? "doorFL" : "doorFR", i = G(.76 * S, .16, n);
 		t([
 			i[0],
 			i[1],
@@ -8608,8 +8857,8 @@ function It(e, t, n, r = v) {
 			.095,
 			.042,
 			.085
-		], Q, "trim", r);
-		let a = Math.abs(i[2]) + .062, o = i[1] + .025, d = [
+		], $, "trim", r);
+		let a = Math.abs(i[2]) + .062, o = i[1] + .025, s = [
 			[
 				a,
 				.072,
@@ -8633,86 +8882,50 @@ function It(e, t, n, r = v) {
 				n * e
 			];
 		}));
-		for (let t = 1; t < d.length; t++) for (let n = 0; n < 10; n++) {
-			let a = (n + 1) % 10, s = d[t - 1], c = d[t], l = Math.sin((n + .5) * Math.PI / 5) < -.15;
+		for (let t = 1; t < s.length; t++) for (let n = 0; n < 10; n++) {
+			let a = (n + 1) % 10, c = s[t - 1], l = s[t], u = Math.sin((n + .5) * Math.PI / 5) < -.15;
 			e([
-				s[n],
-				s[a],
+				c[n],
 				c[a],
-				c[n]
+				l[a],
+				l[n]
 			], [
-				s[n][0] - (i[0] - .02),
-				s[n][1] - o,
+				c[n][0] - (i[0] - .02),
+				c[n][1] - o,
 				0
-			], l ? Q : N, l ? "trim" : void 0, void 0, r);
+			], u ? $ : F, u ? "trim" : void 0, void 0, r);
 		}
-		if (e(d[0], [
+		if (e(s[0], [
 			0,
 			0,
 			-n
-		], Q, "trim", void 0, r), e(d.at(-1), [
+		], $, "trim", void 0, r), e(s.at(-1), [
 			0,
 			0,
 			n
-		], N, void 0, void 0, r), A) {
-			let e = V(-.6 * b)[0] + .02, r = n * (V(-.6 * b)[1] - .06);
+		], F, void 0, void 0, r), j) {
+			let e = ue(-.6 * S)[0] + .02, r = n * (ue(-.6 * S)[1] - .06);
 			t([
-				-.68 * b,
+				-.68 * S,
 				e,
 				r
 			], [
-				1.95 * b,
+				1.95 * S,
 				.032,
 				.036
-			], F, I, "body");
+			], ie, L, "body");
 		}
 	}
-	let G = we - (j ? .083 : .06) * b, Ae = P ? "body" : "trunk";
-	for (let [t, n, r, i, a] of [[
-		.255,
-		.039,
-		.012,
-		Q,
-		"trim"
-	], [
-		.218,
-		.021,
-		.019,
-		"#701824",
-		"brakeLamp"
-	]]) {
-		let o = (e, t) => {
-			let n = 1 - Math.abs(t) / V(e)[1], i = xe(e, n, t < 0 ? -1 : 1);
-			return [
-				i[0] - .007,
-				i[1] + r,
-				i[2]
-			];
-		};
-		for (let r = 0; r < 8; r++) {
-			let s = t * x * (r / 4 - 1), c = t * x * ((r + 1) / 4 - 1), l = G - n * b, u = G + n * b;
-			e([
-				o(l, s),
-				o(l, c),
-				o(u, c),
-				o(u, s)
-			], [
-				-1,
-				.6,
-				0
-			], i, a, void 0, Ae);
-		}
-	}
-	if (j && t([
-		m + .025 * b,
-		a[2][1] + .018,
+	if (K.draw(), M && t([
+		g + .025 * S,
+		s[2][1] + .018,
 		0
 	], [
-		.17 * b,
+		.17 * S,
 		.04,
-		a[2][1] > 1.55 ? 1.38 * x : 1.32 * x
-	], Q, "trim", "trunk"), te) {
-		let e = -2.22 * b, n = 1.035 + C;
+		s[2][1] > 1.55 ? 1.38 * C : 1.32 * C
+	], $, "trim", "trunk"), ne) {
+		let e = -2.22 * S, n = 1.035 + T;
 		t([
 			e,
 			n,
@@ -8720,46 +8933,46 @@ function It(e, t, n, r = v) {
 		], [
 			.22,
 			.028,
-			1.48 * x
-		], Q, "trim", "trunk");
+			1.48 * C
+		], $, "trim", "trunk");
 		for (let r of [-1, 1]) t([
 			e + .02,
 			n - .055,
-			r * .42 * x
+			r * .42 * C
 		], [
 			.12,
 			.1,
 			.026
-		], Q, "trim", "trunk"), t([
+		], $, "trim", "trunk"), t([
 			e,
 			n - .008,
-			r * .74 * x
+			r * .74 * C
 		], [
 			.25,
 			.075,
 			.02
-		], Q, "trim", "trunk");
+		], $, "trim", "trunk");
 	}
-	let K = V(-.2 * b)[0];
-	_ === "taxi" ? (t([
-		-.15 * b,
-		K + .085,
+	let q = ue(-.2 * S)[0];
+	y === "taxi" ? (t([
+		-.15 * S,
+		q + .085,
 		0
 	], [
 		.24,
 		.14,
 		.54
 	], "#ffe596", "headlamp", "body"), t([
-		-.15 * b,
-		K + .015,
+		-.15 * S,
+		q + .015,
 		0
 	], [
 		.28,
 		.03,
 		.58
-	], Q, "trim", "body")) : _ === "police" && (O(e, "POLICE", {
-		width: 1.15 * x,
-		height: .2 * b,
+	], $, "trim", "body")) : y === "police" && (ee(e, "POLICE", {
+		width: 1.15 * C,
+		height: .2 * S,
 		color: "#174370",
 		outward: [
 			0,
@@ -8767,36 +8980,36 @@ function It(e, t, n, r = v) {
 			0
 		],
 		point: (e, t) => {
-			let n = 1.97 * b - t, r = -e, i = B(n)[3] - .022, a = Math.acos(Math.min(1, Math.abs(r) / i)) * 2 / Math.PI, o = le(n, a, r < 0 ? -1 : 1);
+			let n = 1.97 * S - t, r = -e, i = V(n)[3] - .022, a = Math.acos(Math.min(1, Math.abs(r) / i)) * 2 / Math.PI, o = de(n, a, r < 0 ? -1 : 1);
 			return o[1] += .012, o;
 		}
 	}), t([
-		-.18 * b,
-		K + .03,
+		-.18 * S,
+		q + .03,
 		0
 	], [
 		.34,
 		.05,
 		1.08
-	], Q, "trim", "body"), t([
-		-.18 * b,
-		K + .095,
+	], $, "trim", "body"), t([
+		-.18 * S,
+		q + .095,
 		0
 	], [
 		.26,
 		.085,
 		.24
 	], "#d4dde4", "alloy", "body"), t([
-		-.18 * b,
-		K + .095,
+		-.18 * S,
+		q + .095,
 		-.34
 	], [
 		.28,
 		.09,
 		.36
 	], "#246be1", "warningBlueA", "body"), t([
-		-.18 * b,
-		K + .095,
+		-.18 * S,
+		q + .095,
 		.34
 	], [
 		.28,
@@ -8804,8 +9017,8 @@ function It(e, t, n, r = v) {
 		.36
 	], "#e02a36", "warningRedB", "body"));
 }
-function Lt(e, t, n, r) {
-	let { partSpecs: i } = Ot(e), o = e.paint, s = () => ({
+function Vt(e, t, n, r) {
+	let { partSpecs: i } = Mt(e), a = e.paint, o = () => ({
 		positions: [],
 		normals: [],
 		uvs: [],
@@ -8820,11 +9033,11 @@ function Lt(e, t, n, r) {
 	for (let e of i) c.set(e.id, e.pivot);
 	let l = /* @__PURE__ */ new Map();
 	for (let e of c.keys()) l.set(e, {
-		details: s(),
-		paint: s(),
-		glass: s()
+		details: o(),
+		paint: o(),
+		glass: o()
 	});
-	let u = (e) => e === o ? "paint" : e === Mt || e === Nt ? "glass" : "trim";
+	let u = (e) => e === a ? "paint" : e === It || e === Lt ? "glass" : "trim";
 	function d(e, t, n, r, i) {
 		e.positions.push(t[0], t[1], t[2]), e.normals.push(n[0], n[1], n[2]), e.uvs.push(i, .5), e.colors.push(r[0], r[1], r[2], 1);
 	}
@@ -8833,7 +9046,7 @@ function Lt(e, t, n, r) {
 		return n === "glass" ? {
 			mesh: r.glass,
 			layer: "details"
-		} : t === o ? {
+		} : t === a ? {
 			mesh: r.paint,
 			layer: "paint"
 		} : {
@@ -8841,14 +9054,14 @@ function Lt(e, t, n, r) {
 			layer: "details"
 		};
 	}
-	return It((e, n, r, i = u(r), o, s = "body") => {
+	return Bt((e, n, r, i = u(r), a, o = "body") => {
 		let [l, p, m] = e, h = p.map((e, t) => e - l[t]), g = m.map((e, t) => e - l[t]), _ = [
 			h[1] * g[2] - h[2] * g[1],
 			h[2] * g[0] - h[0] * g[2],
 			h[0] * g[1] - h[1] * g[0]
 		], v = Math.hypot(..._);
 		if (v < 1e-7) return;
-		let y = _.reduce((e, t, r) => e + t * n[r], 0) < 0, { mesh: b, layer: x } = f(s, r, i), S = c.get(s) ?? [
+		let y = _.reduce((e, t, r) => e + t * n[r], 0) < 0, { mesh: b, layer: x } = f(o, r, i), S = c.get(o) ?? [
 			0,
 			0,
 			0
@@ -8856,18 +9069,18 @@ function Lt(e, t, n, r) {
 			1,
 			1,
 			1
-		] : t(r), T = a(i), E = _.map((e) => e / v * (y ? -1 : 1));
+		] : t(r), T = s(i), E = _.map((e) => e / v * (y ? -1 : 1));
 		e.forEach((e, t) => {
 			let n = [
 				e[0] - S[0],
 				e[1] - S[1],
 				e[2] - S[2]
 			];
-			d(b, n, o?.[t] ?? E, w, T);
+			d(b, n, a?.[t] ?? E, w, T);
 		});
 		for (let t = 1; t < e.length - 1; t++) b.indices.push(C, C + t + +!!y, C + t + +!y);
-	}, (e, r, i, o = u(i), s = "body") => {
-		let { mesh: l, layer: p } = f(s, i, o), m = c.get(s) ?? [
+	}, (e, r, i, a = u(i), o = "body") => {
+		let { mesh: l, layer: p } = f(o, i, a), m = c.get(o) ?? [
 			0,
 			0,
 			0
@@ -8875,7 +9088,7 @@ function Lt(e, t, n, r) {
 			1,
 			1,
 			1
-		] : t(i), _ = a(o);
+		] : t(i), _ = s(a);
 		for (let t = 0; t < n.positions.length; t += 3) d(l, [
 			e[0] + n.positions[t] * r[0] - m[0],
 			e[1] + n.positions[t + 1] * r[1] - m[1],
@@ -8897,7 +9110,7 @@ function Lt(e, t, n, r) {
 }
 //#endregion
 //#region src/vehicles/vehicleWindows.ts
-function Rt(e, t, n, r) {
+function Ht(e, t, n, r) {
 	let i = [];
 	for (let a = 0; a < e.length; a++) {
 		let o = e[a], s = e[(a + 1) % e.length], c = (o[t] - n) * r, l = (s[t] - n) * r;
@@ -8908,13 +9121,13 @@ function Rt(e, t, n, r) {
 	}
 	return i;
 }
-function zt(e) {
+function Ut(e) {
 	return e.filter((t, n) => {
 		let r = e[(n + e.length - 1) % e.length], i = e[(n + 1) % e.length], [a, o, s] = t.map((e, t) => e - r[t]), [c, l, u] = i.map((e, n) => e - t[n]);
 		return Math.hypot(o * u - s * l, s * c - a * u, a * l - o * c) > 1e-10;
 	});
 }
-function Bt(e, t, n, r, i, a, o = "plain") {
+function Wt(e, t, n, r, i, a, o = "plain") {
 	let s = t.map((e) => e[i]), c = t.map((e) => e[1]), l = Math.min(...s), u = Math.max(...s), d = Math.min(...c), f = Math.max(...c), p = a.filter((e) => e.left < u && e.right > l && e.bottom < f && e.top > d);
 	if (!p.length) {
 		e(t, n, r, o);
@@ -8926,16 +9139,16 @@ function Bt(e, t, n, r, i, a, o = "plain") {
 		t
 	], h = m(d, f, p.flatMap((e) => [e.bottom, e.top]));
 	for (let a = 1; a < h.length; a++) {
-		let s = h[a - 1], c = h[a], d = (s + c) * .5, f = Rt(Rt(t, 1, s, 1), 1, c, -1), g = p.filter((e) => e.bottom < d && e.top > d), _ = m(l, u, g.flatMap((e) => [e.left, e.right]));
+		let s = h[a - 1], c = h[a], d = (s + c) * .5, f = Ht(Ht(t, 1, s, 1), 1, c, -1), g = p.filter((e) => e.bottom < d && e.top > d), _ = m(l, u, g.flatMap((e) => [e.left, e.right]));
 		for (let t = 1; t < _.length; t++) {
-			let a = _[t - 1], s = _[t], c = (a + s) * .5, l = g.find((e) => e.left < c && e.right > c), u = zt(Rt(Rt(f, i, a, 1), i, s, -1));
+			let a = _[t - 1], s = _[t], c = (a + s) * .5, l = g.find((e) => e.left < c && e.right > c), u = Ut(Ht(Ht(f, i, a, 1), i, s, -1));
 			u.length >= 3 && e(u, n, l?.color ?? r, l ? l.finish ?? "glass" : o);
 		}
 	}
 }
 //#endregion
 //#region src/vehicles/cityVehicleModel.ts
-var Vt = {
+var Gt = {
 	sedan: "#889198",
 	coupe: "#b5282c",
 	luxury: "#1f2a38",
@@ -8950,10 +9163,11 @@ var Vt = {
 	bayBoat: "#205d78",
 	touristShip: "#1e4f73",
 	cargoShip: "#243d54",
+	tanker: "#713d36",
 	islandPlane: "#347880",
 	airliner: "#1e4f82"
 };
-function Ht(e) {
+function Kt(e) {
 	switch (e) {
 		case "sedan": return {
 			family: "sedan",
@@ -8990,12 +9204,12 @@ function Ht(e) {
 		default: return null;
 	}
 }
-var Ut = (e) => e <= .04045 ? e / 12.92 : ((e + .055) / 1.055) ** 2.4, $ = (e) => [
-	Ut(parseInt(e.slice(1, 3), 16) / 255),
-	Ut(parseInt(e.slice(3, 5), 16) / 255),
-	Ut(parseInt(e.slice(5, 7), 16) / 255)
+var qt = (e) => e <= .04045 ? e / 12.92 : ((e + .055) / 1.055) ** 2.4, Jt = (e) => [
+	qt(parseInt(e.slice(1, 3), 16) / 255),
+	qt(parseInt(e.slice(3, 5), 16) / 255),
+	qt(parseInt(e.slice(5, 7), 16) / 255)
 ];
-function Wt() {
+function Yt() {
 	let e = [
 		[
 			-.5,
@@ -9090,7 +9304,7 @@ function Wt() {
 		indices: i
 	};
 }
-function Gt(e, t = "all", n = 1) {
+function Xt(e, t = "all", n = 1) {
 	let r = {
 		positions: [],
 		normals: [],
@@ -9098,11 +9312,11 @@ function Gt(e, t = "all", n = 1) {
 		colors: [],
 		indices: [],
 		skipTangentGeneration: !0
-	}, i = Wt(), o = $e(e), s = o ? et(e, n) : void 0, c = o ? s.paint : e === "van" ? ce(e, n) : Vt[e], l = "#314a56", u = "#262e32", d = (e) => t === "all" || t === "paint" == (e === c), f = (e) => e === c ? "paint" : e === l ? "glass" : "trim";
+	}, i = Yt(), a = rt(e), o = a ? it(e, n) : void 0, c = a ? o.paint : e === "van" ? V(e, n) : Gt[e], l = "#314a56", u = "#262e32", d = (e) => t === "all" || t === "paint" == (e === c), f = (e) => e === c ? "paint" : e === l ? "glass" : "trim";
 	function p(e, t, n, i) {
 		r.positions.push(...e), r.normals.push(...t), r.uvs.push(i, .5), r.colors.push(...n, 1);
 	}
-	function m(e, n, i, o = f(i), s) {
+	function m(e, n, i, a = f(i), o) {
 		if (!d(i)) return;
 		let [c, l, u] = e, m = l.map((e, t) => e - c[t]), h = u.map((e, t) => e - c[t]), g = [
 			m[1] * h[2] - m[2] * h[1],
@@ -9114,17 +9328,17 @@ function Gt(e, t = "all", n = 1) {
 			1,
 			1,
 			1
-		] : $(i), x = a(o), S = g.map((e) => e / _ * (v ? -1 : 1));
-		e.forEach((e, t) => p(e, s?.[t] ?? S, b, x));
+		] : Jt(i), x = s(a), S = g.map((e) => e / _ * (v ? -1 : 1));
+		e.forEach((e, t) => p(e, o?.[t] ?? S, b, x));
 		for (let t = 1; t < e.length - 1; t++) r.indices.push(y, y + t + +!!v, y + t + +!v);
 	}
-	function h(e, n, o, s = f(o)) {
-		if (!d(o)) return;
+	function h(e, n, a, o = f(a)) {
+		if (!d(a)) return;
 		let c = r.positions.length / 3, l = t === "paint" ? [
 			1,
 			1,
 			1
-		] : $(o), u = a(s);
+		] : Jt(a), u = s(o);
 		for (let t = 0; t < i.positions.length; t += 3) p([
 			0,
 			1,
@@ -9346,10 +9560,10 @@ function Gt(e, t = "all", n = 1) {
 			t
 		], "#666e73", "alloy");
 	}
-	let b = Ht(e);
-	if (b) return It(m, h, Dt(b.family, n, b.livery, c)), r;
-	if (s) return s.emit(m, h, c), r;
-	if (e === "van") return ue(m, h, c), r;
+	let b = Kt(e);
+	if (b) return Bt(m, h, jt(b.family, n, b.livery, c)), r;
+	if (o) return o.emit(m, h, c), r;
+	if (e === "van") return pe(m, h, c), r;
 	if (e === "tractor") {
 		h([
 			-.15,
@@ -9396,7 +9610,7 @@ function Gt(e, t = "all", n = 1) {
 				half: 1.03,
 				bevel: .17
 			}
-		], c, "paint", [], !1, (e, t, n, r) => n === 1 || n === 5 ? (Bt(m, e, t, c, 0, [{
+		], c, "paint", [], !1, (e, t, n, r) => n === 1 || n === 5 ? (Wt(m, e, t, c, 0, [{
 			left: .99,
 			right: 2.55,
 			bottom: 2.33,
@@ -9409,7 +9623,7 @@ function Gt(e, t = "all", n = 1) {
 			top: 3.135,
 			color: u,
 			finish: "trim"
-		}], "paint"), !0) : n === 3 && r === 3 && (Bt(m, e, t, c, 2, [{
+		}], "paint"), !0) : n === 3 && r === 3 && (Wt(m, e, t, c, 2, [{
 			left: -.845,
 			right: .845,
 			bottom: 2.63,
@@ -9713,7 +9927,7 @@ function Gt(e, t = "all", n = 1) {
 				half: 1.11,
 				bevel: .13
 			}
-		], e, "paint", [], !1, (t, r, a, o) => a === 1 || a === 5 ? (Bt(m, t, r, e, 0, n[a === 1 ? 0 : 1], "paint"), !0) : a === -1 && (Bt(m, t, r, e, 2, o === 0 ? [{
+		], e, "paint", [], !1, (t, r, a, o) => a === 1 || a === 5 ? (Wt(m, t, r, e, 0, n[a === 1 ? 0 : 1], "paint"), !0) : a === -1 && (Wt(m, t, r, e, 2, o === 0 ? [{
 			left: -.92,
 			right: .92,
 			bottom: 1.72,
@@ -9857,7 +10071,7 @@ function Gt(e, t = "all", n = 1) {
 		top: k,
 		half: C - .19,
 		bevel: .055
-	}, j = {
+	}, te = {
 		x: .4,
 		bottom: .87,
 		top: k,
@@ -9867,7 +10081,7 @@ function Gt(e, t = "all", n = 1) {
 	_([
 		ee,
 		A,
-		j,
+		te,
 		{
 			x: 1.12,
 			bottom: .84,
@@ -9880,7 +10094,7 @@ function Gt(e, t = "all", n = 1) {
 		bottom: k - .048,
 		top: k + .055
 	}, {
-		...j,
+		...te,
 		bottom: k - .048,
 		top: k + .055
 	}], c);
@@ -9990,24 +10204,24 @@ function Gt(e, t = "all", n = 1) {
 	}
 	return r;
 }
-function Kt(e, t = 1, n) {
-	let r = Ht(e);
+function Zt(e, t = 1, n) {
+	let r = Kt(e);
 	if (r) {
-		let e = Dt(r.family, t, r.livery);
+		let e = jt(r.family, t, r.livery);
 		return {
-			model: Lt(e, $, Wt(), n),
+			model: Vt(e, Jt, Yt(), n),
 			defaultPaint: e.paint
 		};
 	}
-	if ($e(e)) {
-		let { emit: r, paint: i, parts: a } = et(e, t);
-		return l(i, a, r, $, Wt(), n);
+	if (rt(e)) {
+		let { emit: r, paint: i, parts: a } = it(e, t);
+		return d(i, a, r, Jt, Yt(), n);
 	}
-	return e === "bus" || e === "tractor" || e === "trailer" || e === "van" ? de(e, t, $, Wt(), n) : e === "bayBoat" || e === "touristShip" || e === "cargoShip" ? ke(e, t, $, Wt()) : e === "islandPlane" ? gt(t, $, Wt()) : e === "airliner" ? pt(t, $, Wt()) : null;
+	return e === "bus" || e === "tractor" || e === "trailer" || e === "van" ? me(e, t, Jt, Yt(), n) : e === "bayBoat" || e === "touristShip" || e === "cargoShip" || e === "tanker" ? Ne(e, t, Jt, Yt()) : e === "islandPlane" ? bt(t, Jt, Yt()) : e === "airliner" ? _t(t, Jt, Yt()) : null;
 }
 //#endregion
 //#region src/vehicles/types.ts
-var qt = [
+var Qt = [
 	{
 		kind: "sedan",
 		brand: "Aurelia",
@@ -10299,6 +10513,18 @@ var qt = [
 		}
 	},
 	{
+		kind: "tanker",
+		brand: "Nordmare",
+		modelCode: "T-840",
+		category: "Maritime",
+		label: "Nordmare T-840 · Coastal Tanker",
+		paintable: !0,
+		defaultPaint: "#713d36",
+		inspectDistance: 112,
+		inspectHeight: 8,
+		fleetOffset: [0, 0]
+	},
+	{
 		kind: "islandPlane",
 		brand: "Albatros",
 		modelCode: "Twin-19",
@@ -10449,7 +10675,7 @@ var qt = [
 			intensity: 56
 		}
 	}
-], Jt = [
+], $t = [
 	{
 		id: "default",
 		label: "Default",
@@ -10490,14 +10716,14 @@ var qt = [
 		label: "Warm Ochre",
 		hex: "#c69957"
 	}
-], Yt = "1.2.1";
-function Xt(e) {
-	return e ? qt.filter((t) => !(e.category && t.category !== e.category || e.brand && t.brand.toLowerCase() !== e.brand.toLowerCase() || e.kind && t.kind !== e.kind)) : qt;
+], en = "1.4.0";
+function tn(e) {
+	return e ? Qt.filter((t) => !(e.category && t.category !== e.category || e.brand && t.brand.toLowerCase() !== e.brand.toLowerCase() || e.kind && t.kind !== e.kind)) : Qt;
 }
-function Zt(e) {
-	return qt.find((t) => t.kind === e) ?? qt[0];
+function nn(e) {
+	return Qt.find((t) => t.kind === e) ?? Qt[0];
 }
-function Qt(e) {
+function rn(e) {
 	if (!e || e.positions.length === 0) return null;
 	let t = new Float32Array(e.positions), n = new Float32Array(e.normals), r = new Float32Array(e.uvs), i = new Float32Array(e.colors), a = new Uint32Array(e.indices);
 	return {
@@ -10511,7 +10737,7 @@ function Qt(e) {
 		skipTangentGeneration: !0
 	};
 }
-function $t(e, t) {
+function an(e, t) {
 	let n = {
 		positions: e ? e.positions.slice() : [],
 		normals: e ? e.normals.slice() : [],
@@ -10530,14 +10756,14 @@ function $t(e, t) {
 	}
 	return n;
 }
-function en() {
+function on() {
 	let e = /* @__PURE__ */ new Map(), t = {
 		positions: [],
 		normals: [],
 		indices: []
 	};
 	function n(e, n) {
-		let { model: r } = l("", [], (t) => {
+		let { model: r } = d("", [], (t) => {
 			let r = (n, r, i, a, o) => {
 				t(n.map(([t, n, r]) => [
 					t,
@@ -10545,9 +10771,9 @@ function en() {
 					r
 				]), r, i, a, o);
 			};
-			n ? b(r, e) : y(r, e, !1);
-		}, $, t);
-		return Qt(r.body.details);
+			n ? S(r, e) : x(r, e, !1);
+		}, Jt, t);
+		return rn(r.body.details);
 	}
 	return {
 		emit: (t, r, i) => {
@@ -10569,7 +10795,7 @@ function en() {
 				rotating: n(p, !1),
 				caliper: null,
 				mounts: []
-			}, e.set(f, m)), i ? m.caliper ??= n(p, !0) : b(t, r), m.mounts.push({
+			}, e.set(f, m)), i ? m.caliper ??= n(p, !0) : S(t, r), m.mounts.push({
 				pivot: [
 					a,
 					s,
@@ -10581,24 +10807,24 @@ function en() {
 		groups: e
 	};
 }
-var tn = 96, nn = /* @__PURE__ */ new Map();
-function rn(e, t = 1, n) {
-	let r = n?.mode ?? "traffic", i = `${e}:${t}:${r}:${Number(!!n?.animateWheels)}`, a = nn.get(i);
-	if (a) return nn.delete(i), nn.set(i, a), a;
-	let o = Zt(e), s = n?.animateWheels ? en() : void 0, c = Kt(e, t, s?.emit), l;
+var sn = 96, cn = /* @__PURE__ */ new Map();
+function ln(e, t = 1, n) {
+	let r = n?.mode ?? "traffic", i = `${e}:${t}:${r}:${Number(!!n?.animateWheels)}`, a = cn.get(i);
+	if (a) return cn.delete(i), cn.set(i, a), a;
+	let o = nn(e), s = n?.animateWheels ? on() : void 0, c = Zt(e, t, s?.emit), l;
 	if (c) {
 		let { model: n, defaultPaint: i } = c;
 		if (r === "traffic" && n.parts.length > 0) {
-			let a = $t(n.body.details, n.parts.map((e) => ({
+			let a = an(n.body.details, n.parts.map((e) => ({
 				mesh: e.details,
 				pivot: e.pivot
-			}))), s = $t(n.body.paint, n.parts.map((e) => ({
+			}))), s = an(n.body.paint, n.parts.map((e) => ({
 				mesh: e.paint,
 				pivot: e.pivot
-			}))), c = $t(n.body.glass, n.parts.map((e) => ({
+			}))), c = an(n.body.glass, n.parts.map((e) => ({
 				mesh: e.glass,
 				pivot: e.pivot
-			}))), u = Qt(a), d = Qt(s), f = Qt(c);
+			}))), u = rn(a), d = rn(s), f = rn(c);
 			l = {
 				kind: e,
 				seed: t,
@@ -10615,8 +10841,8 @@ function rn(e, t = 1, n) {
 				totalVertices: u.vertexCount + (d?.vertexCount ?? 0) + (f?.vertexCount ?? 0)
 			};
 		} else {
-			let a = Qt(n.body.details), s = Qt(n.body.paint), c = Qt(n.body.glass), u = a.triangleCount + (s?.triangleCount ?? 0) + (c?.triangleCount ?? 0), d = a.vertexCount + (s?.vertexCount ?? 0) + (c?.vertexCount ?? 0), f = n.parts.map((e) => {
-				let t = Qt(e.details), n = Qt(e.paint), r = Qt(e.glass);
+			let a = rn(n.body.details), s = rn(n.body.paint), c = rn(n.body.glass), u = a.triangleCount + (s?.triangleCount ?? 0) + (c?.triangleCount ?? 0), d = a.vertexCount + (s?.vertexCount ?? 0) + (c?.vertexCount ?? 0), f = n.parts.map((e) => {
+				let t = rn(e.details), n = rn(e.paint), r = rn(e.glass);
 				return u += (t?.triangleCount ?? 0) + (n?.triangleCount ?? 0) + (r?.triangleCount ?? 0), d += (t?.vertexCount ?? 0) + (n?.vertexCount ?? 0) + (r?.vertexCount ?? 0), {
 					id: e.id,
 					label: e.label,
@@ -10646,7 +10872,7 @@ function rn(e, t = 1, n) {
 			};
 		}
 	} else {
-		let n = Qt(Gt(e, o.paintable ? "details" : "all")), i = o.paintable ? Qt(Gt(e, "paint")) : null;
+		let n = rn(Xt(e, o.paintable ? "details" : "all")), i = o.paintable ? rn(Xt(e, "paint")) : null;
 		l = {
 			kind: e,
 			seed: t,
@@ -10676,43 +10902,43 @@ function rn(e, t = 1, n) {
 			totalVertices: n
 		};
 	}
-	if (nn.size >= tn) {
-		let e = nn.keys().next().value;
-		e !== void 0 && nn.delete(e);
+	if (cn.size >= sn) {
+		let e = cn.keys().next().value;
+		e !== void 0 && cn.delete(e);
 	}
-	return nn.set(i, l), l;
+	return cn.set(i, l), l;
 }
-function an() {
-	nn.clear();
+function un() {
+	cn.clear();
 }
-function on() {
+function dn() {
 	return {
-		entries: nn.size,
-		maxEntries: tn
+		entries: cn.size,
+		maxEntries: sn
 	};
 }
-function sn(e, t = 0, n = 1, r = /* @__PURE__ */ new Float32Array(16)) {
+function fn(e, t = 0, n = 1, r = /* @__PURE__ */ new Float32Array(16)) {
 	let i = Math.cos(t) * n, a = Math.sin(t) * n;
 	return r[0] = i, r[1] = 0, r[2] = -a, r[3] = 0, r[4] = 0, r[5] = n, r[6] = 0, r[7] = 0, r[8] = a, r[9] = 0, r[10] = i, r[11] = 0, r[12] = e[0], r[13] = e[1], r[14] = e[2], r[15] = 1, r;
 }
-function cn(e, t) {
-	let n = t?.defaultMaxInstances ?? 64, r = t?.castShadows ?? !0, i = o(e.getEngine().getDevice()), a = /* @__PURE__ */ new Map(), s = /* @__PURE__ */ new Map(), c = /* @__PURE__ */ new Map(), l = 1, u = !1;
-	async function d(t, o, c = n) {
-		let l = `${t}:${o}`, d = a.get(l);
+function pn(e, t) {
+	let n = t?.defaultMaxInstances ?? 64, r = t?.castShadows ?? !0, i = c(e.getEngine().getDevice()), a = /* @__PURE__ */ new Map(), o = /* @__PURE__ */ new Map(), s = /* @__PURE__ */ new Map(), l = 1, u = !1;
+	async function d(t, s, c = n) {
+		let l = `${t}:${s}`, d = a.get(l);
 		if (d) return d;
-		let f = s.get(l);
+		let f = o.get(l);
 		if (f) return f;
 		let p = (async () => {
-			let n = rn(t, o, { mode: "traffic" }), d = await e.add.instancedMesh(n.body.details, c, 0).name(`fleet/${t}/${o}/details`).castShadows(r).build();
+			let n = ln(t, s, { mode: "traffic" }), d = await e.add.instancedMesh(n.body.details, c, 0).name(`fleet/${t}/${s}/details`).castShadows(r).build();
 			d.setColor(1, 1, 1, 1), d.setInstanceCount(0), i.apply(d, !0, !0);
 			let f = null;
-			n.body.paint && (f = await e.add.instancedMesh(n.body.paint, c, 0).name(`fleet/${t}/${o}/paint`).castShadows(r).build(), f.setColor(1, 1, 1, 1), f.setInstanceCount(0), i.apply(f, !1, !1));
+			n.body.paint && (f = await e.add.instancedMesh(n.body.paint, c, 0).name(`fleet/${t}/${s}/paint`).castShadows(r).build(), f.setColor(1, 1, 1, 1), f.setInstanceCount(0), i.apply(f, !1, !1));
 			let p = null;
-			n.body.glass && (p = await e.add.instancedMesh(n.body.glass, c, 0).name(`fleet/${t}/${o}/glass`).castShadows(!1).build(), p.setColor(1, 1, 1, 1), p.setInstanceCount(0), i.apply(p, !1, !0)), i.setLights(u);
+			n.body.glass && (p = await e.add.instancedMesh(n.body.glass, c, 0).name(`fleet/${t}/${s}/glass`).castShadows(!1).build(), p.setColor(1, 1, 1, 1), p.setInstanceCount(0), i.apply(p, !1, !0)), i.setLights(u);
 			let m = {
 				key: l,
 				kind: t,
-				seed: o,
+				seed: s,
 				maxInstances: c,
 				defaultPaint: n.defaultPaint,
 				details: d,
@@ -10722,9 +10948,9 @@ function cn(e, t) {
 				matrices: [],
 				paints: []
 			};
-			return a.set(l, m), s.delete(l), m;
+			return a.set(l, m), o.delete(l), m;
 		})();
-		return s.set(l, p), p;
+		return o.set(l, p), p;
 	}
 	return {
 		async preload(e) {
@@ -10733,12 +10959,12 @@ function cn(e, t) {
 		async spawn(e) {
 			let t = e.seed ?? 1, n = await d(e.kind, t);
 			if (n.ids.length >= n.maxInstances) throw Error(`VehicleFleet batch "${n.key}" is full (maxInstances=${n.maxInstances})`);
-			let r = l++, i = n.ids.length, a = e.matrix ? new Float32Array(e.matrix) : sn(e.position ?? [
+			let r = l++, i = n.ids.length, a = e.matrix ? new Float32Array(e.matrix) : fn(e.position ?? [
 				0,
 				0,
 				0
-			], e.yaw ?? 0, e.scale ?? 1), o = $(e.paint ?? n.defaultPaint);
-			return n.ids.push(r), n.matrices.push(a), n.paints.push(o), n.details.setInstanceMatrix(i, a), n.details.setInstanceColor(i, 1, 1, 1, 1), n.details.setInstanceCount(n.ids.length), n.paint && (n.paint.setInstanceMatrix(i, a), n.paint.setInstanceColor(i, o[0], o[1], o[2], 1), n.paint.setInstanceCount(n.ids.length)), n.glass && (n.glass.setInstanceMatrix(i, a), n.glass.setInstanceColor(i, .09, .14, .19, 1), n.glass.setInstanceCount(n.ids.length)), c.set(r, {
+			], e.yaw ?? 0, e.scale ?? 1), o = Jt(e.paint ?? n.defaultPaint);
+			return n.ids.push(r), n.matrices.push(a), n.paints.push(o), n.details.setInstanceMatrix(i, a), n.details.setInstanceColor(i, 1, 1, 1, 1), n.details.setInstanceCount(n.ids.length), n.paint && (n.paint.setInstanceMatrix(i, a), n.paint.setInstanceColor(i, o[0], o[1], o[2], 1), n.paint.setInstanceCount(n.ids.length)), n.glass && (n.glass.setInstanceMatrix(i, a), n.glass.setInstanceColor(i, .09, .14, .19, 1), n.glass.setInstanceCount(n.ids.length)), s.set(r, {
 				batch: n,
 				slot: i
 			}), {
@@ -10748,31 +10974,31 @@ function cn(e, t) {
 			};
 		},
 		setPose(e, t) {
-			let n = c.get(e.id);
+			let n = s.get(e.id);
 			if (!n) return;
 			let { batch: r, slot: i } = n, a = r.matrices[i];
-			t instanceof Float32Array ? a.set(t) : sn(t.position, t.yaw ?? 0, t.scale ?? 1, a), r.details.setInstanceMatrix(i, a), r.paint?.setInstanceMatrix(i, a), r.glass?.setInstanceMatrix(i, a);
+			t instanceof Float32Array ? a.set(t) : fn(t.position, t.yaw ?? 0, t.scale ?? 1, a), r.details.setInstanceMatrix(i, a), r.paint?.setInstanceMatrix(i, a), r.glass?.setInstanceMatrix(i, a);
 		},
 		setPaint(e, t) {
-			let n = c.get(e.id);
+			let n = s.get(e.id);
 			if (!n) return;
-			let { batch: r, slot: i } = n, a = $(t);
+			let { batch: r, slot: i } = n, a = Jt(t);
 			r.paints[i] = a, r.paint?.setInstanceColor(i, a[0], a[1], a[2], 1);
 		},
 		despawn(e) {
-			let t = c.get(e.id);
+			let t = s.get(e.id);
 			if (!t) return;
 			let { batch: n, slot: r } = t, i = n.ids.length - 1;
 			if (r !== i) {
 				let e = n.ids[i], t = n.matrices[i], a = n.paints[i];
-				n.ids[r] = e, n.matrices[r] = t, n.paints[r] = a, n.details.setInstanceMatrix(r, t), n.details.setInstanceColor(r, 1, 1, 1, 1), n.paint && (n.paint.setInstanceMatrix(r, t), n.paint.setInstanceColor(r, a[0], a[1], a[2], 1)), n.glass && (n.glass.setInstanceMatrix(r, t), n.glass.setInstanceColor(r, .09, .14, .19, 1)), c.set(e, {
+				n.ids[r] = e, n.matrices[r] = t, n.paints[r] = a, n.details.setInstanceMatrix(r, t), n.details.setInstanceColor(r, 1, 1, 1, 1), n.paint && (n.paint.setInstanceMatrix(r, t), n.paint.setInstanceColor(r, a[0], a[1], a[2], 1)), n.glass && (n.glass.setInstanceMatrix(r, t), n.glass.setInstanceColor(r, .09, .14, .19, 1)), s.set(e, {
 					batch: n,
 					slot: r
 				});
 			}
 			n.ids.pop(), n.matrices.pop(), n.paints.pop();
 			let a = n.ids.length;
-			n.details.setInstanceCount(a), n.paint?.setInstanceCount(a), n.glass?.setInstanceCount(a), c.delete(e.id);
+			n.details.setInstanceCount(a), n.paint?.setInstanceCount(a), n.glass?.setInstanceCount(a), s.delete(e.id);
 		},
 		setLightsOn(e) {
 			u = e, i.setLights(e);
@@ -10784,16 +11010,16 @@ function cn(e, t) {
 			let e = 0;
 			for (let t of a.values()) t.ids.length !== 0 && (e += 1 + +!!t.paint + +!!t.glass);
 			return {
-				activeVehicles: c.size,
+				activeVehicles: s.size,
 				batches: a.size,
 				drawCalls: e
 			};
 		},
 		destroy() {
 			for (let e of a.values()) e.details.destroy(), e.paint?.destroy(), e.glass?.destroy();
-			a.clear(), c.clear(), i.destroy();
+			a.clear(), s.clear(), i.destroy();
 		}
 	};
 }
 //#endregion
-export { Yt as API_VERSION, Jt as PAINT_SWATCHES, qt as VEHICLE_CATALOG, an as clearAssetCache, sn as composeVehicleMatrix, cn as createVehicleFleet, o as createVehicleMaterials, on as getAssetCacheStats, ne as getEmergencyLightPhase, rn as getVehicleAsset, Zt as getVehicleSpec, Xt as listVehicles, $ as rgb, Ut as srgbToLinear, a as vehicleFinishUv };
+export { en as API_VERSION, $t as PAINT_SWATCHES, Qt as VEHICLE_CATALOG, un as clearAssetCache, fn as composeVehicleMatrix, pn as createVehicleFleet, c as createVehicleMaterials, dn as getAssetCacheStats, re as getEmergencyLightPhase, ln as getVehicleAsset, nn as getVehicleSpec, tn as listVehicles, Jt as rgb, qt as srgbToLinear, s as vehicleFinishUv };
