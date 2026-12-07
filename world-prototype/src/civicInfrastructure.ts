@@ -588,11 +588,12 @@ export function civicMeshes(terrain:Terrain,surfaces:Surface[]=[],preview=false,
               const tu:V3=[u[0],Math.max(u[1]+.06,highU+.14),u[2]];
               const tv:V3=[v[0],Math.max(v[1]+.06,highV+.14),v[2]];
               const bu:V3=[u[0],u[1]-.12,u[2]],bv:V3=[v[0],v[1]-.12,v[2]];
-              face(layers.curbs,[bu,bv,tv,tu],[-outward[0],0,-outward[1]]);
-              // Subtle concrete coping cap on top of the retaining cheek wall
+              // CCW front face oriented toward the sidewalk (-outward) so normals never invert on double-sided curbs.
+              face(layers.curbs,[bv,bu,tu,tv],[-outward[0],0,-outward[1]]);
+              // Subtle concrete coping cap on top of the retaining cheek wall (+Y front face).
               const cu:V3=[tu[0]+outward[0]*.22,tu[1],tu[2]+outward[1]*.22];
               const cv:V3=[tv[0]+outward[0]*.22,tv[1],tv[2]+outward[1]*.22];
-              face(layers.curbs,[tu,tv,cv,cu],[0,1,0]);
+              face(layers.curbs,[tv,tu,cu,cv],[0,1,0]);
             }
           }
         }

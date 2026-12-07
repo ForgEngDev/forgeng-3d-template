@@ -14,6 +14,8 @@ import { promisify } from "node:util";
 const execFileAsync = promisify(execFile);
 const dryRun = process.argv.includes("--dry-run");
 const convertAll = process.argv.includes("--all");
+const forceAll = process.argv.includes("--force");
+const forceLinear = process.argv.includes("--force-linear");
 
 const ACTIVE_MATERIAL_IDS = [
   "thxkdinl",  // floor
@@ -98,11 +100,13 @@ const todo = [];
 let skipped = 0;
 for (const file of files) {
   const target = file.replace(/\.webp$/i, ".ktx2");
-  if (existsSync(target) && statSync(target).mtimeMs >= statSync(file).mtimeMs) {
+  const srgb = isSrgbMap(file);
+  const mustConvert = forceAll || (forceLinear && !srgb);
+  if (!mustConvert && existsSync(target) && statSync(target).mtimeMs >= statSync(file).mtimeMs) {
     skipped++;
     continue;
   }
-  todo.push({ file, target, srgb: isSrgbMap(file) });
+  todo.push({ file, target, srgb });
 }
 
 if (dryRun) {
