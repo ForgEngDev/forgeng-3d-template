@@ -184,7 +184,15 @@ export async function townRenderer<T extends TownBatch>(region:Region,
     }
     return counts;
   }
-  const usage=variants.map(v=>{const m=renderModels[v.model];return {near:histogram(m.inside,v),far:histogram(m.far,v),skyline:histogram(m.skyline,v)};});
+  const mergeHistogram=(a:Map<string,number>,b:Map<string,number>)=>{
+    const out=new Map(a);
+    for(const [k,n] of b)out.set(k,Math.max(out.get(k)??0,n));
+    return out;
+  };
+  const usage=variants.map(v=>{
+    const m=renderModels[v.model];
+    return {near:mergeHistogram(histogram(m.near,v),histogram(m.inside,v)),far:histogram(m.far,v),skyline:histogram(m.skyline,v)};
+  });
   // The overview needs only the skyline. Build the detailed transforms once,
   // when a player first approaches a building of that model.
   function prepare(parts:RenderPart[],facade:string){
@@ -403,7 +411,7 @@ export async function townRenderer<T extends TownBatch>(region:Region,
       const u=-dx*c-dz*s,v=dx*s-dz*c,h=eye[1]-y;
       const distance=Math.hypot(Math.max(0,Math.abs(u)-b.halfX),Math.max(0,Math.abs(v)-b.halfZ),
         Math.max(0,b.low-h,h-b.top));
-      const enclosed=walking && distance===0 && h>=b.low+.15 && h<=b.top &&
+      const enclosed=distance===0 && h>=b.low+.15 && h<=b.top &&
         model.envelope?.plates.some(plate=>inside([u,v],plate));
       // Off-screen buildings retained solely for shadow casting only need skyline HLOD geometry,
       // and beyond the directional shadow cascade reach (460 m) they cannot cast visible shadows.
