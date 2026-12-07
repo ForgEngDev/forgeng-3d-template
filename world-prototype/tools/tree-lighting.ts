@@ -63,12 +63,13 @@ const finish=`
 `;
 
 const transport=`
-  if(leafSun){
+  if(leafLit){
     let back=max(-dot(N_lit,L),0.);
-    let towardsSun=max(dot(-V,L),0.);
-    let through=back*(.17+.24*towardsSun*towardsSun);
-    let wrap=.07*(1.-abs(dot(N_lit,L)));
-    directLighting+=baseColor*vec3f(1.35,1.08,.54)*radiance*leafTransmission*(through+wrap);
+    let towardsLight=max(dot(-V,L),0.);
+    let through=back*(.20+.26*towardsLight*towardsLight);
+    let wrap=.12*(1.-abs(dot(N_lit,L)));
+    let tint=select(vec3f(1.08,1.08,1.02),vec3f(1.35,1.08,.54),leafSun);
+    directLighting+=baseColor*tint*radiance*leafTransmission*(through+wrap);
   }
 `;
 
@@ -106,15 +107,17 @@ export function treeLighting(source:string){
       .replace(roughness,"finalRoughness=mix(clamp(material.params.y*mrSample.g,0.03,1.0),.88,woodySurface);")
       .replace(normal,"let N_lit=normalize(mix(N,vec3<f32>(0.0,1.0,0.0),litFlatten)+barkRelief);")
       .replace(affects,`
-        let leafSun=leafTransmission>.001 && light.direction.w<.5;
+        let leafLit=leafTransmission>.001 && light.params.x>0.;
+        let leafSun=leafLit && light.direction.w<.5;
         if(crownShade>0. && light.direction.w<.5){
           let crownFacing=smoothstep(-.46,.65,dot(crownOutward,L));
           crownAmbient=min(crownAmbient,1.-crownShade*(1.-crownFacing));
         }
-        if(!leafSun && !lightAffectsSurface(light,in.worldPos,N_geom,L,lightDistance)){continue;}
+        let leafInRange=light.direction.w<.5 || (lightDistance>.0001 && lightDistance<max(light.params.y,.0001) && (light.direction.w<=1.5 || dot(normalize(light.direction.xyz),-L)>light.params.w));
+        if(!(leafLit && leafInRange) && !lightAffectsSurface(light,in.worldPos,N_geom,L,lightDistance)){continue;}
         var receivingNormal=N_geom;
-        if(leafSun){
-          receivingNormal=normalize(N_geom*select(-1.,1.,dot(N_geom,L)>=0.)+L*.12);
+        if(leafLit){
+          receivingNormal=normalize(N_geom*select(-1.,1.,dot(N_geom,L)>=0.)+L*.16);
         }
       `)
       .replace(radiance,radiance.replace("N_geom","receivingNormal"))

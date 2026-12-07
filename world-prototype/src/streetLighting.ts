@@ -1,5 +1,5 @@
 import {finishWork,streamWork} from "./workSlices.ts";
-import type { Scene, SpotLight } from "forgeng";
+import type { PointLight, Scene, SpotLight } from "forgeng";
 import type { World, V3 } from "./contracts.ts";
 import type { Terrain } from "./terrain.ts";
 import { planSidewalks, sidewalkLift } from "./sidewalks.ts";
@@ -355,8 +355,10 @@ export async function cooperativeStreetSpill(scene:Scene,lamps:StreetLamp[],surf
 }
 
 type LampSpot = SpotLight & {setEnabled(on:boolean):void;setShadowParticipation(on:boolean):void;setIntensity?(v:number):void;setRange?(v:number):void};
+type CanopyBounce = PointLight & {setEnabled(on:boolean):void;setShadowParticipation(on:boolean):void};
 export class StreetLightPool {
   private lights: LampSpot[] = [];
+  private canopyLights: CanopyBounce[] = [];
   private lastEye = [Infinity,Infinity,Infinity];
   private active = false;
   private scene:Scene;
@@ -366,7 +368,11 @@ export class StreetLightPool {
     if (active === this.active && (!active || Math.hypot(eye[0]-this.lastEye[0],eye[1]-this.lastEye[1],eye[2]-this.lastEye[2])<4)) return;
     this.active=active;
     this.lastEye=[eye[0],eye[1],eye[2]];
-    if (!active) { for (const light of this.lights) light.setEnabled(false); return; }
+    if (!active) {
+      for (const light of this.lights) light.setEnabled(false);
+      for (const light of this.canopyLights) light.setEnabled(false);
+      return;
+    }
     const distance=(lamp:StreetLamp)=>(eye[0]-lamp.head[0])**2+(eye[2]-lamp.head[2])**2;
     const candidates=this.lamps.filter(l=>distance(l)<68**2 && Math.abs(eye[1]-l.head[1])<42).sort((a,b)=>distance(a)-distance(b));
     // Pick up to 10 well-spaced nearby lamps (skipping duplicate back-to-back heads <4 m apart)
@@ -381,7 +387,7 @@ export class StreetLightPool {
       let light=this.lights[i];
       if (!light) {
         light=this.scene.add.spotLight({position:head,direction:[0,-1,0],color:[1,0.84,0.62],intensity:8.2,
-          innerAngle:42,outerAngle:76,range:22}) as LampSpot;
+          innerAngle:42,outerAngle:78,range:22}) as LampSpot;
         light.setAttenuation(1,0.055,0.028);
         light.setShadowParticipation(i===0);
         this.lights.push(light);
@@ -393,8 +399,30 @@ export class StreetLightPool {
       light.setPosition(...head); light.setEnabled(true);
     });
     for (let i=near.length;i<this.lights.length;i++) this.lights[i].setEnabled(false);
+
+    // 2 soft warm omnidirectional bounce lights at tree-canopy / 2nd-floor window height
+    // so upper palm fronds, tree crowns, and surrounding facades catch ambient street/window glow.
+    const canopyTargets:StreetLamp[]=[];
+    for(const lamp of near){
+      if(canopyTargets.some(p=>(p.head[0]-lamp.head[0])**2+(p.head[2]-lamp.head[2])**2<18**2))continue;
+      canopyTargets.push(lamp);
+      if(canopyTargets.length>=2)break;
+    }
+    canopyTargets.forEach(({base},i)=>{
+      let light=this.canopyLights[i];
+      if(!light){
+        light=this.scene.add.pointLight({position:[base[0],base[1]+8.5,base[2]],color:[1.0,0.82,0.58],intensity:6.8,range:26}) as CanopyBounce;
+        light.setAttenuation(1,0.045,0.018);
+        light.setShadowParticipation(false);
+        this.canopyLights.push(light);
+      }
+      light.setPosition(base[0],base[1]+8.5,base[2]);
+      light.setEnabled(true);
+    });
+    for(let i=canopyTargets.length;i<this.canopyLights.length;i++)this.canopyLights[i].setEnabled(false);
   }
   destroy() {
     for (const light of this.lights) {light.setEnabled(false);this.scene.getRenderApi().unregisterLight(light);}
+    for (const light of this.canopyLights) {light.setEnabled(false);this.scene.getRenderApi().unregisterLight(light);}
   }
 }

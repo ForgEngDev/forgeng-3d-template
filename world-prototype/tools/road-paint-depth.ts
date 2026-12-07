@@ -1,11 +1,15 @@
-import {roadPaintSurfaceMode} from "../src/roadPaintDepth.ts";
+import {roadPaintSurfaceMode,streetSpillSurfaceMode} from "../src/roadPaintDepth.ts";
 
 function depthBias(position:string){
   // Allow for rounding in the world-space view-projection multiply as well
-  // as the depth buffer. Limit the displacement to 45 cm along the view ray.
-  return `if(inst.surfaceGridEnable==${roadPaintSurfaceMode} && ${position}.w>0. && ${position}.z>0.){
+  // as the depth buffer. Road paint sits strictly ahead of street-light spill,
+  // and spill sits strictly ahead of asphalt/sidewalks at all distances.
+  return `if((inst.surfaceGridEnable==${roadPaintSurfaceMode}||inst.surfaceGridEnable==${streetSpillSurfaceMode}) && ${position}.w>0. && ${position}.z>0.){
     let eyeClipZ=(camera.viewProjection*vec4<f32>(camera.position,1.)).z;
-    let bias=min(${position}.w*1.9073486e-6,abs(eyeClipZ)*.45/max(${position}.w,.01));
+    let isPaint=inst.surfaceGridEnable==${roadPaintSurfaceMode};
+    let scale=select(1.05e-6,1.9073486e-6,isPaint);
+    let maxShift=select(.22,.45,isPaint);
+    let bias=min(${position}.w*scale,abs(eyeClipZ)*maxShift/max(${position}.w,.01));
     ${position}.z=max(0.,${position}.z-bias);
   }`.replace(/\s+/g," ");
 }

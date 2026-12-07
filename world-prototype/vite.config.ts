@@ -15,7 +15,7 @@ import {humanVatShader} from "./tools/human-vat-shader.ts";
 import {fixCanvasSurface} from "./tools/canvas-surface-fix.ts";
 import {cacheInstancedShaders} from "./tools/cache-instanced-shaders.ts";
 import {prepareForgeGeometry} from "./tools/prepare-forge-geometry.ts";
-import {directionalCasterReach,directionalCascadeBlend,fixBc7OpaqueAlphaCutoff} from "./tools/directional-shadow-cascades.ts";
+import {directionalCasterReach,directionalCascadeBlend,fixBc7OpaqueAlphaCutoff,hemisphereBounceGi} from "./tools/directional-shadow-cascades.ts";
 import { defineConfig } from "vite";
 import path from "node:path";
 import { createReadStream, existsSync, readFileSync, readdirSync, statSync } from "node:fs";
@@ -140,7 +140,7 @@ export default defineConfig({
         if(/[/\\](?:ShadowShaderAbi|engine-asset-services)\.js(?:\?|$)/.test(id))return {code:roadHeadlampShader(directionalCascadeBlend(code)),map:null};
         if(/[/\\]forge-pipeline-(?:shader-stack|embedded-wgsl)\.esm\.js(?:\?|$)/.test(id)){
           const shaderStack=id.includes("shader-stack");
-          const paint=roadPaintDepth(shaderStack?fixBc7OpaqueAlphaCutoff(code):code,shaderStack);
+          const paint=roadPaintDepth(shaderStack?hemisphereBounceGi(fixBc7OpaqueAlphaCutoff(code)):code,shaderStack);
           const surfaces=shaderStack?residentInstanceShader(treeLighting(waterfrontFinishShader(humanSurfaceShader(paint)))):paint;
           const lit=shaderStack?humanVatShader(vehicleLampShader(surfaces)):surfaces;
           const finished=landscapeWind(groundDetailShader(facadeReflections(lit,shaderStack?2:undefined)));

@@ -187,3 +187,35 @@ export function fixBc7OpaqueAlphaCutoff(source: string): string {
   }
   return source.replaceAll(anchor, "albedoTexColor.a<0.95");
 }
+
+/**
+ * Physically grounded Hemisphere Sky/Ground & Urban Bounce GI for both day and night:
+ * - Daytime: cool sky fill on upward shaded faces + warm sunlit ground/stone bounce on
+ *   undersides, eaves, tree canopies, and shaded vertical facades.
+ * - Nighttime: cool moonlight above + warm amber street/window/storefront up-bounce on
+ *   lower facades and tree canopies so downtown trees & palms catch city light naturally.
+ */
+export function hemisphereBounceGi(source: string): string {
+  const anchor = "diffuseAmbient*=hemi*mix(1.0,1.0,undersideLift);";
+  if (!source.includes(anchor)) {
+    throw new Error("ForgeNG diffuseAmbient hemisphere GI anchor changed");
+  }
+  const gi = `
+    let giDay=smoothstep(0.08,0.42,iblIntensity);
+    let giNight=1.0-smoothstep(0.06,0.30,iblIntensity);
+    let giUp=smoothstep(-0.15,0.85,ambientNormal.y);
+    let giDown=smoothstep(0.25,-0.75,ambientNormal.y);
+    let giSide=1.0-abs(ambientNormal.y);
+    let giDayBounce=mix(vec3<f32>(1.14,1.06,0.94),vec3<f32>(0.88,0.96,1.12),giUp)
+      +vec3<f32>(0.34,0.25,0.14)*giDown+vec3<f32>(0.10,0.07,0.03)*giSide;
+    let giNightBounce=mix(vec3<f32>(1.38,0.95,0.56),vec3<f32>(0.70,0.84,1.22),giUp)
+      +vec3<f32>(0.52,0.34,0.16)*(giDown+0.45*giSide);
+    let giColor=mix(mix(vec3<f32>(1.08,1.00,0.92),giDayBounce,giDay),giNightBounce,giNight);
+    diffuseAmbient*=hemi*giColor;
+    if(alphaMaskedOpaque&&giNight>0.01){
+      let giCanopyUp=0.52+0.48*(giDown+0.5*giSide);
+      diffuseAmbient+=kD*baseColor*vec3<f32>(0.052,0.040,0.025)*giCanopyUp*giNight*ao;
+    }
+  `.replace(/\s+/g, " ").trim();
+  return source.replaceAll(anchor, gi);
+}

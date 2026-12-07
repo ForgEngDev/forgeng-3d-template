@@ -80,7 +80,7 @@ import {islandClimate} from "./habitat.ts";
 import { meadowBlades } from "./meadowModel.ts";
 import {groundPlantCells} from "./groundPlantCells.ts";
 import {exteriorVisibleFrom,pavementDetailWidth,subpixelPavement,type PackedSurfaces} from "./surfacePatches.ts";
-import {setRoadPaintDepth} from "./roadPaintDepth.ts";
+import {setRoadPaintDepth,setStreetSpillDepth} from "./roadPaintDepth.ts";
 import {rockShapes,rockMatrix,rockfallBounds,type Outcrop} from "./outcrops.ts";
 import { ForestLod, treeLodViewportScale } from "./forestLod.ts";
 import {createCameraFrustum,type OutsideSphere} from "./cameraFrustum.ts";
@@ -1478,6 +1478,9 @@ export class WorldRenderer {
                 entry.afterDark=true;
                 // Blend the outer penumbra into the original road and its paint.
                 // An alpha-tested overlay leaves a hard oval at the discard edge.
+                // Clip-space depth bias keeps spill strictly ahead of asphalt/sidewalks
+                // and strictly behind white/yellow road paint at all camera distances.
+                setStreetSpillDepth(mesh);
                 const decal=mesh as InstancedMesh & {setTransparent(on:boolean):void;setAlphaCutoff(v:number):void;refreshMaterialBindings():void};
                 decal.setTransparent(true);decal.setAlphaCutoff(0);
                 const view=spill.texture.createView();
@@ -1809,7 +1812,7 @@ export class WorldRenderer {
       ];
     }
     const ads=cityAdvertising(world,walkGrid?.surveyed?walkFromGrid(walkGrid.surveyed,true,96):undefined,t);
-    const videoScreens=createCityVideoScreens(world,scene.getEngine().getDevice());
+    const videoScreens=createCityVideoScreens(world,scene.getEngine().getDevice(),scene);
     this.videoScreens=videoScreens;
     if(videoScreens){
       this.signTextures.push(videoScreens.texture);
@@ -2380,6 +2383,7 @@ export class WorldRenderer {
     this.motorwayTraffic=undefined;
     for(const texture of this.signTextures)texture.destroy();
     this.adSignMaterials=[];
+    this.videoScreens?.destroy();
     this.videoScreens=undefined;
     this.streetLights?.destroy();for(const texture of this.spillMaps) texture.destroy();
     this.tunnelIllumination?.destroy();this.boreMaterials?.destroy();

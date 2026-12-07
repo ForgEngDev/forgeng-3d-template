@@ -1,5 +1,5 @@
 declare const GPUTextureUsage:{TEXTURE_BINDING:number;COPY_DST:number};
-import type {GeometryData,InstancedMesh} from "forgeng";
+import type {GeometryData,InstancedMesh,PointLight,Scene} from "forgeng";
 import type {BuildingPart} from "../../src/scene/buildingData.ts";
 import type {V3,World,XZ} from "./contracts.ts";
 import {sitePoint} from "./townPlan.ts";
@@ -8,6 +8,7 @@ import {sitePoint} from "./townPlan.ts";
  * (mid-rise 9–22 floor commercial buildings — deliberately off the supertall tower). */
 export const VIDEO_SQUARE_PARCELS=new Set(["D4","E2","L3","N1","D3","E1"]);
 
+type FeedKind="hero"|"arena"|"neon"|"expo"|"ticker";
 interface ScreenSpec {
   center:V3;
   w:number;
@@ -17,6 +18,7 @@ interface ScreenSpec {
   nz:number;
   /** UV rectangle [u0, v0, u1, v1] inside the 1024x512 animated video atlas. */
   uv:[number,number,number,number];
+  feed:FeedKind;
 }
 
 export interface CityVideoScreens {
@@ -26,6 +28,7 @@ export interface CityVideoScreens {
   apply(object:InstancedMesh):void;
   setTime(time:"day"|"dawn"|"dusk"|"night"):void;
   update(seconds:number,eye:ArrayLike<number>):void;
+  destroy():void;
 }
 
 const FRAME_TINT="#181d24";
@@ -205,14 +208,30 @@ function drawVideoAtlas(ctx:CanvasRenderingContext2D,t:number){
   }
 }
 
-export function createCityVideoScreens(world:World,device:GPUDevice):CityVideoScreens|undefined{
+function feedBounceColor(feed:FeedKind,t:number):[number,number,number]{
+  if(feed==="hero"){
+    const slide=Math.floor(t/6)%3;
+    if(slide===0)return [.28,.76,1.0];   // Coastline Air cyan-blue
+    if(slide===1)return [.22,.96,.84];   // Solar GT EV teal
+    return [1.0,.46,.32];                // Harbor Jazz magenta-amber
+  }
+  if(feed==="arena"){
+    const alt=Math.floor((t+3)/7)%2;
+    return alt===0?[.42,.95,.46]:[.68,.46,1.0]; // Cape Arena green / Grand IMAX violet-gold
+  }
+  if(feed==="neon")return [.96,.36,.78];        // Music Week neon magenta-cyan
+  if(feed==="expo")return [.24,.84,.88];        // Expo Obala coastal turquoise
+  return [1.0,.86,.58];
+}
+
+export function createCityVideoScreens(world:World,device:GPUDevice,scene?:Scene):CityVideoScreens|undefined{
   const region=world.region;
   if(!region?.models.length)return undefined;
   const screens:ScreenSpec[]=[],frames:BuildingPart[]=[];
   let centerSumX=0,centerSumZ=0,screenCount=0;
 
-  const addScreen=(id:string,center:V3,w:number,h:number,nx:number,nz:number,uv:ScreenSpec["uv"],depth=.22)=>{
-    screens.push({center,w,h,depth,nx,nz,uv});
+  const addScreen=(id:string,center:V3,w:number,h:number,nx:number,nz:number,uv:ScreenSpec["uv"],feed:FeedKind,depth=.22)=>{
+    screens.push({center,w,h,depth,nx,nz,uv,feed});
     const yaw=Math.atan2(-nx,nz),border=.20;
     frames.push({
       id:id+"-casing",kind:"frame",variant:0,
@@ -252,29 +271,32 @@ export function createCityVideoScreens(world:World,device:GPUDevice):CityVideoSc
     const tickerW=Math.min(18,halfWidth*1.45);
     const tickerShift=cornerSign*(halfWidth-tickerW*.5-.6);
     const [tkx,tkz]=sitePoint(site,ex*(halfDepth+.42)+tx*tickerShift,ez*(halfDepth+.42)+tz*tickerShift);
-    addScreen(`vs-ticker-${pid}`,[tkx,sillY+4.45,tkz],tickerW,1.18,fnx,fnz,UV_TICKER,.18);
+    addScreen(`vs-ticker-${pid}`,[tkx,sillY+4.45,tkz],tickerW,1.18,fnx,fnz,UV_TICKER,"ticker",.18);
 
     // 2. Monumental Main Boulevard Animated LED Video Wall (2nd–4th floor level)
     const mainW=Math.min(11.6,halfWidth*1.05),mainH=mainW*.48;
     const mainShift=cornerSign*(halfWidth-mainW*.5-.9);
     const [mx,mz]=sitePoint(site,ex*(halfDepth+.46)+tx*mainShift,ez*(halfDepth+.46)+tz*mainShift);
-    const mainUv=(pid==="D4"||pid==="N1")?UV_HERO:(pid==="E2"||pid==="D3")?UV_ARENA:UV_EXPO;
-    addScreen(`vs-main-${pid}`,[mx,sillY+8.6,mz],mainW,mainH,fnx,fnz,mainUv,.24);
+    const mainFeed:FeedKind=(pid==="D4"||pid==="N1")?"hero":(pid==="E2"||pid==="D3")?"arena":"expo";
+    const mainUv=mainFeed==="hero"?UV_HERO:mainFeed==="arena"?UV_ARENA:UV_EXPO;
+    addScreen(`vs-main-${pid}`,[mx,sillY+8.6,mz],mainW,mainH,fnx,fnz,mainUv,mainFeed,.24);
 
     // 3. Cross-street Wrap-Around Companion LED Video Screen on the adjacent corner wall
     const [snx,snz]=toWorldDir(tx*cornerSign,tz*cornerSign);
     const sideW=Math.min(9.2,halfDepth*.85),sideH=sideW*.50;
     const alongFront=halfDepth-sideW*.5-1.1;
     const [sx,sz]=sitePoint(site,tx*cornerSign*(halfWidth+.46)+ex*alongFront,tz*cornerSign*(halfWidth+.46)+ez*alongFront);
-    const sideUv=(pid==="D4"||pid==="L3")?UV_NEON:(pid==="E2"||pid==="E1")?UV_HERO:UV_ARENA;
-    addScreen(`vs-side-${pid}`,[sx,sillY+8.6,sz],sideW,sideH,snx,snz,sideUv,.24);
+    const sideFeed:FeedKind=(pid==="D4"||pid==="L3")?"neon":(pid==="E2"||pid==="E1")?"hero":"arena";
+    const sideUv=sideFeed==="neon"?UV_NEON:sideFeed==="hero"?UV_HERO:UV_ARENA;
+    addScreen(`vs-side-${pid}`,[sx,sillY+8.6,sz],sideW,sideH,snx,snz,sideUv,sideFeed,.24);
 
     // 4. Upper-tier Vertical Neon LED Feature Screen on 16+ floor corner buildings (D4, E2, D3, E1)
     if(eastCorner&&model.floors>=14){
       const vertW=5.2,vertH=8.6;
       const vShift=cornerSign*(halfWidth-vertW*.5-1.0);
       const [vx,vz]=sitePoint(site,ex*(halfDepth+.46)+tx*vShift,ez*(halfDepth+.46)+tz*vShift);
-      addScreen(`vs-tall-${pid}`,[vx,sillY+17.2,vz],vertW,vertH,fnx,fnz,i%2?UV_NEON:UV_EXPO,.24);
+      const vFeed:FeedKind=i%2?"neon":"expo";
+      addScreen(`vs-tall-${pid}`,[vx,sillY+17.2,vz],vertW,vertH,fnx,fnz,vFeed==="neon"?UV_NEON:UV_EXPO,vFeed,.24);
     }
   }
 
@@ -303,7 +325,53 @@ export function createCityVideoScreens(world:World,device:GPUDevice):CityVideoSc
 
   const sqX=centerSumX/screenCount,sqZ=centerSumZ/screenCount;
   let mat:ScreenMaterial|undefined,lastUpload=-1;
+  let mode:"day"|"dawn"|"dusk"|"night"="day";
   const emissiveFor=(time:"day"|"dawn"|"dusk"|"night")=>time==="night"?1.35:time==="day"?.55:.95;
+
+  // Dynamic colored bounce lights cast by the 2 closest large LED video walls onto nearby
+  // tree canopies, palms, facades, vehicles, and sidewalks at dusk/night.
+  type BounceLight=PointLight&{setEnabled(on:boolean):void;setShadowParticipation(on:boolean):void;setColor?(r:number,g:number,b:number):void;setIntensity?(v:number):void};
+  const emitterScreens=screens.filter(s=>s.feed!=="ticker");
+  const bounceLights:BounceLight[]=[];
+  const ensureBounceLights=()=>{
+    if(!scene||bounceLights.length||!emitterScreens.length)return;
+    for(let i=0;i<Math.min(2,emitterScreens.length);i++){
+      const light=scene.add.pointLight({position:[sqX,60,sqZ],color:[.4,.85,1],intensity:13,range:34}) as BounceLight;
+      light.setAttenuation(1,.035,.014);
+      light.setShadowParticipation(false);
+      light.setEnabled(false);
+      bounceLights.push(light);
+    }
+  };
+  const syncBounceLights=(t:number,eye:ArrayLike<number>)=>{
+    if(!scene)return;
+    const active=mode==="night"||mode==="dusk";
+    if(!active||(eye[0]-sqX)**2+(eye[2]-sqZ)**2>220*220){
+      for(const l of bounceLights)l.setEnabled(false);
+      return;
+    }
+    ensureBounceLights();
+    const ranked=emitterScreens
+      .map(s=>({s,d:(s.center[0]-eye[0])**2+(s.center[2]-eye[2])**2}))
+      .filter(e=>e.d<115*115)
+      .sort((a,b)=>a.d-b.d);
+    const chosen:ScreenSpec[]=[];
+    for(const {s} of ranked){
+      if(chosen.some(c=>(c.center[0]-s.center[0])**2+(c.center[2]-s.center[2])**2<14*14))continue;
+      chosen.push(s);
+      if(chosen.length>=bounceLights.length)break;
+    }
+    const power=mode==="night"?13.5:5.5;
+    for(let i=0;i<bounceLights.length;i++){
+      const light=bounceLights[i],sc=chosen[i];
+      if(!sc){light.setEnabled(false);continue;}
+      const col=feedBounceColor(sc.feed,t);
+      light.setPosition(sc.center[0]+sc.nx*3.8,sc.center[1],sc.center[2]+sc.nz*3.8);
+      if(light.setColor)light.setColor(col[0],col[1],col[2]);else light.color.set(col);
+      if(light.setIntensity)light.setIntensity(power);else light.intensity=power;
+      light.setEnabled(true);
+    }
+  };
 
   return {
     mesh,frames,texture,
@@ -311,20 +379,32 @@ export function createCityVideoScreens(world:World,device:GPUDevice):CityVideoSc
       mat=object.getMaterial() as ScreenMaterial;
       mat.setAlbedoTexture(texture.createView());
       mat.setEmissiveTexture(texture.createView());
-      mat.setEmissive(emissiveFor("day"));
+      mat.setEmissive(emissiveFor(mode));
       mat.setRoughness(.28);
       mat.setTextureSampler(device.createSampler({minFilter:"linear",magFilter:"linear",mipmapFilter:"linear",maxAnisotropy:4}));
       (object as InstancedMesh&{refreshMaterialBindings():void}).refreshMaterialBindings();
     },
     setTime(time){
+      mode=time;
       mat?.setEmissive(emissiveFor(time));
+      if(time==="day")for(const l of bounceLights)l.setEnabled(false);
     },
     update(seconds,eye){
       // Only animate when camera is within 700 m of Central Square, throttled to ~8 FPS (< 0.15 ms)
-      if((eye[0]-sqX)**2+(eye[2]-sqZ)**2>700*700)return;
+      if((eye[0]-sqX)**2+(eye[2]-sqZ)**2>700*700){
+        for(const l of bounceLights)l.setEnabled(false);
+        return;
+      }
       if(seconds-lastUpload<.125)return;
       lastUpload=seconds;
       upload(seconds);
+      syncBounceLights(seconds,eye);
+    },
+    destroy(){
+      if(scene){
+        for(const l of bounceLights){l.setEnabled(false);scene.getRenderApi().unregisterLight(l);}
+      }
+      bounceLights.length=0;
     },
   };
 }
