@@ -4,6 +4,7 @@ import type {BlockGround} from "./blockGround.ts";
 import {motorwayAsphalt} from "./motorwayAsphalt.ts";
 import type { PlantSurface } from "./plantModels.ts";
 import { applyTreeFinish } from "./treeMaterials.ts";
+import { installObalaKtx2Support } from "./ktx2Support.ts";
 import { isTreesTextureRole, treesMaterialRole, type BotanicalMaterialController, type ObalaTreeFinish } from "./treesAdapter.ts";
 import type { Scene, StandardMesh } from "forgeng";
 import {isAssetNetworkError,retryAsset} from "./assetRetry.ts";
@@ -34,6 +35,7 @@ interface RoadMaterial {
 }
 
 async function load(scene: Scene) {
+  installObalaKtx2Support(scene);
   const finishes = new BuildingTextures();
   finishes.initialize(scene);
   const manager = (
