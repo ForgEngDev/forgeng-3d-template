@@ -175,7 +175,7 @@ export async function humanCrowdBatches<Batch>(
       const phase=distance/(asset.stride*scale);
       const moving=person.moving??person.stage!=="waiting";
       const idlePhase=(seconds/asset.idleSeconds+look.idleOffset)%1;
-      const walkStep=distanceSquared>45**2?6:distanceSquared>14**2?3:1;
+      const walkStep=distanceSquared>45**2?8:distanceSquared>20**2?4:distanceSquared>14**2?2:1;
       const rawWalk=Math.floor((phase%1)*walkCount);
       const frameIndex=moving?Math.floor(rawWalk/walkStep)*walkStep:
         walkCount+(distanceSquared<=18**2?Math.floor(idlePhase*idleCount):0);

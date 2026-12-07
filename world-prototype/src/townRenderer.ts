@@ -75,7 +75,7 @@ export async function townRenderer<T extends TownBatch>(region:Region,
       const p:RenderPart={id:meshKey,meshKey,finish:fixedDoorGlass?"door-glazing":group.finish,kind:"frame",
         center:[0,0,0],size:[1,1,1],variant:0,tint:"#ffffff"};
       if(fixedDoorGlass){
-        if(group.geometry.indices.length){sky.push(p);if(!m.glassInMiddle)middle.push(p);}
+        if(group.geometry.indices.length&&!m.glassInMiddle)middle.push(p);
         continue;
       }
       if(group.geometry.indices.length)shell.push(p);
@@ -100,7 +100,7 @@ export async function townRenderer<T extends TownBatch>(region:Region,
         const meshKey="door-"+index+"-"+entry+"-"+finish;
         skins.set(meshKey,geometry);
         const p:RenderPart={id:meshKey,meshKey,finish,entry,kind:"frame",center:[0,0,0],size:[1,1,1],variant:0,tint:"#ffffff"};
-        shell.push(p);middle.push(p);sky.push(p);
+        shell.push(p);middle.push(p);
       }
     }
     const pack=(list:TownPart[],faces:RenderPart[],contactIndex?:0|1)=>{
@@ -167,7 +167,7 @@ export async function townRenderer<T extends TownBatch>(region:Region,
     const radius=Math.hypot(halfX,halfZ),midY=(top+low)/2;
     return {low,top,midY,halfX,halfZ,radius,sphere:Math.hypot((top-low)/2,radius)};
   });
-  const cellSize=160,nearDistance=65,nearExit=76,middleDistance=175,middleExit=205;
+  const cellSize=160,nearDistance=65,nearExit=76,middleDistance=162,middleExit=185;
   function neighbourhood(radius:number){
     const cells=new Map<string,number[]>();
     for(const [id,site] of sites.entries()){

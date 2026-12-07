@@ -807,7 +807,7 @@ export class WorldRenderer {
       const grouped=new Map<string,{kind:VehicleKind;seed:number;paintable:boolean;cars:CityCars}>();
       traffic?.cars.forEach((car,index)=>{
         const kind=car.kind==="sedan"||car.kind==="wagon"?resolvePassengerKind(car.kind,index):car.kind;
-        const seed=pickVehicleSeed(kind,index),key=`${kind}:${seed}`;
+        const seed=VEHICLE_SEEDS[kind][0],key=`${kind}:${seed}`;
         let bucket=grouped.get(key);
         if(!bucket){
           const paintable=car.kind==="sedan"||car.kind==="wagon"||car.kind==="van"||car.kind==="boxTruck"||car.kind==="scooter";
@@ -824,10 +824,9 @@ export class WorldRenderer {
         const trailerColors=["#e3e1d9","#d5d8dc","#c7d1d6","#d9cfc2","#cbd4cf","#e0ded5","#b8c0c4","#d4c8b4"].map(color=>vehicles.paintRgba(color));
         const motorwaySpecs:{kind:VehicleKind;seed:number;part:"body"|"tractor"|"trailer"}[]=[];
         const passengerKinds:VehicleKind[]=["sedan","coupe","luxury","hatchback","wagon","suv"];
-        for(const kind of passengerKinds)for(const seed of VEHICLE_SEEDS[kind].slice(0,2))
-          motorwaySpecs.push({kind,seed,part:"body"});
-        for(const seed of VEHICLE_SEEDS.tractor)motorwaySpecs.push({kind:"tractor",seed,part:"tractor"});
-        for(const seed of VEHICLE_SEEDS.trailer)motorwaySpecs.push({kind:"trailer",seed,part:"trailer"});
+        for(const kind of passengerKinds)motorwaySpecs.push({kind,seed:VEHICLE_SEEDS[kind][0],part:"body"});
+        motorwaySpecs.push({kind:"tractor",seed:VEHICLE_SEEDS.tractor[0],part:"tractor"});
+        motorwaySpecs.push({kind:"trailer",seed:VEHICLE_SEEDS.trailer[0],part:"trailer"});
         type MotorwayFarBatch={
           batch:VehicleModelBatch;
           slot:number;
@@ -868,14 +867,12 @@ export class WorldRenderer {
             const idx=nextVariant++;
             if(car.kind==="truck"){
               assigned={
-                tractorKey:`tractor:${pickVehicleSeed("tractor",idx)}`,
-                trailerKey:`trailer:${pickVehicleSeed("trailer",idx)}`,
+                tractorKey:`tractor:${VEHICLE_SEEDS.tractor[0]}`,
+                trailerKey:`trailer:${VEHICLE_SEEDS.trailer[0]}`,
               };
             }else{
               const resolved=resolvePassengerKind(car.kind,idx);
-              const seeds=VEHICLE_SEEDS[resolved].slice(0,2);
-              const seed=seeds[idx%seeds.length];
-              assigned={bodyKey:`${resolved}:${seed}`};
+              assigned={bodyKey:`${resolved}:${VEHICLE_SEEDS[resolved][0]}`};
             }
             assignments.set(car,assigned);
           }

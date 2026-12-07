@@ -154,8 +154,15 @@ export function treesMaterialRole(role: TreesTextureRole): BotanicalMaterialRole
   return role === "trees-bark" ? "bark" : role === "trees-blossom" ? "blossom" : "foliage";
 }
 
+const obalaPlantFinishes = new Set<string>(["bark", "hornbeam-bark", "canopy", "boxwood", "crown", "botanical"]);
 export async function prepareTreesSurfaces(materials: BotanicalMaterialController, surfaces: readonly PlantSurface[]): Promise<void> {
-  const finishes = new Set(surfaces.flatMap(surface => surface.treesFinish ? [surface.treesFinish] : []));
+  const finishes = new Set<ObalaTreeFinish>();
+  for (const surface of surfaces) {
+    if (surface.treesFinish) finishes.add(surface.treesFinish);
+    else if (surface.texture && obalaPlantFinishes.has(surface.texture)) {
+      finishes.add(surface.texture as ObalaTreeFinish);
+    }
+  }
   if (finishes.size) await materials.prepareObala([...finishes]);
 }
 

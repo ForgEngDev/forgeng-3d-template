@@ -82,26 +82,46 @@ async function load(scene: Scene) {
   const forestMaps = (suffix:string) => Promise.all([
     landscapeMap("forest-color" + suffix, true), landscapeMap("forest-normal" + suffix, false),
   ]);
-  const [asphalt, grass, sand, bark, boxwood, hornbeamBark, canopy, flower, outcrop, crowns, botanical, forestOverview, meadowCover] = await Promise.all([
+  const [asphalt, grass, sand, flower, outcrop, forestOverview, meadowCover] = await Promise.all([
     Promise.all(
       [colorUrl, normalUrl, ormUrl].map((url,i)=>loadMap(url,i===0)),
     ),
     groundMaps("grass"),
     groundMaps("sand"),
-    landscapeMap("bark", true),
-    landscapeMap("boxwood", true),
-    Promise.all([landscapeMap("hornbeam-bark-color",true),landscapeMap("hornbeam-bark-normal",false)]),
-    Promise.all([maskedAtlas("hornbeam-canopy-color",2),landscapeMap("hornbeam-canopy-normal",false)]),
     landscapeMap("flower",true),
     Promise.all([landscapeMap("face-color",true),landscapeMap("face-normal",false)]),
-    maskedAtlas("woodland-crowns",3),
-    maskedAtlas("botanical",8),
     forestMaps("-overview"),
     landscapeMap("meadow-cover",false),
     retryAsset(()=>finishes.prepare({ floor: DEFAULT_TEXTURES.floor, facade: "", roof: "" })),
     retryAsset(()=>finishes.prepareTimber()),
     retryAsset(()=>finishes.prepareTerrace()),
   ]);
+  type FallbackPlantMaps = {
+    bark: Awaited<ReturnType<typeof landscapeMap>>;
+    boxwood: Awaited<ReturnType<typeof landscapeMap>>;
+    hornbeamBark: [Awaited<ReturnType<typeof landscapeMap>>, Awaited<ReturnType<typeof landscapeMap>>];
+    canopy: [Awaited<ReturnType<typeof maskedAtlas>>, Awaited<ReturnType<typeof landscapeMap>>];
+    crowns: Awaited<ReturnType<typeof maskedAtlas>>;
+    botanical: Awaited<ReturnType<typeof maskedAtlas>>;
+  };
+  let fallbackPlants: FallbackPlantMaps | undefined;
+  let fallbackPlantsLoading: Promise<FallbackPlantMaps> | undefined;
+  const ensureFallbackPlants = () => {
+    if (!fallbackPlantsLoading) {
+      fallbackPlantsLoading = Promise.all([
+        landscapeMap("bark", true),
+        landscapeMap("boxwood", true),
+        Promise.all([landscapeMap("hornbeam-bark-color",true),landscapeMap("hornbeam-bark-normal",false)]),
+        Promise.all([maskedAtlas("hornbeam-canopy-color",2),landscapeMap("hornbeam-canopy-normal",false)]),
+        maskedAtlas("woodland-crowns",3),
+        maskedAtlas("botanical",8),
+      ]).then(([bark, boxwood, hornbeamBark, canopy, crowns, botanical]) => {
+        fallbackPlants = { bark, boxwood, hornbeamBark, canopy, crowns, botanical };
+        return fallbackPlants;
+      });
+    }
+    return fallbackPlantsLoading;
+  };
   let interiorReady: Promise<void> | undefined;
   const ensureInterior = () => {
     if (!interiorReady) {
@@ -166,33 +186,54 @@ async function load(scene: Scene) {
       (mesh as StandardMesh & {refreshMaterialBindings():void}).refreshMaterialBindings();
     },
     applyPlant(mesh: StandardMesh, role: NonNullable<PlantSurface["texture"]>, treesMaterials?: BotanicalMaterialController, treesFinish?: ObalaTreeFinish) {
-      if (isTreesTextureRole(role)) {
+      if (isTreesTextureRole(role) || (role !== "flower" && treesMaterials)) {
         if (!treesMaterials) throw Error("Trees API material controller unavailable");
-        treesMaterials.apply(mesh, treesMaterialRole(role), treesFinish);
+        const finish: ObalaTreeFinish | undefined = isTreesTextureRole(role) ? treesFinish : role;
+        const matRole = isTreesTextureRole(role)
+          ? treesMaterialRole(role)
+          : (role === "bark" || role === "hornbeam-bark") ? "bark" : "foliage";
+        treesMaterials.apply(mesh, matRole, finish);
+        if (finish === "canopy" || finish === "crown" || finish === "botanical") {
+          const cutout = mesh as StandardMesh & {
+            setAlphaCutoff(v: number): void;
+            setTransparentShadowMode(mode: "alpha-test", cutoff: number): void;
+          };
+          cutout.setAlphaCutoff(0.34);
+          cutout.setTransparentShadowMode("alpha-test", 0.34);
+        }
         return;
       }
-      const map = { botanical, bark, boxwood, flower, crown:crowns, "hornbeam-bark":hornbeamBark[0], canopy:canopy[0] }[role];
-      const material = mesh.getMaterial() as RoadMaterial;
-      material.setAlbedoTexture(map.view);
-      material.setTextureSampler(map.sampler);
-      applyTreeFinish(mesh,role);
-      if (role === "hornbeam-bark" || role === "canopy") {
-        material.setNormalTexture((role === "hornbeam-bark"?hornbeamBark:canopy)[1].view);
-        material.setNormalStrength(role === "hornbeam-bark" ? 0.8 : 0.38);
+      if (role === "flower") {
+        const material = mesh.getMaterial() as RoadMaterial;
+        material.setAlbedoTexture(flower.view);
+        material.setTextureSampler(flower.sampler);
+        applyTreeFinish(mesh, role);
+        (mesh as StandardMesh & { refreshMaterialBindings(): void }).refreshMaterialBindings();
+        return;
       }
-      if (role === "boxwood" || role === "canopy" || role === "crown" || role === "botanical") {
-        const cutout = mesh as StandardMesh & {
-          setAlphaCutoff(v: number): void;
-          setTransparentShadowMode(mode: "alpha-test", cutoff: number): void;
-        };
-        // The canopy atlas averages 21% alpha in its coarsest mip.
-        const cutoff = role === "boxwood" ? 0.38 : 0.34;
-        cutout.setAlphaCutoff(cutoff);
-        cutout.setTransparentShadowMode("alpha-test", cutoff);
-      }
-      (
-        mesh as StandardMesh & { refreshMaterialBindings(): void }
-      ).refreshMaterialBindings();
+      const applyFallback = (maps: FallbackPlantMaps) => {
+        const map = { botanical: maps.botanical, bark: maps.bark, boxwood: maps.boxwood, crown: maps.crowns, "hornbeam-bark": maps.hornbeamBark[0], canopy: maps.canopy[0] }[role];
+        const material = mesh.getMaterial() as RoadMaterial;
+        material.setAlbedoTexture(map.view);
+        material.setTextureSampler(map.sampler);
+        applyTreeFinish(mesh, role);
+        if (role === "hornbeam-bark" || role === "canopy") {
+          material.setNormalTexture((role === "hornbeam-bark" ? maps.hornbeamBark : maps.canopy)[1].view);
+          material.setNormalStrength(role === "hornbeam-bark" ? 0.8 : 0.38);
+        }
+        if (role === "boxwood" || role === "canopy" || role === "crown" || role === "botanical") {
+          const cutout = mesh as StandardMesh & {
+            setAlphaCutoff(v: number): void;
+            setTransparentShadowMode(mode: "alpha-test", cutoff: number): void;
+          };
+          const cutoff = role === "boxwood" ? 0.38 : 0.34;
+          cutout.setAlphaCutoff(cutoff);
+          cutout.setTransparentShadowMode("alpha-test", cutoff);
+        }
+        (mesh as StandardMesh & { refreshMaterialBindings(): void }).refreshMaterialBindings();
+      };
+      if (fallbackPlants) applyFallback(fallbackPlants);
+      else void ensureFallbackPlants().then(applyFallback);
     },
     applyGround(
       mesh: StandardMesh,
