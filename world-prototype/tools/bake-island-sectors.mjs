@@ -1,8 +1,8 @@
 import {createHash} from "node:crypto";
-import {mkdirSync, writeFileSync} from "node:fs";
+import {mkdirSync, readFileSync, unlinkSync, writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {gzipSync} from "node:zlib";
-import {Packr} from "msgpackr";
+import {Packr, Unpackr} from "msgpackr";
 import {prepareSurfaces, terrainTileStream} from "../src/geometry.ts";
 import {groundCover, geologyMap} from "../src/groundCover.ts";
 import {SECTOR_SPAN, SECTORS_PER_SIDE, validateIslandLayers} from "../src/islandSectors.ts";
@@ -17,8 +17,10 @@ import {ReflectionGround} from "../src/reflectionGround.ts";
 import {bakeReflectionGround} from "./bake-reflection-ground.mjs";
 
 const digest = bytes => createHash("sha256").update(bytes).digest("hex").slice(0,20);
-function savePacket(dir, stem, packet) {
-  const raw = new Packr({structuredClone:true, moreTypes:true}).pack(packet);
+const fastPacker = new Packr({moreTypes:true});
+const fastUnpacker = new Unpackr({moreTypes:true});
+function savePacket(dir, stem, packet, structured=false) {
+  const raw = (structured ? new Packr({structuredClone:true, moreTypes:true}) : fastPacker).pack(packet);
   const bytes = gzipSync(raw,{level:5});
   const url = stem + "-" + digest(bytes) + ".bin";
   writeFileSync(join(dir,url),bytes);
@@ -67,6 +69,18 @@ export function bakeIslandSectors(world,dir) {
   }
   const terrainLod=bakeTerrainLod(world,renderTiles,terrain.landscape.channels,dir);
   renderTiles.length=0;
+  // Spill terrain tiles and atlasTiles to temp files before prepareSurfaces to cut peak build RAM by ~900 MB.
+  const spilledTiles = new Map();
+  for (const sector of sectors) {
+    if (!sector.packet.tiles.length) continue;
+    const tmpPath = join(dir, "sectors", `.tmp-tiles-${sector.entry.id}.bin`);
+    writeFileSync(tmpPath, fastPacker.pack(sector.packet.tiles));
+    spilledTiles.set(sector.entry.id, tmpPath);
+    sector.packet.tiles = [];
+  }
+  const atlasTmpPath = join(dir, "sectors", ".tmp-atlas.bin");
+  writeFileSync(atlasTmpPath, fastPacker.pack(atlasTiles));
+  atlasTiles.length = 0;
   terrain.clearGridCache();
   const localWalks = [];
   // The sector renderer never displays the soil fallback beneath asphalt.
@@ -94,14 +108,21 @@ export function bakeIslandSectors(world,dir) {
     reflectionGroundUrl=savePacket(dir,"reflection-ground",field).url;
   }
   for (const sector of sectors) {
+    const tmpPath = spilledTiles.get(sector.entry.id);
+    if (tmpPath) {
+      sector.packet.tiles = fastUnpacker.unpack(readFileSync(tmpPath));
+      unlinkSync(tmpPath);
+    }
     const file = savePacket(dir,"sectors/"+sector.entry.id,encodeIslandSector(sector.packet));
     entries.push({...sector.entry,...file});
     sector.packet = undefined;
   }
   const extras = buildWorkerGroundExtras(world,terrain,layout,localWalks);
-  const extrasUrl = savePacket(dir,"island-ground-extras",extras).url;
-  const cover = groundCover(world,atlasTiles,extras.plants,terrain);
-  atlasTiles.length = 0;
+  const extrasUrl = savePacket(dir,"island-ground-extras",extras,true).url;
+  const restoredAtlas = fastUnpacker.unpack(readFileSync(atlasTmpPath));
+  unlinkSync(atlasTmpPath);
+  const cover = groundCover(world,restoredAtlas,extras.plants,terrain);
+  restoredAtlas.length = 0;
   const geology = geologyMap(terrain);
   const manifest = JSON.stringify({format:1,version:world.version,originX:WEST,originZ:NORTH,
     span:SECTOR_SPAN,surfaceLayers,sectors:entries,extrasUrl,terrainLod});

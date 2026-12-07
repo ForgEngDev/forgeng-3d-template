@@ -384,7 +384,10 @@ export class Terrain {
       if(total>0)h=mix(h,grade/total,coverage);
     }
     h=Math.min(h,pavementCeiling);
-    if (key !== undefined) this.gridCache!.set(key, h);
+    if (key !== undefined) {
+      if (this.gridCache!.size >= 500_000) this.gridCache!.clear();
+      this.gridCache!.set(key, h);
+    }
     return h;
   }
   normal(x: number, z: number): V3 {
@@ -440,7 +443,10 @@ export class Terrain {
     if(outerSector(x,z))step=Math.max(step,64);
     step=Math.min(step,this.formationStep(x,z));
     if(step>1)step=Math.min(step,this.landscape.riverStep(x+sx/2,z+sz/2,Math.hypot(sx,sz)/2));
-    if(this.gridCache)this.detailCache.set(key,step);
+    if(this.gridCache){
+      if(this.detailCache.size>=250_000)this.detailCache.clear();
+      this.detailCache.set(key,step);
+    }
     return step;
   }
   // At a mixed-resolution boundary both tiles interpolate the coarser edge.
