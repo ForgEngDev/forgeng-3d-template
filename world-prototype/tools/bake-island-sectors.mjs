@@ -67,6 +67,7 @@ export function bakeIslandSectors(world,dir) {
   }
   const terrainLod=bakeTerrainLod(world,renderTiles,terrain.landscape.channels,dir);
   renderTiles.length=0;
+  terrain.clearGridCache();
   const localWalks = [];
   // The sector renderer never displays the soil fallback beneath asphalt.
   const surfaces = prepareSurfaces(world,terrain,layout,worldProtection(world,terrain),localWalks,false);
@@ -84,6 +85,7 @@ export function bakeIslandSectors(world,dir) {
     }});
     delete surfaces[layer];
   }
+  terrain.clearGridCache();
   const entries = [];
   let reflectionGroundUrl;
   if(world.region?.capeWaterfront){

@@ -828,26 +828,37 @@ export class WorldRenderer {
           motorwaySpecs.push({kind,seed,part:"body"});
         for(const seed of VEHICLE_SEEDS.tractor)motorwaySpecs.push({kind:"tractor",seed,part:"tractor"});
         for(const seed of VEHICLE_SEEDS.trailer)motorwaySpecs.push({kind:"trailer",seed,part:"trailer"});
+        type MotorwayFarBatch={
+          batch:VehicleModelBatch;
+          slot:number;
+          owners:MotorwayVehicle[];
+        };
         type MotorwayBatch={
           batch:VehicleModelBatch;
-          farBatch?:VehicleModelBatch;
+          far:MotorwayFarBatch|undefined;
           part:"body"|"tractor"|"trailer";
           slot:number;
-          farSlot:number;
           owners:MotorwayVehicle[];
-          farOwners:MotorwayVehicle[];
         };
         const streams=new Map<string,MotorwayBatch>();
+        const farByKind=new Map<VehicleKind,MotorwayFarBatch>();
         for(const spec of motorwaySpecs){
           const key=`${spec.kind}:${spec.seed}`;
           const group=await vehicles.createModelBatch(spec.kind,spec.seed,{
             capacity:nearCapacity,glassCapacity:nearCapacity,trafficLights:true,animateWheels:true,lod:"near",
           });
           if(!group)continue;
-          const farGroup=await vehicles.createModelBatch(spec.kind,spec.seed,{
-            capacity:farCapacity,castShadows:false,trafficLights:true,animateWheels:false,lod:"far",
-          });
-          streams.set(key,{batch:group,farBatch:farGroup,part:spec.part,slot:0,farSlot:0,owners:[],farOwners:[]});
+          let far=farByKind.get(spec.kind);
+          if(!far){
+            const farGroup=await vehicles.createModelBatch(spec.kind,VEHICLE_SEEDS[spec.kind][0],{
+              capacity:farCapacity*2,castShadows:false,trafficLights:true,animateWheels:false,lod:"far",
+            });
+            if(farGroup){
+              far={batch:farGroup,slot:0,owners:[]};
+              farByKind.set(spec.kind,far);
+            }
+          }
+          streams.set(key,{batch:group,far,part:spec.part,slot:0,owners:[]});
         }
         const assignments=new WeakMap<MotorwayVehicle,{bodyKey?:string;tractorKey?:string;trailerKey?:string}>();
         let nextVariant=0;
@@ -884,7 +895,8 @@ export class WorldRenderer {
           for(const {car} of visible)retained.add(car);
           visible.sort((a,b)=>Number(b.car===rider)-Number(a.car===rider)||a.distance-b.distance);
           const now=performance.now()/1000;
-          for(const s of streams.values()){s.slot=0;s.farSlot=0;}
+          for(const s of streams.values())s.slot=0;
+          for(const f of farByKind.values())f.slot=0;
           const place=(s:MotorwayBatch,car:MotorwayVehicle,distance:number,paint:readonly number[],direction:TurnSignal|undefined)=>{
             const pose=motorway.matrix(car,s.part);
             if(distance<=nearDistSq&&s.slot<nearCapacity){
@@ -897,14 +909,14 @@ export class WorldRenderer {
                 vehicles.writeDynamicSlot(s.batch,slot,pose,paint,motion,car.braking,direction,slot);
                 s.owners[slot]=car;
               }
-            }else if(s.farBatch&&s.farSlot<farCapacity){
-              const slot=s.farSlot++;
-              if(s.farOwners[slot]===car){
-                vehicles.setInstancePose(s.farBatch,slot,pose);
-                vehicles.setTrafficLamps(s.farBatch,slot,car.braking,direction);
+            }else if(s.far&&s.far.slot<farCapacity*2){
+              const slot=s.far.slot++;
+              if(s.far.owners[slot]===car){
+                vehicles.setInstancePose(s.far.batch,slot,pose);
+                vehicles.setTrafficLamps(s.far.batch,slot,car.braking,direction);
               }else{
-                vehicles.writeDynamicSlot(s.farBatch,slot,pose,paint,undefined,car.braking,direction);
-                s.farOwners[slot]=car;
+                vehicles.writeDynamicSlot(s.far.batch,slot,pose,paint,undefined,car.braking,direction);
+                s.far.owners[slot]=car;
               }
             }
           };
@@ -922,10 +934,8 @@ export class WorldRenderer {
               if(trailer)place(trailer,car,distance,trailerColors[car.tint%trailerColors.length],direction);
             }
           }
-          for(const s of streams.values()){
-            resizeVehicleBatch(s.batch,s.slot,s.slot);
-            if(s.farBatch)resizeVehicleBatch(s.farBatch,s.farSlot);
-          }
+          for(const s of streams.values())resizeVehicleBatch(s.batch,s.slot,s.slot);
+          for(const f of farByKind.values())resizeVehicleBatch(f.batch,f.slot);
         };
         this.headlampSources.push((eye,outside,out,rider)=>{
           const maxDistSq=vehicleBeamVisibilityDistance**2;
@@ -947,16 +957,25 @@ export class WorldRenderer {
         this.capeTraffic=traffic;
         const cityNearDistSq=65**2;
         const cityMaxDistSq=950**2;
+        type CityFarBatch={
+          batch:VehicleModelBatch;
+          slot:number;
+          owners:(typeof traffic.cars[number]|undefined)[];
+        };
+        const cityFarByKind=new Map<VehicleKind,CityFarBatch>();
+        const cityTotalByKind=new Map<VehicleKind,number>();
+        for(const [, {kind,cars}] of grouped){
+          cityTotalByKind.set(kind,(cityTotalByKind.get(kind)??0)+cars.length);
+        }
         const streams:{
           kind:VehicleKind;
           batch:VehicleModelBatch;
-          farBatch?:VehicleModelBatch;
+          far:CityFarBatch|undefined;
           cars:typeof traffic.cars;
           poses:Float32Array[];
           paints:[number,number,number,number][];
           changed:{edge:number;d:number;turning:boolean}[];
           nearOwners:(typeof traffic.cars[number]|undefined)[];
-          farOwners:(typeof traffic.cars[number]|undefined)[];
         }[]=[];
         for(const [, {kind,seed,paintable,cars}] of grouped){
           const poses=cars.map(traffic.matrix);
@@ -967,24 +986,30 @@ export class WorldRenderer {
             lod:"near",
           });
           if(!group)continue;
-          const farGroup=await vehicles.createModelBatch(kind,seed,{
-            capacity:cars.length,
-            castShadows:false,
-            trafficLights:true,
-            animateWheels:false,
-            lod:"far",
-          });
+          let far=cityFarByKind.get(kind);
+          if(!far){
+            const farGroup=await vehicles.createModelBatch(kind,VEHICLE_SEEDS[kind][0],{
+              capacity:cityTotalByKind.get(kind)??cars.length,
+              castShadows:false,
+              trafficLights:true,
+              animateWheels:false,
+              lod:"far",
+            });
+            if(farGroup){
+              far={batch:farGroup,slot:0,owners:[]};
+              cityFarByKind.set(kind,far);
+            }
+          }
           const defaultRgba=vehicles.paintRgba(group.asset.defaultPaint);
           streams.push({
             kind,
             batch:group,
-            farBatch:farGroup,
+            far,
             cars,
             poses,
             paints:cars.map(car=>paintable?vehicles.paintRgba(car.paint):defaultRgba),
             changed:cars.map(()=>({edge:-1,d:-Infinity,turning:false})),
             nearOwners:[],
-            farOwners:[],
           });
         }
         const walkers=traffic.pedestrians;
@@ -1079,9 +1104,10 @@ export class WorldRenderer {
             figures.end();
             if(atHotel){updateCase?.();contacts?.update();}
           }
+          for(const f of cityFarByKind.values())f.slot=0;
           for(const s of streams){
-            const {batch:group,farBatch,cars,poses,paints,changed,nearOwners,farOwners}=s;
-            let nearSlot=0,farSlot=0;
+            const {batch:group,far,cars,poses,paints,changed,nearOwners}=s;
+            let nearSlot=0;
             for(let i=0;i<cars.length;i++){
               const car=cars[i];
               const old=changed[i];
@@ -1095,7 +1121,7 @@ export class WorldRenderer {
               if(distSq>cityMaxDistSq)continue;
               if(distSq>45**2&&outside(pose[12],pose[13]+1,pose[14],18))continue;
               const direction=distSq<=230**2?signals.visible(car,traffic.turnSignal(car),now):undefined;
-              if(distSq<=cityNearDistSq||!farBatch){
+              if(distSq<=cityNearDistSq||!far){
                 const slot=nearSlot++;
                 const motion=traffic.wheelMotion(car);
                 this.gatherReflections?.vehicle(pose,group.asset,paints[i]);
@@ -1107,19 +1133,19 @@ export class WorldRenderer {
                   nearOwners[slot]=car;
                 }
               }else{
-                const slot=farSlot++;
-                if(farOwners[slot]===car){
-                  vehicles.setInstancePose(farBatch,slot,pose);
-                  vehicles.setTrafficLamps(farBatch,slot,car.braking,direction);
+                const slot=far.slot++;
+                if(far.owners[slot]===car){
+                  vehicles.setInstancePose(far.batch,slot,pose);
+                  vehicles.setTrafficLamps(far.batch,slot,car.braking,direction);
                 }else{
-                  vehicles.writeDynamicSlot(farBatch,slot,pose,paints[i],undefined,car.braking,direction);
-                  farOwners[slot]=car;
+                  vehicles.writeDynamicSlot(far.batch,slot,pose,paints[i],undefined,car.braking,direction);
+                  far.owners[slot]=car;
                 }
               }
             }
             resizeVehicleBatch(group,nearSlot,nearSlot);
-            if(farBatch)resizeVehicleBatch(farBatch,farSlot);
           }
+          for(const f of cityFarByKind.values())resizeVehicleBatch(f.batch,f.slot);
         };
         this.headlampSources.push((eye,outside,out)=>{
           const maxDistSq=vehicleBeamVisibilityDistance**2;

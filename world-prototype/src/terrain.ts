@@ -38,6 +38,7 @@ export class Terrain {
   readonly edits: Earthwork[];
   readonly originalSurvey: boolean;
   private gridCache?: Map<number, number>;
+  public clearGridCache(): void { this.gridCache?.clear(); }
   private formationCells=new Set<number>();
   private surveyedCells=new Map<number,number>();
   private plinthCells=new Map<number,number>();
