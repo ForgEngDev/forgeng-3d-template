@@ -20,6 +20,7 @@ import {humanCrowdBatches,HUMAN_DETAIL_DISTANCE} from "./humansDelivery.ts";
 import {createForestWildlife,type WildlifeController} from "./animalsDelivery.ts";
 import {walkFromGrid,type CityWalkGrid} from "./cityWalkGrid.ts";
 import {createVehicleMaterials,vehicleFinishUv} from "./vehicleMaterials.ts";
+import {helicopterRotorMatrix,splitHelicopterRotors} from "./helicopterRotors.ts";
 import type {RoadLightSolids} from "./headlampOcclusion.ts";
 import {
   createObalaVehicleAdapter,
@@ -702,13 +703,28 @@ export class WorldRenderer {
         }
         return {...patrol,alt};
       });
+      const heliSplit=splitHelicopterRotors(vehicles.getAsset("helicopter",VEHICLE_SEEDS.helicopter[0]));
+      const heliMatrices=[
+        airportAircraftMatrix(IDENTITY,{position:rescueStand,yaw:rescueYaw,pitch:0,bank:0}),
+        ...patrols.map(patrol=>airportAircraftMatrix(IDENTITY,orbitPose(patrol,0))),
+      ];
       const rescueBatch=await vehicles.createModelBatch("helicopter",VEHICLE_SEEDS.helicopter[0],{
-        matrices:[
-          airportAircraftMatrix(IDENTITY,{position:rescueStand,yaw:rescueYaw,pitch:0,bank:0}),
-          ...patrols.map(patrol=>airportAircraftMatrix(IDENTITY,orbitPose(patrol,0))),
-        ],
+        asset:heliSplit.bodyAsset,
+        matrices:heliMatrices,
         paints:["#b8433d",...patrols.map(patrol=>patrol.paint)],
       });
+      const mainRotorMesh=rescueBatch&&heliSplit.mainRotor
+        ?await batch(heliSplit.mainRotor.geometry,"roads","#ffffff",
+          heliMatrices.map(m=>helicopterRotorMatrix(new Float32Array(16),m,heliSplit.mainRotor!.pivot,"y",0)),
+          undefined,true)
+        :undefined;
+      if(mainRotorMesh)vehicleSurface(mainRotorMesh,false,false);
+      const tailRotorMesh=rescueBatch&&heliSplit.tailRotor
+        ?await batch(heliSplit.tailRotor.geometry,"roads","#ffffff",
+          heliMatrices.map(m=>helicopterRotorMatrix(new Float32Array(16),m,heliSplit.tailRotor!.pivot,"z",0)),
+          undefined,false)
+        :undefined;
+      if(tailRotorMesh)vehicleSurface(tailRotorMesh,false,false);
       const airlinerFlightStart=parkedAirliners.length;
       for(const orbit of cruiseOrbits){
         parkedAirliners.push(airportAircraftMatrix(IDENTITY,orbitPose(orbit,0)));
@@ -732,10 +748,17 @@ export class WorldRenderer {
         const scheduled=islandBatch&&passenger
           ?(now:number)=>passenger.sample(now-epoch+5):undefined;
         if(scheduled)this.passengerFlight=now=>scheduled(now).status;
+        const rotorTmp=new Float32Array(16);
         this.updateAircraft=now=>{
           const elapsed=now-epoch;
-          if(rescueBatch)patrols.forEach((patrol,i)=>
-            vehicles.setInstancePose(rescueBatch,i+1,airportAircraftMatrix(IDENTITY,orbitPose(patrol,elapsed))));
+          if(rescueBatch)patrols.forEach((patrol,i)=>{
+            const poseMatrix=airportAircraftMatrix(IDENTITY,orbitPose(patrol,elapsed));
+            vehicles.setInstancePose(rescueBatch,i+1,poseMatrix);
+            if(mainRotorMesh&&heliSplit.mainRotor)
+              setInstanceMatrix(mainRotorMesh,i+1,helicopterRotorMatrix(rotorTmp,poseMatrix,heliSplit.mainRotor.pivot,"y",elapsed*22+i*1.7));
+            if(tailRotorMesh&&heliSplit.tailRotor)
+              setInstanceMatrix(tailRotorMesh,i+1,helicopterRotorMatrix(rotorTmp,poseMatrix,heliSplit.tailRotor.pivot,"z",elapsed*52+i*2.3));
+          });
           if(islandBatch&&scheduled){
             vehicles.setInstancePose(islandBatch,islandFlightSlot,airportAircraftMatrix(IDENTITY,scheduled(now).pose));
           }
