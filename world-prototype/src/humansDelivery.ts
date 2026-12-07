@@ -38,6 +38,20 @@ function finishDetails(geometry:HumansApi.HumanGeometry,height:number){
   return {colors,eyes:Number.isFinite(eyes.y)&&eyes.halfSpacing>.015?eyes:undefined};
 }
 
+function mergeHumanGeometries(a:HumansApi.HumanGeometry,b:HumansApi.HumanGeometry):HumansApi.HumanGeometry{
+  const va=a.positions.length/3,vb=b.positions.length/3;
+  const positions=new Float32Array((va+vb)*3);
+  positions.set(a.positions,0);positions.set(b.positions,a.positions.length);
+  const normals=new Float32Array((va+vb)*3);
+  normals.set(a.normals,0);normals.set(b.normals,a.normals.length);
+  const colors=new Float32Array((va+vb)*4);
+  colors.set(a.colors,0);colors.set(b.colors,a.colors.length);
+  const indices=new Uint32Array(a.indices.length+b.indices.length);
+  indices.set(a.indices,0);
+  for(let i=0;i<b.indices.length;i++)indices[a.indices.length+i]=b.indices[i]+va;
+  return {positions,normals,colors,indices,skipTangentGeneration:a.skipTangentGeneration};
+}
+
 export async function humanCrowdBatches<Batch>(
   population:{capacity:number;walkers:readonly CapeWalker[]},
   create:(geometry:GeometryData,capacity:number,surface:HumanSurface)=>Promise<Batch|undefined>,
@@ -86,20 +100,20 @@ export async function humanCrowdBatches<Batch>(
     for(const part of [...body.map(([name])=>name),...groom])limits.set(part,(limits.get(part)??0)+1);
   }
   type Slot={batch:Batch;count:number};
-  type Frame={head:Float32Array;hand:number[];parts:Partial<Record<HumansApi.HumanPart,Slot>>};
+  type Frame={head:Float32Array;hand:number[];parts:Partial<Record<HumansApi.HumanPart|"skinArms",Slot>>};
   const slots:Slot[]=[];
   const shared=new Map<GeometryData,Slot>();
-  async function make(part:Part,geometry:HumansApi.HumanGeometry,detailed=false,skinUvs?:Float32Array,colors?:Float32Array){
+  async function make(part:Part|"skinArms",geometry:HumansApi.HumanGeometry,detailed=false,skinUvs?:Float32Array,colors?:Float32Array){
     const existing=shared.get(geometry);
     if(existing)return existing;
-    const populationLimit=knownPopulation?limits.get(part)??0:capacity;
+    const populationLimit=knownPopulation?(part==="skinArms"?limits.get("arms")??0:limits.get(part)??0):capacity;
     const limit=detailed?Math.min(populationLimit,humanDetailCapacity):populationLimit;
     if(!limit||!active())return;
     const grooming=api.HUMAN_GROOMING.some(name=>name===part);
     const denim=part==="straight"||part==="slim";
     const haircut=geometry.uvs&&(part==="crop"||part==="swept")?api.HUMAN_GROOM_TEXTURES[part]:undefined;
     const fabric=geometry.uvs&&!grooming?(denim?api.HUMAN_MATERIAL_MAPS.denim:api.HUMAN_MATERIAL_MAPS.cotton):undefined;
-    const isSkin=part==="skin"||part==="arms";
+    const isSkin=part==="skin"||part==="arms"||part==="skinArms";
     const skin=isSkin&&skinUvs?api.HUMAN_MATERIAL_MAPS.skin:undefined;
     const maps=skin??fabric;
     const roughness=skin?(part==="arms"?humanFinish.skinBodyMapped:humanFinish.skinMapped):isSkin?humanFinish.skinPlain:
@@ -118,21 +132,33 @@ export async function humanCrowdBatches<Batch>(
 
   async function prepareFrames(model:HumansApi.HumanAsset,detailed=false){
     const poses=[...model.walk,...model.idle];
+    const walkLen=model.walk.length;
     const reference=model.idle[0].parts;
     const {colors,eyes}=finishDetails(reference.details,model.height);
     const skinUvs=detailed&&eyes?{
       skin:humanFaceUvs(reference.skin.positions,eyes),
       arms:humanFaceUvs(reference.arms.positions,eyes),
     }:undefined;
-    const frames:Frame[]=[];
+    const frames:Frame[]=new Array(poses.length);
+    const built=new Map<number,Frame>();
     for(const [index,pose] of poses.entries()){
       if(!active())return;
+      // Crowd (>14m) quantizes walk to step>=2 and idle to step>=3, so only build those keyframes.
+      const canonical=detailed?index:index<walkLen?Math.floor(index/2)*2:walkLen+Math.floor((index-walkLen)/3)*3;
+      const reused=built.get(canonical);
+      if(reused){frames[index]=reused;continue;}
       const parts:Frame["parts"]={};
       for(const part of api.HUMAN_BODY_PARTS){
+        if(!detailed&&part==="arms")continue;
         const coordinates=part==="skin"||part==="arms"?skinUvs?.[part]:undefined;
         parts[part]=await make(part,pose.parts[part],detailed,coordinates,part==="details"?colors:undefined);
       }
-      frames.push({head:pose.head,hand:rightGrip(pose.parts.skin.positions),parts});
+      if(!detailed&&pose.parts.skin&&pose.parts.arms){
+        parts.skinArms=await make("skinArms",mergeHumanGeometries(pose.parts.skin,pose.parts.arms),false);
+      }
+      const frame={head:pose.head,hand:rightGrip(pose.parts.skin.positions),parts};
+      built.set(canonical,frame);
+      frames[index]=frame;
       if(!detailed)report?.({task:"pedestrians",loaded:2+(index+1)/(poses.length+1),total:3,
         detail:`Priprema faza hoda i čekanja ${index+1}/${poses.length}`});
     }
@@ -187,8 +213,10 @@ export async function humanCrowdBatches<Batch>(
       if(person.seatBlend)matrix[5]*=1-.21*person.seatBlend;
       matrix[12]=person.position[0];matrix[13]=floor;matrix[14]=person.position[2];
       if(person.grip)handPosition(person.grip,matrix,frame.hand);
+      const casualMerged=!detailed&&look.outfit==="tshirt"&&!!frame.parts.skinArms;
       for(const [part,color] of look.body){
-        const slot=frame.parts[part];
+        if(casualMerged&&part==="arms")continue;
+        const slot=casualMerged&&part==="skin"?frame.parts.skinArms:frame.parts[part];
         if(slot)write(slot.batch,slot.count++,matrix,color);
       }
       if(!look.groom.length)return;
