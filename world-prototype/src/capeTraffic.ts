@@ -189,7 +189,8 @@ type Trip={name:string;legs:Leg[];calls:Map<string,number>;bus?:boolean};
 type LaneChange={target:Lane;start:number;end:number};
 type Car={kind:TrafficVehicleKind;trip:Trip;edge:number;d:number;speed:number;wheelDistance:number;turning:boolean;dwell:number;
   braking:boolean;served:boolean;pace:number;reserved:boolean;stopsServed:number;crossings:number;paint:string;
-  response:number;readyTime:number;acceleration:number;speedFactor?:number;lane:Lane;change?:LaneChange;stopSince?:number;stagingLeft?:boolean};
+  response:number;readyTime:number;acceleration:number;speedFactor?:number;lane:Lane;change?:LaneChange;stopSince?:number;stagingLeft?:boolean;
+  lateralBias:number;driftPhase:number;driftFreq:number;stopGap:number;stopLineBias:number};
 const lengthOf=(kind:TrafficVehicleKind)=>vehicleTrafficLength[kind];
 const standstillGap=2.35;
 const zebraHalfDepth=1.45;
@@ -453,7 +454,7 @@ export function capeTrafficService(region:Region,roadSurface:(x:number,z:number)
     const aProgress=car.turning?car.d:0,bProgress=other.turning?other.d:0;
     return window&&aProgress<=window.last&&bProgress<=window.otherLast?window:undefined;
   }
-  const stopAt=(car:Car,lane:Lane)=>lane.length-lengthOf(car.kind)/2-.35;
+  const stopAt=(car:Car,lane:Lane)=>Math.max(0,lane.length-lengthOf(car.kind)/2-.35+car.stopLineBias);
   function spawn(trip:Trip,kind:TrafficVehicleKind,phase:number,additional=false,byDistance=false){
     let start=Math.floor(phase*trip.legs.length),station:number|undefined;
     if(byDistance){
@@ -469,10 +470,17 @@ export function capeTrafficService(region:Region,roadSurface:(x:number,z:number)
       const served=d>(trip.calls.get(right.id)??Infinity);
       const lane=turnLane==="left"&&left&&(kind!=="bus"||served||!trip.calls.has(right.id))?left:right;
       if(cars.some(c=>current(c)===lane&&Math.abs(c.d-d)<11.5))continue;
+      const maxBias=kind==="scooter"?.42:kind==="bus"||kind==="boxTruck"?.14:.26;
+      const lateralBias=(rng()*2-1)*maxBias;
+      const driftPhase=rng()*Math.PI*2;
+      const driftFreq=.085+rng()*.075;
+      const stopGap=standstillGap+(rng()-.38)*1.55;
+      const stopLineBias=(rng()-.78)*.85;
       cars.push({kind,trip,edge,lane,d,speed:4,wheelDistance:d,turning:false,dwell:0,braking:false,served,pace:9+rng()*4,
         reserved:false,stopsServed:0,crossings:0,speedFactor:varyDrivers?driverSpeedFactor(choices()):undefined,
         paint:paintColors[Math.floor(colors()*paintColors.length)],
-        response:.32+rng()*1.07,readyTime:0,acceleration:kind==="bus"?1.25+rng()*.28:1.4+rng()*.83});return;
+        response:.32+rng()*1.07,readyTime:0,acceleration:kind==="bus"?1.25+rng()*.28:1.4+rng()*.83,
+        lateralBias,driftPhase,driftFreq,stopGap,stopLineBias});return;
     }
   }
   const loops=new Set(waterfront.map(route=>route.name));
@@ -754,7 +762,7 @@ export function capeTrafficService(region:Region,roadSurface:(x:number,z:number)
       const traffic=reserved.get(l.to);
       let lead=Infinity,followPace=Infinity;
       const follow=(d:number,length:number,speed:number)=>{
-        const clearance=d-(length+size)/2-standstillGap;
+        const clearance=d-(length+size)/2-car.stopGap;
         const room=clearance-car.d-.50*car.speed;
         lead=Math.min(lead,clearance);
         followPace=Math.min(followPace,Math.sqrt(Math.max(0,speed*speed+5.1*room)));
@@ -834,13 +842,20 @@ export function capeTrafficService(region:Region,roadSurface:(x:number,z:number)
     indexLanes();
     while(carry+1e-8>=step){carry-=step;advance(now-carry);}
   }
+  function laneDrift(car:Car,l:Lane,d:number){
+    const entry=clamp(d/4.5,0,1),exit=clamp((l.length-d)/5.5,0,1);
+    const envelope=entry*entry*(3-2*entry)*exit*exit*(3-2*exit);
+    const wander=Math.sin(car.wheelDistance*car.driftFreq+car.driftPhase)*(car.kind==="bus"||car.kind==="boxTruck"?.045:.085);
+    return (car.lateralBias+wander)*envelope;
+  }
   function point(car:Car,d:number):V3{
     const l=current(car);
     if(!car.turning&&d<=l.length){
-      const change=car.change;
-      if(!change)return onLane(l,l.start+d);
-      const f=clamp((d-change.start)/(change.end-change.start),0,1),at=l.start+d;
-      return onLink(l,at,mix(laneOffset(l,at),laneOffset(change.target,at),f*f*(3-2*f)));
+      const change=car.change,at=l.start+d;
+      if(!change)return onLink(l,at,laneOffset(l,at)+laneDrift(car,l,d));
+      const f=clamp((d-change.start)/(change.end-change.start),0,1);
+      const drift=laneDrift(car,l,d)*(1-Math.sin(f*Math.PI));
+      return onLink(l,at,mix(laneOffset(l,at),laneOffset(change.target,at),f*f*(3-2*f))+drift);
     }
     const turn=path(car);
     if(!car.turning)return turnPoint(turn,d-l.length);

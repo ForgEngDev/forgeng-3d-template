@@ -30,6 +30,10 @@ export interface MotorwayVehicle {
   merging?:boolean;
   exit?:TrafficRamp;
   exitAfter:number;
+  laneBias:number;
+  driftPhase:number;
+  driftFreq:number;
+  gapBias:number;
   ride?:"scenic"|"entry"|"exit"|"city";
 }
 type Occupant={car:MotorwayVehicle;d:number};
@@ -38,8 +42,13 @@ const step=.075,changeTime=3.35;
 const isLine=(path:Position["path"]):path is TrafficLine=>"code" in path;
 const isStreet=(path:Position["path"]):path is TrafficStreet=>"entry" in path;
 const normalize=(lane:Lane,d:number)=>lane.closed?wrap(d,lane.length):d;
-const clearance=(a:MotorwayVehicle,b:MotorwayVehicle)=>(lengths[a.kind]+lengths[b.kind])/2+2.4;
-const lateral=(car:MotorwayVehicle)=>car.change?mix(car.lane,car.change.to,smooth(car.change.time/changeTime)):car.lane;
+const clearance=(a:MotorwayVehicle,b:MotorwayVehicle)=>(lengths[a.kind]+lengths[b.kind])/2+2.4+a.gapBias;
+const lateral=(car:MotorwayVehicle)=>{
+  if(car.change)return mix(car.lane,car.change.to,smooth(car.change.time/changeTime));
+  if(!isLine(car.path))return car.lane;
+  const wander=Math.sin(car.wheelDistance*car.driftFreq+car.driftPhase)*(car.kind==="truck"?.012:.025);
+  return car.lane+car.laneBias+wander;
+};
 
 function insertion(cars:Occupant[],d:number){
   let lo=0,hi=cars.length;
@@ -108,8 +117,14 @@ export function motorwayTrafficService(roads:Road[],surface:(x:number,z:number)=
     const variation=randomize();
     const cruise=kmh(kind==="truck"?78+12*variation:ride?130:130*driverSpeedFactor(variation));
     const limit=isLine(path)&&!ride&&kind!=="truck"?path.openRoadSpeed(d):path.speed(d);
+    const maxLaneBias=kind==="truck"?.035:.07;
+    const laneBias=(randomize()*2-1)*maxLaneBias;
+    const driftPhase=randomize()*Math.PI*2;
+    const driftFreq=.025+randomize()*.025;
+    const gapBias=(randomize()-.35)*1.6;
     return {kind,tint:(randomize()*8)|0,cruise,speed:Math.min(cruise,limit),path,d,lane,
-      wheelDistance:d,previousWheelDistance:d,exitAfter:randomize()*7200,previous:arrive(path,d,lane),active:true,ride};
+      wheelDistance:d,previousWheelDistance:d,exitAfter:randomize()*7200,
+      laneBias,driftPhase,driftFreq,gapBias,previous:arrive(path,d,lane),active:true,ride};
   }
   for(const line of lines)for(const lane of [0,1]){
     if(!line.closed&&!throughExits.get(line)!.some(ramp=>ramp.from!.lane===lane))continue;
