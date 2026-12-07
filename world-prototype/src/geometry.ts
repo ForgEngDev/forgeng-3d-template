@@ -817,17 +817,25 @@ function frontageMeshes(patches:ReturnType<typeof streetLayout>["frontages"],gro
       const [ax,az]=polygon[i],[bx,bz]=polygon[(i+1)%polygon.length];
       const dx=bx-ax,dz=bz-az,length=Math.hypot(dx,dz);
       if(length<.01)continue;
-      const segments=Math.ceil(length/3),nx=-dz/length,nz=dx/length;
-      let u=ax,v=az,top=elevation(u,v),soil=ground.surface(u,v);
+      const segments=Math.ceil(length/2),nx=-dz/length,nz=dx/length;
+      const skirtBottom=(px:number,pz:number,topY:number)=>Math.min(
+        topY-.14,
+        Math.min(ground.surface(px,pz),ground.surface(px+nx*.45,pz+nz*.45),ground.surface(px-nx*.45,pz-nz*.45))-.42,
+      );
+      let u=ax,v=az,top=elevation(u,v),soil=skirtBottom(u,v,top);
       for(let k=1;k<=segments;k++){
-        const uu=ax+dx*k/segments,vv=az+dz*k/segments,tt=elevation(uu,vv),ss=ground.surface(uu,vv);
-        if(Math.max(Math.abs(top-soil),Math.abs(tt-ss))>.065){
-          const start=edges.positions.length/3,sign=top+tt>=soil+ss?1:-1;
-          edges.positions.push(u,top,v,u,soil,v,uu,ss,vv,uu,tt,vv);
-          for(let j=0;j<4;j++)edges.normals.push(sign*nx,0,sign*nz);
-          edges.uvs.push(0,top,0,soil,length/segments,ss,length/segments,tt);
-          edges.indices.push(start,start+1,start+2,start,start+2,start+3);
-        }
+        const uu=ax+dx*k/segments,vv=az+dz*k/segments,tt=elevation(uu,vv),ss=skirtBottom(uu,vv,tt);
+        const start=edges.positions.length/3;
+        edges.positions.push(u,top,v,u,soil,v,uu,ss,vv,uu,tt,vv);
+        for(let j=0;j<4;j++)edges.normals.push(nx,0,nz);
+        edges.uvs.push(0,top,0,soil,length/segments,ss,length/segments,tt);
+        edges.indices.push(start,start+1,start+2,start,start+2,start+3);
+        // Backface so both left/right walkway edges seal cleanly regardless of winding.
+        const bStart=edges.positions.length/3;
+        edges.positions.push(u,top,v,uu,tt,vv,uu,ss,vv,u,soil,v);
+        for(let j=0;j<4;j++)edges.normals.push(-nx,0,-nz);
+        edges.uvs.push(0,top,length/segments,tt,length/segments,ss,0,soil);
+        edges.indices.push(bStart,bStart+1,bStart+2,bStart,bStart+2,bStart+3);
         u=uu;v=vv;top=tt;soil=ss;
       }
     }

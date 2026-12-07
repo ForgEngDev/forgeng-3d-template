@@ -533,7 +533,7 @@ export function civicMeshes(terrain:Terrain,surfaces:Surface[]=[],preview=false,
       const top=(t:number)=>point(highA,highB,t);
       const bottom=(t:number):V3=>{
         const [x,y,z]=point(a,b,t);
-        return [x,side.roadContact?Math.min(top(t)[1]-.01,terrain.surface(x,z)-.095):y,z];
+        return [x,side.roadContact?Math.min(top(t)[1]-.04,terrain.surface(x,z)-.28):y,z];
       };
       const u=i/parts,v=(i+1)/parts;
       const quad=[bottom(u),bottom(v),top(v),top(u)];
@@ -562,12 +562,24 @@ export function civicMeshes(terrain:Terrain,surfaces:Surface[]=[],preview=false,
         const parts=adjoining?1:Math.ceil((hi-lo)*run/.85);
         for(let j=0;j<parts;j++){
           const u=point(a,b,lo+(hi-lo)*j/parts),v=point(a,b,lo+(hi-lo)*(j+1)/parts);
-          const level=(q:V3)=>adjoining?adjoining.h+(q[0]-adjoining.x)*adjoining.gx+(q[2]-adjoining.z)*adjoining.gz:
-            terrain.surface(q[0],q[2]);
-          const du=u[1]-level(u),dv=v[1]-level(v);
-          if(Math.max(du,dv)>.002){
-            const foot=(q:V3,drop:number):V3=>[q[0],q[1]-Math.max(0,drop)-(adjoining?.025:.095),q[2]];
-            face(layers.curbs,[v,u,foot(u,du),foot(v,dv)],[outward[0],0,outward[1]]);
+          if(adjoining){
+            const level=(q:V3)=>adjoining.h+(q[0]-adjoining.x)*adjoining.gx+(q[2]-adjoining.z)*adjoining.gz;
+            const du=u[1]-level(u),dv=v[1]-level(v);
+            if(Math.max(du,dv)>.002){
+              const foot=(q:V3,drop:number):V3=>[q[0],q[1]-Math.max(0,drop)-.025,q[2]];
+              face(layers.curbs,[v,u,foot(u,du),foot(v,dv)],[outward[0],0,outward[1]]);
+            }
+          }else{
+            // Sample slightly outside the cut edge as well so coarse terrain triangles
+            // sloping steeply away from a sidewalk never expose a sky-blue tear underneath.
+            const terrainLow=(q:V3)=>Math.min(
+              terrain.surface(q[0],q[2]),
+              terrain.surface(q[0]+outward[0]*.45,q[2]+outward[1]*.45),
+              terrain.surface(q[0]+outward[0]*1.15,q[2]+outward[1]*1.15),
+            );
+            const fu:V3=[u[0],Math.min(u[1]-.16,terrainLow(u)-.55),u[2]];
+            const fv:V3=[v[0],Math.min(v[1]-.16,terrainLow(v)-.55),v[2]];
+            face(layers.curbs,[v,u,fu,fv],[outward[0],0,outward[1]]);
           }
         }
       }

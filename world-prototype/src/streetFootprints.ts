@@ -80,7 +80,7 @@ function capeStreetAprons(world:World,backs:ReturnType<typeof cityPavement>["sid
   const graded=new Set<string>(),courtFronts=new Set<string>();
   for(const {id,footprint,pavementCeiling} of world.earthworks){
     if(!footprint||pavementCeiling)continue;
-    if(id.startsWith("cape-core-terrace-")||/^cape-core-.*-bench-\d+-walk-\d+$/.test(id))graded.add(key(footprint));
+    if((id.startsWith("cape-core-terrace-")&&!id.includes("-lot-"))||/^cape-core-.*-bench-\d+-walk-\d+$/.test(id))graded.add(key(footprint));
     if(/^cape-garden-courts-\d+-street-paving-/.test(id))courtFronts.add(key(footprint));
   }
   const cuts=new StreetFootprints(12),edgeByCut:typeof backs=[];

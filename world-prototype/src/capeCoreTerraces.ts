@@ -44,8 +44,21 @@ export function capeCoreDoorApproaches(world:World,streetHeight:(x:number,z:numb
     if(rise(straight)>(depth-landing)*.083)alternatives.push(ends(-2.2),ends(2.2));
     const [left,right]=alternatives.filter(edge=>edge.every(p=>p[1])).sort((p,q)=>rise(p)-rise(q))[0];
     const insideLeft=corner(landing,-width),insideRight=corner(landing,width);
-    approaches.push([left,right,insideRight,insideLeft],
-      [insideLeft,insideRight,corner(-.025,width),corner(-.025,-width)]);
+    const maxRise=rise([left,right]),rampRun=Math.max(.01,depth-landing);
+    if(maxRise>rampRun*.085&&maxRise>.16){
+      // Build crisp horizontal concrete steps instead of a steep doorway ramp.
+      const count=Math.max(2,Math.ceil(maxRise/.16));
+      const baseY=(left[1]+right[1])/2;
+      const mixPt=(a:V3,b:V3,t:number,y:number):V3=>[a[0]+(b[0]-a[0])*t,y,a[2]+(b[2]-a[2])*t];
+      for(let s=0;s<count;s++){
+        const t0=s/count,t1=(s+1)/count,y=baseY+(door[1]-baseY)*(s+.5)/count;
+        approaches.push([mixPt(left,insideLeft,t0,y),mixPt(right,insideRight,t0,y),
+          mixPt(right,insideRight,t1,y),mixPt(left,insideLeft,t1,y)]);
+      }
+    }else{
+      approaches.push([left,right,insideRight,insideLeft]);
+    }
+    approaches.push([insideLeft,insideRight,corner(-.025,width),corner(-.025,-width)]);
   }
   return approaches;
 }
@@ -176,31 +189,101 @@ export function applyCapeCoreBlock(world:World,block:SurveyedBlock,sites:ReturnT
     const point=(u:number,v:number)=>capeCorePoint(u,v,level);
     const wall=[ [lotLeft,north],[lotRight,north],[lotRight,south],[lotLeft,south] ] as XZ[];
     const edge=[ [rim.west,rim.north],[rim.east,rim.north],[rim.east,rim.south],[rim.west,rim.south] ] as XZ[];
-    const landing=.45,maxGrade=.15;
+    const sideDepths=[north-rim.north,rim.east-lotRight,rim.south-south,lotLeft-rim.west];
+    const lotGentle=sideDepths.every((depth,side)=>{
+      const next=(side+1)%4;
+      const limit=Math.min(.18,.075*Math.max(0,depth-1.0));
+      let maxDiff=0;
+      for(const f of [0,.25,.5,.75,1]){
+        const s=lerp(edge[side][0],edge[next][0],f),t=lerp(edge[side][1],edge[next][1],f);
+        maxDiff=Math.max(maxDiff,Math.abs(pavingLevel(s,t)-level));
+      }
+      return maxDiff<=limit;
+    });
     const station=(side:number,f:number)=>{
       const next=(side+1)%4;
       const [u,v]=wall[side].map((p,j)=>lerp(p,wall[next][j],f));
       const [s,t]=edge[side].map((p,j)=>lerp(p,edge[next][j],f));
       const depth=Math.max(Math.abs(s-u),Math.abs(t-v));
+      const landing=Math.min(depth*.5,1.05);
       const shoulder=(a:number,b:number)=>a+clamp(b-a,-landing,landing);
-      const target=pavingLevel(s,t),change=target-level;
-      const rise=maxGrade*Math.max(0,depth-landing);
-      const tie=clamp(2-Math.abs(change)/.65,0,1);
-      return [point(u,v),point(shoulder(u,s),shoulder(v,t)),
-        capeCorePoint(s,t,level+clamp(change,-rise,rise)*tie)];
+      if(lotGentle){
+        const target=pavingLevel(s,t);
+        return [point(u,v),point(shoulder(u,s),shoulder(v,t)),capeCorePoint(s,t,target)];
+      }
+      // Keep sloped-street storefront terraces 100% flat at foundation level
+      // (retained by vertical plinth + guardrail, with dedicated concrete stairs).
+      return [point(u,v),point(shoulder(u,s),shoulder(v,t)),point(s,t)];
     };
-    // Sample exactly the same stations as the block surface. Where the
-    // available run takes up the rise, both sides meet without a riser.
+    // Sample exactly the same stations as the block surface. On sloped streets,
+    // carve clean parallel concrete steps inside the outer 1.25 m of the flat
+    // terrace so pedestrians step smoothly down to the lower sidewalk.
+    const stairWidth=1.25;
     for(let side=0;side<4;side++){
       const axis=side%2,[start,end]=[edge[side][axis],edge[(side+1)%4][axis]];
       if(Math.abs(end-start)<.001)continue;
+      const sideHoles:XZ[][]=[];
+      const depth=sideDepths[side];
+      if(!lotGentle&&depth>=1.85){
+        const wStart=wall[side][axis],wEnd=wall[(side+1)%4][axis];
+        const cLo=Math.min(wStart,wEnd)+1.35,cHi=Math.max(wStart,wEnd)-1.35;
+        const edgeConst=edge[side][1-axis],wallConst=wall[side][1-axis];
+        const inwardSign=Math.sign(wallConst-edgeConst);
+        const outerA=edgeConst,innerA=edgeConst+inwardSign*stairWidth;
+        const uvOf=(c:number,perp:number):XZ=>axis===0?[c,perp]:[perp,c];
+        const rectUV=(c0:number,c1:number,y:number):V3[]=>{
+          const a0=Math.min(c0,c1),a1=Math.max(c0,c1),b0=Math.min(outerA,innerA),b1=Math.max(outerA,innerA);
+          return [uvOf(a0,b0),uvOf(a1,b0),uvOf(a1,b1),uvOf(a0,b1)].map(([uu,vv])=>capeCorePoint(uu,vv,y));
+        };
+        const isFrontSide=(side===0&&!lower)||(side===2&&lower);
+        const spans:[number,number][]=isFrontSide
+          ?[[cLo,Math.min(cHi,doorU-1.65)],[Math.max(cLo,doorU+1.65),cHi]].filter(([a,b])=>b-a>=2.6) as [number,number][]
+          :(cHi-cLo>=2.6?[[cLo,cHi]]:[]);
+        let best:{cMouth:number;dir:number;drop:number;baseY:number;span:[number,number]}|undefined;
+        for(const span of spans){
+          for(const [cMouth,dir] of [[span[0],1],[span[1],-1]] as const){
+            const [eu,ev]=uvOf(cMouth,outerA);
+            const baseY=pavingLevel(eu,ev),drop=level-baseY;
+            if(drop>.18&&drop<=2.6&&(!best||drop>best.drop))best={cMouth,dir,drop,baseY,span};
+          }
+        }
+        if(best){
+          const {cMouth,dir,drop,baseY,span}=best;
+          const avail=span[1]-span[0];
+          const steps=Math.max(2,Math.ceil(drop/.16));
+          const bottomLanding=.65;
+          const tread=clamp((avail-bottomLanding-.4)/steps,.28,.36);
+          const totalLen=bottomLanding+steps*tread;
+          if(totalLen<=avail-.15){
+            const cTop=cMouth+dir*totalLen;
+            const holePoly=rectUV(cMouth,cTop,level).map(xz);
+            sideHoles.push(holePoly);
+            // Keep terrain below the bottom stair landing.
+            const midU=(Math.min(cMouth,cTop)+Math.max(cMouth,cTop))/2,midPerp=(outerA+innerA)/2;
+            const [mu,mv]=uvOf(midU,midPerp);
+            world.earthworks.push({id:`cape-core-terrace-${id}-lot-${i}-stair-${side}-cut`,kind:"pad",
+              points:[capeCorePoint(mu,mv,baseY-.12)],
+              halfWidth:axis===0?totalLen/2:stairWidth/2,halfDepth:axis===0?stairWidth/2:totalLen/2,
+              yaw:-capeCoreYaw,footprint:holePoly,blend:.35,surfaceStep:1,pavementCeiling:true,operation:"cut-fill"});
+            // Flat bottom landing flush with the lower sidewalk/plaza
+            const cLandingEnd=cMouth+dir*bottomLanding;
+            region.capeCoreAprons!.push(rectUV(cMouth,cLandingEnd,baseY));
+            // Crisp horizontal concrete step treads ascending to terrace level
+            for(let s=0;s<steps;s++){
+              const t0=cLandingEnd+dir*(s*tread),t1=cLandingEnd+dir*((s+1)*tread);
+              const y=baseY+(level-baseY)*(s+1)/(steps+1);
+              region.capeCoreAprons!.push(rectUV(t0,t1,y));
+            }
+          }
+        }
+      }
       const breaks=(axis?vs:us).map(value=>(value-start)/(end-start))
         .filter(f=>f>.00001&&f<.99999).sort((a,b)=>a-b);
       let a=station(side,0);
       for(const [j,f] of [...breaks,1].entries()){
         const b=station(side,f);
         for(let band=0;band<2;band++)
-          tile([a[band],b[band],b[band+1],a[band+1]],`lot-${i}-${side}-${j}-${band}`,[]);
+          tile([a[band],b[band],b[band+1],a[band+1]],`lot-${i}-${side}-${j}-${band}`,sideHoles);
         a=b;
       }
     }
