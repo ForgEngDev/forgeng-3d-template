@@ -110,11 +110,12 @@ export function packSurfaces(layers:SurfaceLayers,transfer:ArrayBuffer[]):Packed
 // City paint owns holes in the asphalt and keeps its geometry. Filtered fence
 // wire remains visible as a full-height screen after individual wires merge.
 export function pavementDetailWidth(layer:keyof SurfaceLayers){
-  if(layer==="boundaryFence")return 1.91;
-  if(layer==="safetyRail")return .36;
-  if(layer==="sidewalkGuards")return .85;
-  if(layer==="railOverhead")return .22;
-  return layer==="curbs"?.48:layer==="sidewalkJoints"?.012:0;
+  if(layer==="boundaryFence")return 1.25;
+  if(layer==="safetyRail")return .16;
+  if(layer==="sidewalkGuards")return .09;
+  if(layer==="railOverhead")return .10;
+  if(layer==="railSteel")return .09;
+  return layer==="curbs"?.11:layer==="sidewalkJoints"?.010:0;
 }
 export function subpixelPavement(width:number,nearestDepth:number,pixelScale:number,alreadyHidden:boolean){
   return width>0 && nearestDepth>0 && width*pixelScale < nearestDepth*(alreadyHidden?.43:.31);

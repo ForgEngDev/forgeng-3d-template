@@ -38,6 +38,45 @@ function mergeDoorGeometries(list:GeometryData[]):GeometryData{
   return colors?{positions,normals,uvs,colors,indices}:{positions,normals,uvs,indices};
 }
 
+/** Compact-filter triangles whose vertical centroid falls within [minY, maxY]. */
+function filterGeometryByY(g:GeometryData,minY:number,maxY:number):GeometryData{
+  const srcIdx=g.indices,pos=g.positions,nrm=g.normals,uvs=g.uvs,col=g.colors;
+  if(!srcIdx?.length)return {positions:new Float32Array(0),normals:new Float32Array(0),uvs:new Float32Array(0),indices:new Uint32Array(0)};
+  const kept:number[]=[];
+  for(let i=0;i+2<srcIdx.length;i+=3){
+    const a=srcIdx[i],b=srcIdx[i+1],c=srcIdx[i+2];
+    const cy=(pos[a*3+1]+pos[b*3+1]+pos[c*3+1])/3;
+    if(cy>=minY && cy<=maxY)kept.push(a,b,c);
+  }
+  if(!kept.length)return {positions:new Float32Array(0),normals:new Float32Array(0),uvs:new Float32Array(0),indices:new Uint32Array(0)};
+  const vertCount=pos.length/3;
+  const remap=new Int32Array(vertCount).fill(-1);
+  let next=0;
+  for(let i=0;i<kept.length;i++){
+    const v=kept[i];
+    if(remap[v]<0)remap[v]=next++;
+  }
+  const outPos=new Float32Array(next*3);
+  const outNrm=nrm?new Float32Array(next*3):new Float32Array(0);
+  const outUvs=uvs?new Float32Array(next*2):new Float32Array(0);
+  const outCol=col?.length?new Float32Array(next*4):undefined;
+  const outIdx=new Uint32Array(kept.length);
+  for(let v=0;v<vertCount;v++){
+    const dst=remap[v];
+    if(dst<0)continue;
+    outPos[dst*3]=pos[v*3];outPos[dst*3+1]=pos[v*3+1];outPos[dst*3+2]=pos[v*3+2];
+    if(nrm){outNrm[dst*3]=nrm[v*3];outNrm[dst*3+1]=nrm[v*3+1];outNrm[dst*3+2]=nrm[v*3+2];}
+    if(uvs){outUvs[dst*2]=uvs[v*2];outUvs[dst*2+1]=uvs[v*2+1];}
+    if(outCol && col){outCol[dst*4]=col[v*4];outCol[dst*4+1]=col[v*4+1];outCol[dst*4+2]=col[v*4+2];outCol[dst*4+3]=col[v*4+3];}
+  }
+  for(let i=0;i<kept.length;i++)outIdx[i]=remap[kept[i]];
+  return outCol?{positions:outPos,normals:outNrm,uvs:outUvs,colors:outCol,indices:outIdx}
+    :{positions:outPos,normals:outNrm,uvs:outUvs,indices:outIdx};
+}
+
+/** Strictly internal structural skeleton IDs (never exterior balconies/corbels/balusters). */
+const INTERIOR_STRUCT_RE=/^(?:deck|L-?\d+:(?:W\d+:)?(?:column|stair|landing|deck:|seat:))/;
+
 /** Join complete roof bays and parapet runs on their original horizontal planes. */
 export function skylineRoofParts(parts:TownPart[]):TownPart[]{
   let current=parts;
@@ -93,7 +132,21 @@ export async function townRenderer<T extends TownBatch>(region:Region,
     (facadePart(p,facade)?proceduralFacadeFinish:p.finish??"plain");
   const skins=new Map<string,GeometryData>();
   const renderModels=models.map((m,index)=>{
-    const shell:RenderPart[]=[],sky:RenderPart[]=[],middle:RenderPart[]=[];
+    const shell:RenderPart[]=[],nearShell:RenderPart[]=[],sky:RenderPart[]=[],middle:RenderPart[]=[];
+    let maxClearY=0;
+    for(const group of m.skins??[]){
+      if(group.finish==="entry-glazing" && group.geometry.positions.length){
+        const pos=group.geometry.positions;
+        for(let k=1;k<pos.length;k+=3)if(pos[k]>maxClearY)maxClearY=pos[k];
+      }
+    }
+    for(const entry of m.entries??[]){
+      const pos=entry.glass.positions;
+      for(let k=1;k<pos.length;k+=3)if(pos[k]>maxClearY)maxClearY=pos[k];
+    }
+    // Outside (`near`), interior structural/lining geometry is only visible through clear
+    // entry/lobby glazing. Above that height, upper windows are opaque until the player enters.
+    const lobbyCutoff=m.opaqueStreetGlazing || maxClearY<=0 ? -1 : maxClearY+1.0;
     for(const group of m.skins??[]){
       const meshKey="elevation-"+index+"-"+group.finish;
       skins.set(meshKey,group.geometry);
@@ -104,7 +157,32 @@ export async function townRenderer<T extends TownBatch>(region:Region,
         if(group.geometry.indices.length)middle.push(p);
         continue;
       }
-      if(group.geometry.indices.length)shell.push(p);
+      if(group.geometry.indices.length){
+        shell.push(p);
+        if(group.finish==="interior-lining"){
+          if(lobbyCutoff>0){
+            const lobbyLining=filterGeometryByY(group.geometry,-0.5,lobbyCutoff);
+            if(lobbyLining.indices?.length){
+              const lobbyKey=meshKey+"-lobby";
+              skins.set(lobbyKey,lobbyLining);
+              nearShell.push({...p,id:lobbyKey,meshKey:lobbyKey});
+            }
+          }
+        }else if(group.finish==="window-sashes" && group.middle?.indices.length && group.geometry.indices.length>36000){
+          // Street-level floors (y <= 11.5 m) keep full 3D extruded sashes; upper tower
+          // floors use the 25x lighter pre-baked middle sash frames when viewed from outside.
+          const lower=filterGeometryByY(group.geometry,-2,11.5);
+          const upper=filterGeometryByY(group.middle,11.5,1e6);
+          const hybrid=mergeDoorGeometries([lower,upper]);
+          if(hybrid.indices?.length){
+            const hybridKey=meshKey+"-near-lod";
+            skins.set(hybridKey,hybrid);
+            nearShell.push({...p,id:hybridKey,meshKey:hybridKey});
+          }else nearShell.push(p);
+        }else{
+          nearShell.push(p);
+        }
+      }
       let skylinePart:RenderPart|undefined;
       if(group.distant===group.geometry)skylinePart=p;
       else if(group.distant){
@@ -130,6 +208,7 @@ export async function townRenderer<T extends TownBatch>(region:Region,
         skins.set(meshKey,geometry);
         const p:RenderPart={id:meshKey,meshKey,finish,entry,kind:"frame",center:[0,0,0],size:[1,1,1],variant:0,tint:"#ffffff"};
         shell.push(p);
+        nearShell.push(p);
         if(finish!=="door-glazing" && entries.length===1)middle.push(p);
       }
     }
@@ -139,12 +218,19 @@ export async function townRenderer<T extends TownBatch>(region:Region,
       middle.push({id:mergedKey,meshKey:mergedKey,finish:"entry-leaves",kind:"frame",center:[0,0,0],size:[1,1,1],variant:0,tint:"#ffffff"});
     }
     const keepLowRiseRain=m.floors<=3&&(m.family==="house"||m.family==="residential"||m.family==="workshop"||m.family==="warehouse"||m.family==="garageRow");
-    const pack=(list:TownPart[],faces:RenderPart[],contactIndex?:0|1,dropAllRain=false)=>{
+    const pack=(list:TownPart[],faces:RenderPart[],contactIndex?:0|1,dropAllRain=false,outsideOnly=false)=>{
       const visible:RenderPart[]=[];
       for(const p of list){
         if(p.face||p.liningFace||p.collisionOnly)continue;
         if(p.id.startsWith("urban-rain:")&&(dropAllRain||!keepLowRiseRain))continue;
         if(dropAllRain&&p.id.startsWith("rain:"))continue;
+        if(outsideOnly){
+          // Drop 3 mm window gaskets, underground basement floors, and interior structural
+          // cubes behind opaque upper-floor glazing; all stay intact in `inside` (tier 3).
+          if(p.id.startsWith("joinery-stop:"))continue;
+          if(p.center[1]+p.size[1]/2<-0.05 && p.kind!=="foundation" && !p.id.startsWith("plinth"))continue;
+          if(INTERIOR_STRUCT_RE.test(p.id) && p.center[1]-p.size[1]/2>lobbyCutoff)continue;
+        }
         const mask=contactIndex===undefined?undefined:p.contactMasks?.[contactIndex];
         if(mask===0)continue;
         if(mask!==undefined&&mask!==63){
@@ -157,7 +243,7 @@ export async function townRenderer<T extends TownBatch>(region:Region,
     };
     const insideGlassFinishes=new Set(["street-glazing","glass","villa-glazing","filtered-curtain","landmark","door-glazing"]);
     const insideShell=shell.filter(p=>!insideGlassFinishes.has(p.finish??""));
-    return {near:pack(m.near.filter(p=>!p.indoor),shell,0),inside:pack(m.near,insideShell,1),
+    return {near:pack(m.near.filter(p=>!p.indoor),nearShell,0,false,true),inside:pack(m.near,insideShell,1),
       far:pack(m.far,middle,undefined,true),skyline:pack(skylineRoofParts(m.skyline),sky,undefined,true)};
   });
   const finishes=sites.map(site=>{
@@ -185,14 +271,9 @@ export async function townRenderer<T extends TownBatch>(region:Region,
     }
     return counts;
   }
-  const mergeHistogram=(a:Map<string,number>,b:Map<string,number>)=>{
-    const out=new Map(a);
-    for(const [k,n] of b)out.set(k,Math.max(out.get(k)??0,n));
-    return out;
-  };
   const usage=variants.map(v=>{
     const m=renderModels[v.model];
-    return {near:mergeHistogram(histogram(m.near,v),histogram(m.inside,v)),far:histogram(m.far,v),skyline:histogram(m.skyline,v)};
+    return {near:histogram(m.near,v),inside:histogram(m.inside,v),far:histogram(m.far,v),skyline:histogram(m.skyline,v)};
   });
   // The overview needs only the skyline. Build the detailed transforms once,
   // when a player first approaches a building of that model.
@@ -215,7 +296,7 @@ export async function townRenderer<T extends TownBatch>(region:Region,
     const radius=Math.hypot(halfX,halfZ),midY=(top+low)/2;
     return {low,top,midY,halfX,halfZ,radius,sphere:Math.hypot((top-low)/2,radius)};
   });
-  const cellSize=160,nearFadeStart=54,nearFadeEnd=72,middleFadeStart=142,middleFadeEnd=168;
+  const cellSize=160,nearFadeStart=38,nearFadeEnd=52,middleFadeStart=115,middleFadeEnd=140;
   const nearExit=nearFadeEnd+4,middleExit=middleFadeEnd+6;
   function neighbourhood(radius:number){
     const cells=new Map<string,number[]>();
@@ -243,7 +324,12 @@ export async function townRenderer<T extends TownBatch>(region:Region,
   const batches=new Map<string,T>();
   const deferredShapes:{shape:string;geometry:string;finish:string;capacity:number}[]=[];
   for(const shape of shapes){
-    const counts=usage.map(m=>({near:m.near.get(shape)??0,far:m.far.get(shape)??0,sky:m.skyline.get(shape)??0}));
+    const counts=usage.map(m=>({
+      near:m.near.get(shape)??0,
+      inside:m.inside.get(shape)??0,
+      far:m.far.get(shape)??0,
+      sky:m.skyline.get(shape)??0,
+    }));
     function extra(cells:typeof close,tier:"near"|"far"){
       const gains=counts.map((n,v)=>({v,gain:n[tier]})).filter(n=>n.gain>0);
       if(gains.length<2)return gains.length?gains[0].gain*cells.peaks[gains[0].v]:0;
@@ -256,7 +342,9 @@ export async function townRenderer<T extends TownBatch>(region:Region,
       return maximum;
     }
     const skyTotal=counts.reduce((sum,n,v)=>sum+population[v]*n.sky,0);
-    const capacity=skyTotal+extra(close,"near")+extra(middle,"far");
+    // At most one building can be enclosed (`inside`) at any moment; only add its delta above `near`.
+    const insideExtra=counts.reduce((max,n)=>Math.max(max,Math.max(0,n.inside-n.near)),0);
+    const capacity=skyTotal+extra(close,"near")+extra(middle,"far")+insideExtra;
     if(!capacity)continue;
     const [geometry,finish]=shape.split("|");
     if(defer && skyTotal===0){

@@ -445,7 +445,7 @@ export class WorldRenderer {
         const hidden=outside&&!caster;
         const depth=x*fx+y*fy+z*fz-r;
         const pixels=tile.error*viewportHeight/(2*v*Math.max(1,depth));
-        const far=!!tile.distant && depth>400 && pixels<(tile.distant.culled?1:1.4);
+        const far=!!tile.distant && depth>260 && pixels<(tile.distant.culled?1.8:2.4);
         const setVisible=(b:Batch,cull:boolean)=>{
           (b.mesh as InstancedMesh & {castShadows:boolean}).castShadows=caster&&!cull;
           if(cull!==b.culled){b.culled=cull;b.mesh.setInstanceCount(this.visibleCount(b));}
@@ -1563,6 +1563,20 @@ export class WorldRenderer {
                 const mat=mesh.getMaterial() as LampMaterial & {setAlbedo(r:number,g:number,b:number,a:number):void;setAlbedoTexture(v:GPUTextureView):void;setEmissiveTexture(v:GPUTextureView):void};
                 mat.setAlbedo(1,1,1,.98);mat.setAlbedoTexture(view);mat.setEmissiveTexture(view);mat.setEmissive(0.85);mat.setRoughness(1);
                 decal.refreshMaterialBindings();
+                const pos=spill.mesh.positions;
+                let minX=Infinity,minY=Infinity,minZ=Infinity,maxX=-Infinity,maxY=-Infinity,maxZ=-Infinity;
+                for(let i=0;i<pos.length;i+=3){
+                  const px=pos[i],py=pos[i+1],pz=pos[i+2];
+                  if(px<minX)minX=px;if(px>maxX)maxX=px;
+                  if(py<minY)minY=py;if(py>maxY)maxY=py;
+                  if(pz<minZ)minZ=pz;if(pz>maxZ)maxZ=pz;
+                }
+                if(minX<=maxX){
+                  this.pavementBounds.push({batch:entry,x:(minX+maxX)/2,y:(minY+maxY)/2,z:(minZ+maxZ)/2,
+                    radius:Math.hypot(maxX-minX,maxY-minY,maxZ-minZ)/2+2,shadow:false,detailWidth:0,
+                    hx:(maxX-minX)/2,hy:(maxY-minY)/2,hz:(maxZ-minZ)/2});
+                  this.lastHeight=0;
+                }
                 mesh.setInstanceCount(this.visibleCount(entry));
               }
             }
