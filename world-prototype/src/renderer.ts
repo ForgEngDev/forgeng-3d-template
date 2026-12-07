@@ -260,6 +260,8 @@ export class WorldRenderer {
   private entranceLeaves=new Map<EntryHinge,{fraction:number;pieces:{part:WorldBuildingPart;mesh:InstancedMesh;index:number}[]}>();
   private houseInteriors=new Map<BuildingOutput,Batch[]>();
   private occupiedHouse?:BuildingOutput;
+  private interiorMeshes:InstancedMesh[]=[];
+  private loadInteriorMaterials?:()=>void;
   private quarterCenter=[0,0];
   private houseBounds:BuildingOutput["bounds"][]=[];
   private quarterNear=true;
@@ -438,6 +440,7 @@ export class WorldRenderer {
         const range=(plantedGrass?55:42)*(0.8+Math.min(1.4,scale)*0.25);
         const distanceSquared = dx*dx + dy*dy + dz*dz;
         if (distanceSquared >= range*range) continue;
+        if (distanceSquared > 36 && outsideSphere(origin[0], origin[1] + scale * 0.5, origin[2], Math.max(1.5, scale * 1.4))) continue;
         const fade=Math.min(1,(range-Math.sqrt(distanceSquared))/(plantedGrass?range*.55:12));
         const height=plantedGrass?fade*fade*(3-2*fade):fade;
         if (view.slots[count] !== i || view.heights[count] !== Math.fround(height)) {
@@ -2123,6 +2126,7 @@ export class WorldRenderer {
                   p.joineryKind ? undefined : p,
                 ).color,
         ),
+        group.role !== "interior",
       );
       if (mesh) {
         const buildingBatch=this.batches.at(-1)!;
@@ -2150,9 +2154,19 @@ export class WorldRenderer {
             : appearance,
         );
         if(mineralWall)mineral(mesh,false);
+        else if(group.role==="interior")this.interiorMeshes.push(mesh);
         else finishes.apply(mesh, group.role, !joinery);
       }
     }
+    let interiorLoaded=false;
+    this.loadInteriorMaterials=()=>{
+      if(interiorLoaded||!this.interiorMeshes.length)return;
+      interiorLoaded=true;
+      void materials.ensureInterior().then(()=>{
+        if(!current()||this.disposed)return;
+        for(const mesh of this.interiorMeshes)materials.finishes.apply(mesh,"interior",true);
+      }).catch(()=>{interiorLoaded=false;});
+    };
     // Sort transparent surfaces per wall plane, with a local origin for depth sorting.
     for (const p of prepared.glass) {
       if (!current()) {
@@ -2192,6 +2206,7 @@ export class WorldRenderer {
     this.updateFieldWind();
     this.water?.show(this.layers.water);
     this.townGlass?.show(this.layers.buildings);
+    if (this.layers.section) this.loadInteriorMaterials?.();
     if (this.layers.slope && this.loadSlopes) {
       const load = this.loadSlopes;
       this.loadSlopes = undefined;
@@ -2214,6 +2229,7 @@ export class WorldRenderer {
     if(occupied===this.occupiedHouse)return;
     const previous=this.occupiedHouse;
     this.occupiedHouse=occupied;
+    if(occupied)this.loadInteriorMaterials?.();
     for(const house of [previous,occupied]){
       if(house)for(const batch of this.houseInteriors.get(house)!)batch.mesh.setInstanceCount(this.visibleCount(batch));
     }
@@ -2283,6 +2299,7 @@ export class WorldRenderer {
     this.hiddenSectionPanes.clear();
     this.entranceLeaves.clear();
     this.houseInteriors.clear();this.occupiedHouse=undefined;
+    this.interiorMeshes=[];this.loadInteriorMaterials=undefined;
     this.landscape?.destroy();
     this.landscape=undefined;
     this.windMaterials=[];this.woodyBatches=[];this.woodyWind=[];this.buildSeason=undefined;this.groundSeason=[];this.updateUnderstorey=undefined;

@@ -101,11 +101,21 @@ async function load(scene: Scene) {
     retryAsset(()=>finishes.prepare({ floor: DEFAULT_TEXTURES.floor, facade: "", roof: "" })),
     retryAsset(()=>finishes.prepareTimber()),
     retryAsset(()=>finishes.prepareTerrace()),
-    retryAsset(()=>finishes.prepareInterior()),
   ]);
+  let interiorReady: Promise<void> | undefined;
+  const ensureInterior = () => {
+    if (!interiorReady) {
+      interiorReady = retryAsset(() => finishes.prepareInterior()).catch((error) => {
+        interiorReady = undefined;
+        throw error;
+      });
+    }
+    return interiorReady;
+  };
   const exterior = new Map<string, Promise<BuildingTextures>>();
   return {
     finishes,
+    ensureInterior,
     makeMotorwayAsphalt:()=>motorwayAsphalt(scene.getEngine().getDevice(),asphalt.map(map=>map.view)),
     forExterior(role: "roof" | "floor", id: string) {
       const key = role + "/" + id;
