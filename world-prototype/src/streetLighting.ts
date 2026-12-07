@@ -289,16 +289,16 @@ function* spillSteps(scene:Scene, lamps:StreetLamp[], surfaces:PackedSurfaces,li
         if(radius>=1) continue;
         const r2=radius*radius;
         const gain=((1-r2)*(1-r2)/(1+1.8*r2))*spillStrength, k=(j*width+i)*4;
-        // Soft screen-like accumulation so adjacent sidewalk & passage lamps blend seamlessly.
+        // Soft screen-like accumulation with smooth zero floor at radius = 1 so pools never show hard rings.
         const maxAlpha=148;
         const prev=pixels[k+3]/maxAlpha;
         const next=Math.min(1,prev+gain*(1-prev*.55));
         if(next<=prev+0.002)continue;
-        const grain=0.94+0.06*Math.sin(i*8.17+j*1.93);
-        pixels[k]=Math.round((10+88*next)*grain);
-        pixels[k+1]=Math.round((8+(warm?68:58)*next)*grain);
-        pixels[k+2]=Math.round((6+(warm?42:32)*next)*grain);
-        // Cap alpha around ~0.58 so dark asphalt and light concrete keep clear visual contrast underneath.
+        const grain=0.95+0.05*Math.sin(i*8.17+j*1.93);
+        pixels[k]=Math.round(108*next*grain);
+        pixels[k+1]=Math.round((warm?82:70)*next*grain);
+        pixels[k+2]=Math.round((warm?48:36)*next*grain);
+        // Cap alpha around ~0.58 so dark asphalt and light concrete keep clear contrast while staying vivid at distance.
         pixels[k+3]=Math.round(maxAlpha*next);
       }
   }
@@ -355,69 +355,96 @@ export async function cooperativeStreetSpill(scene:Scene,lamps:StreetLamp[],surf
 }
 
 type LampSpot = SpotLight & {setEnabled(on:boolean):void;setShadowParticipation(on:boolean):void;setIntensity?(v:number):void;setRange?(v:number):void};
-type CanopyBounce = PointLight & {setEnabled(on:boolean):void;setShadowParticipation(on:boolean):void};
+type CanopyBounce = PointLight & {setEnabled(on:boolean):void;setShadowParticipation(on:boolean):void;setIntensity?(v:number):void};
 export class StreetLightPool {
   private lights: LampSpot[] = [];
   private canopyLights: CanopyBounce[] = [];
   private lastEye = [Infinity,Infinity,Infinity];
+  private lastFwd = [0,0];
   private active = false;
   private scene:Scene;
   private lamps:StreetLamp[];
   constructor(scene:Scene,lamps:StreetLamp[]) {this.scene=scene;this.lamps=lamps;}
-  update(eye:ArrayLike<number>,active:boolean) {
-    if (active === this.active && (!active || Math.hypot(eye[0]-this.lastEye[0],eye[1]-this.lastEye[1],eye[2]-this.lastEye[2])<4)) return;
+  update(eye:ArrayLike<number>,active:boolean,target?:ArrayLike<number>) {
+    let fx=0,fz=0;
+    if(target){
+      const tx=target[0]-eye[0],tz=target[2]-eye[2],len=Math.hypot(tx,tz);
+      if(len>1e-3){fx=tx/len;fz=tz/len;}
+    }
+    const moved=Math.hypot(eye[0]-this.lastEye[0],eye[1]-this.lastEye[1],eye[2]-this.lastEye[2])>=2.5;
+    const turned=fx*this.lastFwd[0]+fz*this.lastFwd[1]<0.96;
+    if (active === this.active && (!active || (!moved && !turned))) return;
     this.active=active;
     this.lastEye=[eye[0],eye[1],eye[2]];
+    this.lastFwd=[fx,fz];
     if (!active) {
       for (const light of this.lights) light.setEnabled(false);
       for (const light of this.canopyLights) light.setEnabled(false);
       return;
     }
-    const distance=(lamp:StreetLamp)=>(eye[0]-lamp.head[0])**2+(eye[2]-lamp.head[2])**2;
-    const candidates=this.lamps.filter(l=>distance(l)<68**2 && Math.abs(eye[1]-l.head[1])<42).sort((a,b)=>distance(a)-distance(b));
-    // Pick up to 10 well-spaced nearby lamps (skipping duplicate back-to-back heads <4 m apart)
-    // so roads, sidewalks, storefronts, and interior passages all get real 3D dynamic lighting.
-    const near:StreetLamp[]=[];
-    for(const lamp of candidates){
-      if(near.some(p=>(p.head[0]-lamp.head[0])**2+(p.head[2]-lamp.head[2])**2<4.2**2))continue;
-      near.push(lamp);
+    const maxDist=135,fadeStart=85;
+    const candidates:{lamp:StreetLamp;dist:number;score:number}[]=[];
+    for(const lamp of this.lamps){
+      const dx=lamp.head[0]-eye[0],dz=lamp.head[2]-eye[2];
+      const d2=dx*dx+dz*dz;
+      if(d2>=maxDist*maxDist || Math.abs(eye[1]-lamp.head[1])>=65)continue;
+      const dist=Math.sqrt(d2);
+      const dot=(fx||fz)?(dx*fx+dz*fz)/Math.max(1,dist):1;
+      // Strongly prefer lamps ahead down the street so dynamic pools stretch far down the boulevard
+      // instead of bunching behind the camera, eliminating the "moving light bubble" effect.
+      const score=dist*(dot>=-0.15?(1.0-0.38*Math.max(0,dot)):2.3);
+      candidates.push({lamp,dist,score});
+    }
+    candidates.sort((a,b)=>a.score-b.score);
+    // Spread 10 dynamic spotlights across ~125 m ahead (12 m min spacing) with smooth distance fade
+    // so they blend seamlessly into the baked infinite-distance streetSpill lightmap.
+    const near:{lamp:StreetLamp;dist:number}[]=[];
+    for(const item of candidates){
+      if(near.some(p=>(p.lamp.head[0]-item.lamp.head[0])**2+(p.lamp.head[2]-item.lamp.head[2])**2<12**2))continue;
+      near.push(item);
       if(near.length>=10)break;
     }
-    near.forEach(({head,style},i)=>{
+    near.forEach(({lamp:{head,style},dist},i)=>{
       let light=this.lights[i];
       if (!light) {
-        light=this.scene.add.spotLight({position:head,direction:[0,-1,0],color:[1,0.84,0.62],intensity:8.2,
-          innerAngle:42,outerAngle:78,range:22}) as LampSpot;
-        light.setAttenuation(1,0.055,0.028);
+        light=this.scene.add.spotLight({position:head,direction:[0,-1,0],color:[1,0.84,0.62],intensity:4.2,
+          innerAngle:46,outerAngle:82,range:28}) as LampSpot;
+        light.setAttenuation(1,0.042,0.015);
         light.setShadowParticipation(i===0);
         this.lights.push(light);
       }
-      const intensity=style==="wall"?5.6:style==="pedestrian"?6.8:8.4;
-      const range=style==="wall"?15:style==="pedestrian"?18:22;
+      const fade=dist<=fadeStart?1:Math.max(0,1-(dist-fadeStart)/(maxDist-fadeStart));
+      const smoothFade=fade*fade*(3-2*fade);
+      const baseIntensity=style==="wall"?3.0:style==="pedestrian"?3.6:4.2;
+      const intensity=baseIntensity*smoothFade;
+      const range=style==="wall"?18:style==="pedestrian"?22:28;
       if(light.setIntensity)light.setIntensity(intensity);else light.intensity=intensity;
       if(light.setRange)light.setRange(range);else light.range=range;
-      light.setPosition(...head); light.setEnabled(true);
+      light.setPosition(...head); light.setEnabled(intensity>0.05);
     });
     for (let i=near.length;i<this.lights.length;i++) this.lights[i].setEnabled(false);
 
-    // 2 soft warm omnidirectional bounce lights at tree-canopy / 2nd-floor window height
-    // so upper palm fronds, tree crowns, and surrounding facades catch ambient street/window glow.
-    const canopyTargets:StreetLamp[]=[];
-    for(const lamp of near){
-      if(canopyTargets.some(p=>(p.head[0]-lamp.head[0])**2+(p.head[2]-lamp.head[2])**2<18**2))continue;
-      canopyTargets.push(lamp);
-      if(canopyTargets.length>=2)break;
+    // 3 soft warm omnidirectional bounce lights spread along the boulevard at canopy height
+    // to gently enrich nearby palms/facades without creating a brightness cliff at mid-distance.
+    const canopyTargets:{lamp:StreetLamp;dist:number}[]=[];
+    for(const item of near){
+      if(canopyTargets.some(p=>(p.lamp.head[0]-item.lamp.head[0])**2+(p.lamp.head[2]-item.lamp.head[2])**2<26**2))continue;
+      canopyTargets.push(item);
+      if(canopyTargets.length>=3)break;
     }
-    canopyTargets.forEach(({base},i)=>{
+    canopyTargets.forEach(({lamp:{base},dist},i)=>{
       let light=this.canopyLights[i];
       if(!light){
-        light=this.scene.add.pointLight({position:[base[0],base[1]+8.5,base[2]],color:[1.0,0.82,0.58],intensity:6.8,range:26}) as CanopyBounce;
-        light.setAttenuation(1,0.045,0.018);
+        light=this.scene.add.pointLight({position:[base[0],base[1]+8.5,base[2]],color:[1.0,0.82,0.58],intensity:3.2,range:34}) as CanopyBounce;
+        light.setAttenuation(1,0.038,0.012);
         light.setShadowParticipation(false);
         this.canopyLights.push(light);
       }
+      const fade=dist<=fadeStart?1:Math.max(0,1-(dist-fadeStart)/(maxDist-fadeStart));
+      const intensity=3.2*fade*fade*(3-2*fade);
+      if(light.setIntensity)light.setIntensity(intensity);else light.intensity=intensity;
       light.setPosition(base[0],base[1]+8.5,base[2]);
-      light.setEnabled(true);
+      light.setEnabled(intensity>0.05);
     });
     for(let i=canopyTargets.length;i<this.canopyLights.length;i++)this.canopyLights[i].setEnabled(false);
   }

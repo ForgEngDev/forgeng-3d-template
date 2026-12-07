@@ -73,8 +73,9 @@ export async function buildCityFixtureRenderer<T extends Batch>(scene:Scene,fixt
       if(!moved&&!group.color)continue;
       if(moved){
         group.nearby.length=0;
+        const reachSq=(group.color?340:235)**2;
         group.instances.forEach(({transform:p},i)=>{
-          if((p[12]-lastX)**2+(p[13]-lastY)**2+(p[14]-lastZ)**2<235**2)group.nearby.push(i);
+          if((p[12]-lastX)**2+(p[13]-lastY)**2+(p[14]-lastZ)**2<reachSq)group.nearby.push(i);
         });
       }
       let n=0;

@@ -330,7 +330,7 @@ export class WorldRenderer {
     }
     const aboveSea=eye[1]>this.seaLevel+.3;
     if(this.aboveSea!==aboveSea){this.aboveSea=aboveSea;this.show();}
-    this.streetLights?.update(eye,this.time!=="day" && this.layers.roads);
+    this.streetLights?.update(eye,this.time!=="day" && this.layers.roads,target);
     this.palmLamp?.update(eye,this.time!=="day"&&this.layers.buildings);
     this.tunnelIllumination?.update(eye,this.layers.roads);
     const tunnelLights=this.tunnelIllumination?.activeLights??0;
@@ -1561,7 +1561,7 @@ export class WorldRenderer {
                 decal.setTransparent(true);decal.setAlphaCutoff(0);
                 const view=spill.texture.createView();
                 const mat=mesh.getMaterial() as LampMaterial & {setAlbedo(r:number,g:number,b:number,a:number):void;setAlbedoTexture(v:GPUTextureView):void;setEmissiveTexture(v:GPUTextureView):void};
-                mat.setAlbedo(1,1,1,.98);mat.setAlbedoTexture(view);mat.setEmissiveTexture(view);mat.setEmissive(0.85);mat.setRoughness(1);
+                mat.setAlbedo(1,1,1,.98);mat.setAlbedoTexture(view);mat.setEmissiveTexture(view);mat.setEmissive(1.05);mat.setRoughness(1);
                 decal.refreshMaterialBindings();
                 const pos=spill.mesh.positions;
                 let minX=Infinity,minY=Infinity,minZ=Infinity,maxX=-Infinity,maxY=-Infinity,maxZ=-Infinity;

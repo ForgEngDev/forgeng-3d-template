@@ -212,9 +212,14 @@ export function hemisphereBounceGi(source: string): string {
       +vec3<f32>(0.52,0.34,0.16)*(giDown+0.45*giSide);
     let giColor=mix(mix(vec3<f32>(1.08,1.00,0.92),giDayBounce,giDay),giNightBounce,giNight);
     diffuseAmbient*=hemi*giColor;
-    if(alphaMaskedOpaque&&giNight>0.01){
-      let giCanopyUp=0.52+0.48*(giDown+0.5*giSide);
-      diffuseAmbient+=kD*baseColor*vec3<f32>(0.052,0.040,0.025)*giCanopyUp*giNight*ao;
+    if(giNight>0.01){
+      let giStreetBand=(1.0-smoothstep(24.0,52.0,in.worldPos.y))*smoothstep(-1.5,1.0,in.worldPos.y);
+      let giUpCatch=0.48+0.52*(giDown+0.60*giSide);
+      if(alphaMaskedOpaque){
+        diffuseAmbient+=kD*baseColor*vec3<f32>(0.135,0.102,0.062)*giUpCatch*giStreetBand*giNight*ao;
+      }else{
+        diffuseAmbient+=kD*baseColor*vec3<f32>(0.042,0.032,0.019)*giUpCatch*giStreetBand*giNight*ao;
+      }
     }
   `.replace(/\s+/g, " ").trim();
   return source.replaceAll(anchor, gi);
