@@ -342,6 +342,7 @@ export class ObalaVehicleAdapter {
       glassCapacity?: number;
       castShadows?: boolean;
       trafficLights?: boolean;
+      lights?: boolean;
       animateWheels?: boolean;
       lod?: VehicleLod;
       asset?: VehicleAsset;
@@ -384,7 +385,7 @@ export class ObalaVehicleAdapter {
         for (let slot = 0; slot < matrices.length; slot++) mesh.setInstanceColor(slot, 1, 1, 1, state);
       }
     } else {
-      this.materials.apply(details.mesh, true, false);
+      this.materials.apply(details.mesh, options.lights ?? true, false);
     }
 
     let paint: VehicleBatchSlot | undefined;

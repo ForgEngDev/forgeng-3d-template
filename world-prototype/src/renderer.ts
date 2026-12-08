@@ -5,6 +5,7 @@ import {isSignPanel} from "./motorwaySign.ts";
 import {furnishMotorway} from "./motorwayNetwork.ts";
 import {citySignPanels} from "./cityFixtureMeshes.ts";
 import {cityAdvertising} from "./cityAdvertising.ts";
+import {cityStreetLife,glazeCapeStorefronts} from "./cityStreetLife.ts";
 import {createCityVideoScreens,type CityVideoScreens} from "./cityVideoScreens.ts";
 import {lakeWaterTag} from "./lakeBasin.ts";
 import {signPages} from "./motorwaySignAtlas.ts";
@@ -165,6 +166,7 @@ export class WorldRenderer {
   private porchLens?:LampMaterial;
   private roomLight?:LampMaterial;
   private distantRoomLight?:LampMaterial;
+  private shopInteriorLight?:LampMaterial;
   private streetLights?:StreetLightPool;
   private tunnelIllumination?:TunnelIllumination;
   private boreMaterials?:ReturnType<typeof tunnelMaterials>;
@@ -240,6 +242,7 @@ export class WorldRenderer {
     this.porchLens?.setEmissive(time==="day"?0:3.6);
     this.roomLight?.setEmissive(time==="night"?0.95:0.6);
     this.distantRoomLight?.setEmissive(time==="night"?.95:time==="dusk"?.6:0);
+    this.shopInteriorLight?.setEmissive(time==="night"?3.4:time==="dusk"?1.9:.45);
     for(const mat of this.adSignMaterials)mat.setEmissive(time==="night"?1.35:time==="day"?.08:.65);
     this.videoScreens?.setTime(time);
     this.vehicleMaterials?.setLights(time!=="day");
@@ -567,6 +570,7 @@ export class WorldRenderer {
         this.porchLens?.setEmissive(this.time === "day" ? 0 : 3.6);
         this.roomLight?.setEmissive(this.time === "night" ? 0.95 : 0.6);
         this.distantRoomLight?.setEmissive(this.time === "night" ? .95 : this.time === "dusk" ? .6 : 0);
+        this.shopInteriorLight?.setEmissive(this.time === "night" ? 3.4 : this.time === "dusk" ? 1.9 : .45);
         this.lastHeight = 0;
         this.show();
       }});
@@ -585,6 +589,7 @@ export class WorldRenderer {
     const cityActive=new URLSearchParams(location.search).get("city")!=="before";
     const avenueActive=new URLSearchParams(location.search).get("corner")!=="before"&&fitAvenueCorners(world.region);
     const hotel=quayHotel(world,avenueActive);
+    if(cityActive&&hotel)glazeCapeStorefronts(hotel.solidRegion,hotel.glassRegion);
     let cab:Awaited<ReturnType<typeof quayCab>>;
     this.quarterCenter=world.centre;
     this.houseBounds=world.buildings.map(building=>building.bounds);
@@ -1935,7 +1940,55 @@ export class WorldRenderer {
         ...furnishMotorway(region.roads,region.settlements,t,region.regionalRoutes),
       ];
     }
-    const ads=cityAdvertising(world,walkGrid?.surveyed?walkFromGrid(walkGrid.surveyed,true,96):undefined,t);
+    const walkQuery=walkGrid?.surveyed?walkFromGrid(walkGrid.surveyed,true,96):undefined;
+    const ads=cityAdvertising(world,walkQuery,t);
+    const streetLife=cityActive
+      ?cityStreetLife(
+        world,
+        walkQuery,
+        t,
+        lamps,
+        ads.panels.filter(p=>p.id.startsWith("citylight-")).map(p=>[p.center[0],p.center[2]] as XZ),
+      )
+      :undefined;
+    if(streetLife){
+      if(streetLife.streetBoxes.length){
+        await batch("cube","buildings","#ffffff",streetLife.streetBoxes.map(quayMatrix),streetLife.streetBoxes.map(b=>b.tint),true);
+      }
+      if(streetLife.interiorBoxes.length){
+        await batch("cube","buildings","#ffffff",streetLife.interiorBoxes.map(quayMatrix),streetLife.interiorBoxes.map(b=>b.tint),false);
+      }
+      if(streetLife.interiorGlow.length){
+        const glowMesh=await batch("cube","buildings","#ffe5b0",streetLife.interiorGlow.map(quayMatrix),undefined,false);
+        if(glowMesh){
+          this.shopInteriorLight=glowMesh.getMaterial() as LampMaterial;
+          prepareLampGlow(scene,this.shopInteriorLight,[1,.84,.56]);
+          this.shopInteriorLight.setEmissive(this.time==="night"?3.4:this.time==="dusk"?1.9:.45);
+        }
+      }
+      if(streetLife.parkedCars.length){
+        const byKind=new Map<VehicleKind,{matrices:Float32Array[];paints:string[]}>();
+        for(const car of streetLife.parkedCars){
+          let group=byKind.get(car.kind);
+          if(!group){group={matrices:[],paints:[]};byKind.set(car.kind,group);}
+          group.matrices.push(car.matrix);
+          group.paints.push(car.paint);
+        }
+        await runOrDefer(false, async()=>{
+          for(const [kind,group] of byKind){
+            if(!current()||this.disposed)return;
+            await vehicles.createModelBatch(kind,VEHICLE_SEEDS[kind][0],{
+              matrices:group.matrices,
+              paints:group.paints,
+              castShadows:true,
+              animateWheels:false,
+              lights:false,
+              lod:"mid",
+            });
+          }
+        }, 1);
+      }
+    }
     const videoScreens=createCityVideoScreens(world,scene.getEngine().getDevice(),scene);
     this.videoScreens=videoScreens;
     if(videoScreens){
@@ -2538,6 +2591,7 @@ export class WorldRenderer {
     this.motorwayTraffic=undefined;
     for(const texture of this.signTextures)texture.destroy();
     this.adSignMaterials=[];
+    this.shopInteriorLight=undefined;
     this.videoScreens?.destroy();
     this.videoScreens=undefined;
     this.streetLights?.destroy();for(const texture of this.spillMaps) texture.destroy();
