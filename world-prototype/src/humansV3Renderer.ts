@@ -1501,7 +1501,11 @@ export async function createHumansV3Renderer(
         p.bot === "summer_bot" || p.bot === "run_shorts" || p.bot === "street_shorts" || (isFemale > 0.5 && p.bot === "slim")
       ))
     );
-    const isSleeveless = !fallbackCasual && (p.top === "tank_sport" || p.top === "tank_white" || p.full === "overalls_full");
+    // Crop tops (`sport_top`, `summer_top`) expose the midriff/stomach skin — NEVER discard torso skin for them!
+    const isExposedMidriff = !fallbackCasual && (p.top === "sport_top" || p.top === "summer_top");
+    const isSleeveless = !fallbackCasual && (
+      p.top === "tank_sport" || p.top === "tank_white" || p.top === "sport_top" || p.top === "summer_top" || p.full === "overalls_full"
+    );
     const isTank = !fallbackCasual && (p.top === "tank_sport" || p.top === "tank_white");
     const isTucked = !fullPart && !fallbackCasual && (
       p.top === "bizshirt_top" || p.top === "police_vest_short" || p.top === "police_vest_long" ||
@@ -1514,8 +1518,8 @@ export async function createHumansV3Renderer(
       (isShortOrSkirt ? 0 : 1) |
       2 |
       (isHighBoot ? 4 : 0) |
-      (isSleeveless ? 0 : 8) |
-      (isTank ? 16 : 0);
+      (isSleeveless || isExposedMidriff ? 0 : 8) |
+      (isTank && !isExposedMidriff ? 16 : 0);
     const armOccMode = isSleeveless ? 0 : isUniformShort ? 2 : 1;
 
     const skinView = skinViewFor(style.kind, style.skinTone);
@@ -1929,28 +1933,54 @@ export async function createHumansV3Renderer(
           driverActors.set(drv.id, actor);
         }
         actor.lastSeen = nowSec;
-        const [sx, , sz] = rig.seatOriginInVozila;
+        const [rawSx, , sz] = rig.seatOriginInVozila;
+        // Fine seat fore/aft calibration so bus drivers clear the instrument cluster and van/ambulance occupants clear seatbacks
+        const sx = rawSx + (drv.kind === "bus" ? -0.24 : (drv.kind === "van" || drv.kind === "ambulance") ? 0.08 : 0);
         const sy = rig.seatHeightOffsetY || 0;
         makeVehicleSeatTransformInto(charMatScratch, 0, drv.matrix, sx, sy, sz);
-        const steerAngle = Math.max(-1.2, Math.min(1.2, drv.curvature * 9.5));
-        const steerIK = rig.steering
-          ? {...rig.steering, steerAngle, weight: 1.0, ...(drv.kind === "scooter" ? {handlebarGain: 0.08} : {})}
-          : null;
+        const steerAngle = Math.max(-1.1, Math.min(1.1, drv.curvature * 9.5));
         const charYaw = Math.atan2(charMatScratch[8], charMatScratch[10]);
         const seatWorld: readonly [number, number, number] = [charMatScratch[12], charMatScratch[13], charMatScratch[14]];
-        if (drv.distSq < 18 * 18) {
-          actor.ctrl.setLookTarget(eyeTuple, {weight: 0.45, bodyFollow: 0.15});
+        // CRITICAL: `computeSteeringWheelGrips` adds `rot(charYaw)*rim` onto `wheelCenter` in WORLD space,
+        // and `solveRuntimeHandIK` subtracts `charPos`! Transform local `wheelCenter` -> world space so hands
+        // grip the steering wheel directly in front of the driver (never reaching sideways toward world origin!).
+        let steerIK: Record<string, unknown> | null = null;
+        let ikCharPos: readonly [number, number, number] = seatWorld;
+        let ikCharYaw = charYaw;
+        if (rig.steering) {
+          if (drv.kind === "scooter") {
+            // Handlebar mode rotates local grips by charYaw without adding charPos — evaluate at local origin!
+            ikCharPos = [0, 0, 0];
+            ikCharYaw = 0;
+            steerIK = {...rig.steering, steerAngle, weight: 1.0, handlebarGain: 0.08};
+          } else {
+            const wc = (rig.steering.wheelCenter as readonly [number, number, number] | undefined) ?? [0, 0.91, 0.48];
+            const cy = Math.cos(charYaw), syaw = Math.sin(charYaw);
+            // Compensate wheel Z slightly if we adjusted bus/van seat fore/aft
+            const seatShiftZ = rawSx - sx;
+            const lx = wc[0], ly = wc[1], lz = wc[2] + seatShiftZ;
+            const worldWheelCenter: [number, number, number] = [
+              seatWorld[0] + cy * lx + syaw * lz,
+              seatWorld[1] + ly,
+              seatWorld[2] - syaw * lx + cy * lz,
+            ];
+            steerIK = {...rig.steering, wheelCenter: worldWheelCenter, steerAngle, weight: 1.0};
+          }
+        }
+        if (drv.distSq < 18 * 18 && drv.kind !== "scooter") {
+          actor.ctrl.setLookTarget(eyeTuple, {weight: 0.40, bodyFollow: 0.12});
         } else {
           actor.ctrl.clearLookTarget();
         }
-        pushCharacter(actor.style, actor.ctrl, dt, seatWorld, charYaw, charMatScratch, 0, {
+        pushCharacter(actor.style, actor.ctrl, dt, ikCharPos, ikCharYaw, charMatScratch, 0, {
           steeringIK: steerIK,
           skipLowerLegs: drv.kind !== "scooter",
         });
 
         if (actor.passengerCtrl && actor.passengerStyle && activeCharCount < maxChars) {
           const pRig = getRig(drv.kind, "front_right");
-          const [px, , pz] = pRig.seatOriginInVozila;
+          const [rawPx, , pz] = pRig.seatOriginInVozila;
+          const px = rawPx + ((drv.kind === "van" || drv.kind === "ambulance") ? 0.10 : 0);
           const py = pRig.seatHeightOffsetY || 0;
           makeVehicleSeatTransformInto(charMatScratch, 0, drv.matrix, px, py, pz);
           const pWorld: readonly [number, number, number] = [charMatScratch[12], charMatScratch[13], charMatScratch[14]];
