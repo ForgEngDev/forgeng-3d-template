@@ -1850,9 +1850,14 @@ export async function createHumansV3Renderer(
           ? Math.max(0.58, Math.min(1.42, actualSpeed / nativeSpeed))
           : 1.0;
 
-        // Procedural Look-At toward the player when within 16 m (naturally fades when player passes behind!)
-        if (d2 < 16 * 16) {
-          actor.ctrl.setLookTarget(eyeTuple, {weight: 0.9, bodyFollow: 0.58});
+        // Contextual natural gaze:
+        // 1) If passing or politely yielding to another pedestrian, look at THEM (not up at the camera!)
+        // 2) Otherwise only glance gently toward the player if very close (< 6 m) AND near street eye level!
+        const eyeHeightDiff = Math.abs(eye[1] - (floor + 1.6));
+        if (w.lookTarget) {
+          actor.ctrl.setLookTarget(w.lookTarget, {weight: 0.72, bodyFollow: 0.25});
+        } else if (d2 < 6.0 * 6.0 && eyeHeightDiff < 1.8) {
+          actor.ctrl.setLookTarget(eyeTuple, {weight: 0.48, bodyFollow: 0.18});
         } else {
           actor.ctrl.clearLookTarget();
         }
@@ -1909,8 +1914,8 @@ export async function createHumansV3Renderer(
         const fwd = bn.standBlend * 0.42;
         const sx = bx + Math.sin(bn.bench.yaw) * fwd;
         const sz = bz + Math.cos(bn.bench.yaw) * fwd;
-        if (d2 < 18 * 18) {
-          bn.ctrl.setLookTarget(eyeTuple, {weight: 0.95, bodyFollow: 0.45});
+        if (d2 < 7.5 * 7.5 && Math.abs(eye[1] - (by + 1.25)) < 2.0) {
+          bn.ctrl.setLookTarget(eyeTuple, {weight: 0.55, bodyFollow: 0.22});
         } else {
           bn.ctrl.clearLookTarget();
         }
@@ -2245,8 +2250,8 @@ export async function createHumansV3Renderer(
 
         if (d2 > maxBenchDistSq || outside(bc.pos[0], bc.pos[1] + 0.9, bc.pos[2], 1.6)) continue;
         if (d2 > 32 * 32 && occ && occ(bc.pos[0], bc.pos[1] + 1.8, bc.pos[2], 1.3)) continue;
-        if (d2 < 16 * 16) {
-          bc.ctrl.setLookTarget(eyeTuple, {weight: 0.75, bodyFollow: 0.35});
+        if (d2 < 7.0 * 7.0 && Math.abs(eye[1] - (bc.pos[1] + 1.4)) < 2.0) {
+          bc.ctrl.setLookTarget(eyeTuple, {weight: 0.45, bodyFollow: 0.18});
         } else {
           bc.ctrl.clearLookTarget();
         }

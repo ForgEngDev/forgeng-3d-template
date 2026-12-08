@@ -48,15 +48,18 @@ type Walker = CapeWalker & {
   /** Companion walker walking side-by-side (optional). */
   pairPartner?:Walker;
   pairSide?:number;
+  /** Polite courtesy yield timer (s): steps slightly aside and lets oncoming walker pass in tight bottlenecks. */
+  yieldTimer:number;
+  yieldTo?:Walker;
   smoothSpeed:number;
 };
 
 const population=480, blocks=36;
-const PERSON_RADIUS=0.38;
-const PAIR_AVOID_R=0.88;     // Predictive collision radius between two people
-const MIN_PERSON_SEP=0.74;   // Hard minimum separation radius
-const TTC_HORIZON=2.8;       // Seconds to predict ahead (3-4+ meters early avoidance!)
-const SENSOR_RADIUS=4.2;     // Spatial neighbor lookup range
+const PERSON_RADIUS=0.25;    // Realistic human shoulder half-width (~50 cm body width)
+const PAIR_AVOID_R=0.60;     // Comfortable passing clearance between two pedestrians
+const MIN_PERSON_SEP=0.54;   // Hard shoulder-to-shoulder minimum separation
+const TTC_HORIZON=2.4;       // Seconds to look ahead for smooth early passing
+const SENSOR_RADIUS=3.6;     // Spatial neighbor lookup range
 
 // 13 candidate steering choices (angle offset in rad, speed multiplier, rightPassBonus):
 // Covers full ±115° arc so walkers ALWAYS find an open detour around shelters & crowds without ever freezing!
@@ -223,7 +226,7 @@ export function capePedestrians(roads:readonly Road[],crossings:readonly Pedestr
         position:[x,y,z],heading:Math.atan2(leg.fx,leg.fz),gait:0,
         speed:spd,variant:seedOf(seed,"civilian "+idx),
         walkMetres:rng()*1.65,moving:true,actualSpeed:spd,runner:run,
-        goalLat:lat,waitSpotX:x,waitSpotZ:z,hasWaitSpot:false,smoothSpeed:spd,
+        goalLat:lat,waitSpotX:x,waitSpotZ:z,hasWaitSpot:false,yieldTimer:0,smoothSpeed:spd,
       };
     };
     const lat1=isPair?clamp(goalLat-0.44,-leg.halfWidth+0.1,leg.halfWidth-0.9):goalLat;
@@ -483,9 +486,52 @@ export function capePedestrians(roads:readonly Road[],crossings:readonly Pedestr
         }
       }
 
+      // 0. Polite courtesy yielding: if currently stepping aside to let someone pass, wait calmly & look at them!
+      w.lookTarget=undefined;
+      if(w.yieldTimer>0){
+        w.yieldTimer=Math.max(0,w.yieldTimer-dt);
+        const yt=w.yieldTo;
+        if(yt){
+          const ddx=yt.x-w.x,ddz=yt.z-w.z;
+          const d2=ddx*ddx+ddz*ddz;
+          // Look naturally at the person we are letting pass!
+          w.lookTarget=[yt.x,yt.position[1]+1.55,yt.z];
+          // Release yield early once the other person has cleanly passed past us!
+          const passed=(ddx*leg.fx+ddz*leg.fz)<-0.25 || d2>1.9*1.9;
+          if(passed)w.yieldTimer=0;
+        }
+        if(w.yieldTimer>0){
+          w.vx*=Math.max(0,1-dt*10);
+          w.vz*=Math.max(0,1-dt*10);
+          w.x+=w.vx*dt;w.z+=w.vz*dt;
+          w.smoothSpeed=mix(w.smoothSpeed,0,Math.min(1,dt*10));
+          w.actualSpeed=w.smoothSpeed;
+          w.moving=false;
+          w.position[0]=w.x;
+          w.position[1]=mix(leg.from[1],leg.to[1],clamp(along/leg.length,0,1));
+          w.position[2]=w.z;
+          continue;
+        }
+        w.yieldTo=undefined;
+      }
+
       // Evaluate all 13 candidate steering velocities and pick the cleanest collision-free path!
       let bestVx=gx*desiredSpeed,bestVz=gz*desiredSpeed;
+      let bestMinPedTtc=Infinity;
+      let focusOther:Walker|undefined;
+      let focusOtherDistSq=Infinity;
       if(nearPeds.length>0 || nearObs.length>0){
+        // Find closest oncoming/blocking person ahead so we can glance at them while passing
+        for(let k=0;k<nearPeds.length;k++){
+          const o=nearPeds[k];
+          if(o===w.pairPartner)continue;
+          const ox=o.x-w.x,oz=o.z-w.z;
+          const d2=ox*ox+oz*oz;
+          if(d2<3.2*3.2 && ox*gx+oz*gz>0.15 && d2<focusOtherDistSq){
+            focusOtherDistSq=d2;
+            focusOther=o;
+          }
+        }
         let bestCost=Infinity;
         for(let ci=0;ci<CANDIDATES.length;ci++){
           const [ang,spdMul,rightBonus]=CANDIDATES[ci];
@@ -515,7 +561,7 @@ export function capePedestrians(roads:readonly Road[],crossings:readonly Pedestr
           let minPedTtc=Infinity;
           for(let k=0;k<nearPeds.length;k++){
             const o=nearPeds[k];
-            const rad=o===w.pairPartner ? 0.58 : PAIR_AVOID_R;
+            const rad=o===w.pairPartner ? 0.48 : PAIR_AVOID_R;
             const ttc=rayCircleTTC(o.x-w.x,o.z-w.z,cvx-o.vx,cvz-o.vz,rad,TTC_HORIZON);
             if(ttc<minPedTtc)minPedTtc=ttc;
           }
@@ -527,7 +573,7 @@ export function capePedestrians(roads:readonly Road[],crossings:readonly Pedestr
           let minObsTtc=Infinity;
           for(let k=0;k<nearObs.length;k++){
             const o=nearObs[k];
-            const ttc=rayCircleTTC(o.x-w.x,o.z-w.z,cvx,cvz,o.r+PERSON_RADIUS+0.08,TTC_HORIZON);
+            const ttc=rayCircleTTC(o.x-w.x,o.z-w.z,cvx,cvz,o.r+PERSON_RADIUS+0.05,TTC_HORIZON);
             if(ttc<minObsTtc)minObsTtc=ttc;
           }
           if(minObsTtc<TTC_HORIZON){
@@ -538,7 +584,24 @@ export function capePedestrians(roads:readonly Road[],crossings:readonly Pedestr
             bestCost=cost;
             bestVx=cvx;
             bestVz=cvz;
+            bestMinPedTtc=minPedTtc;
           }
+        }
+        // Polite Courtesy Yielding: if even the best route still hits an oncoming pedestrian within 0.85 s
+        // in a tight pinch, the lower-priority person politely pauses ~0.75 s and lets the other pass cleanly!
+        if(bestMinPedTtc<0.85 && focusOther && focusOther.yieldTimer<=0){
+          const otherPriority=(focusOther.runner?2:0)+(focusOther.variant>w.variant?1:0);
+          const selfPriority=(w.runner?2:0)+(w.variant>focusOther.variant?1:0);
+          if(selfPriority<otherPriority){
+            w.yieldTimer=0.80;
+            w.yieldTo=focusOther;
+            w.lookTarget=[focusOther.x,focusOther.position[1]+1.55,focusOther.z];
+            bestVx=0;bestVz=0;
+          }
+        }
+        // While passing someone closely (< 2.8 m ahead), naturally look at them instead of staring at the sky/camera!
+        if(!w.lookTarget && focusOther && focusOtherDistSq<2.8*2.8){
+          w.lookTarget=[focusOther.x,focusOther.position[1]+1.55,focusOther.z];
         }
       }
 

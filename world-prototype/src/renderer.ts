@@ -2212,26 +2212,26 @@ export class WorldRenderer {
         pedObstacles.push({x:p.center[0],z:p.center[2],r:Math.max(0.85,Math.hypot(p.size[0],p.size[2])*0.58)});
       }
       for(const l of lamps){
-        if(!l.spillOnly)pedObstacles.push({x:l.base[0],z:l.base[2],r:0.42});
+        if(!l.spillOnly)pedObstacles.push({x:l.base[0],z:l.base[2],r:0.22});
       }
       for(const stop of region?.streetFixtures?.stops??[]){
-        // Exact 5.42 m x 1.78 m bus shelter footprint (radius 0.85 m leaves wide open sidewalk promenade behind shelter!)
+        // Exact 5.42 m x 1.78 m bus shelter footprint (radius 0.80 m leaves wide open sidewalk promenade behind shelter!)
         const sc=Math.cos(stop.yaw),ss=Math.sin(stop.yaw);
         for(const du of [-2.05,-0.70,0.70,2.05]){
-          pedObstacles.push({x:stop.origin[0]+sc*du,z:stop.origin[2]+ss*du,r:0.85});
+          pedObstacles.push({x:stop.origin[0]+sc*du,z:stop.origin[2]+ss*du,r:0.80});
         }
       }
       for(const sig of region?.streetFixtures?.signals??[]){
-        pedObstacles.push({x:sig.origin[0],z:sig.origin[2],r:0.42});
+        pedObstacles.push({x:sig.origin[0],z:sig.origin[2],r:0.24});
       }
       for(const crossing of region?.streetFixtures?.pedestrianCrossings??[]){
-        for(const end of crossing.ends)pedObstacles.push({x:end.origin[0],z:end.origin[2],r:0.40});
+        for(const end of crossing.ends)pedObstacles.push({x:end.origin[0],z:end.origin[2],r:0.20});
       }
       for(const sign of region?.streetFixtures?.signs??[]){
-        pedObstacles.push({x:sign.origin[0],z:sign.origin[2],r:0.38});
+        pedObstacles.push({x:sign.origin[0],z:sign.origin[2],r:0.18});
       }
       for(const [tx,tz] of region?.trees??[]){
-        pedObstacles.push({x:tx,z:tz,r:0.65});
+        pedObstacles.push({x:tx,z:tz,r:0.42});
       }
       this.capeTraffic?.setPedestrianObstacles(pedObstacles);
       // Start Humans API v3.0 immediately in parallel (non-blocking, same pattern as wildlife)
@@ -2486,9 +2486,9 @@ export class WorldRenderer {
     const avenuePlants=avenueActive?avenueCanopy(world.region,streetPlants):streetPlants;
     const cityPlants=cityActive?avenueRows(world.region,cityCanopy(world.region,avenuePlants),surfaces.gardens):avenuePlants;
     if(this.capeTraffic && pedObstacles.length){
-      // Also include all planted boulevard/sidewalk trees so pedestrians steer cleanly around every tree trunk!
+      // Also include all planted boulevard/sidewalk trees (real trunk radius ~0.44 m)
       for(const plant of cityPlants){
-        if(isTree(plant.kind))pedObstacles.push({x:plant.origin[0],z:plant.origin[2],r:0.68});
+        if(isTree(plant.kind))pedObstacles.push({x:plant.origin[0],z:plant.origin[2],r:0.44});
       }
       this.capeTraffic.setPedestrianObstacles(pedObstacles);
     }

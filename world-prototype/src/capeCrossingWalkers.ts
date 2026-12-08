@@ -19,6 +19,8 @@ export interface CapeWalker {
   actualSpeed?:number;
   /** True when this pedestrian is a jogger moving at running speed (~2.5-3.0 m/s). */
   runner?:boolean;
+  /** Optional world-space focus point (e.g. person being avoided or yielded to) for natural gaze. */
+  lookTarget?:V3;
 }
 
 const sidewalkRun=4.5,curbSetback=.8;
