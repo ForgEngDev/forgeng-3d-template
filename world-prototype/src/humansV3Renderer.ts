@@ -130,6 +130,8 @@ export interface HumansV3Controller {
     drivers: readonly VehicleDriverSample[],
   ): void;
   stats(): {characters: number; draws: number; triangles: number};
+  /** Static sidewalk positions occupied by conversing social pairs & waiting bus commuters for pedestrian avoidance. */
+  socialObstacles(): {x: number; z: number; r: number}[];
   destroy(): void;
 }
 
@@ -979,7 +981,7 @@ export async function createHumansV3Renderer(
 
   const engine = scene.getEngine() as ForgeEngineExt;
   const device = engine.getDevice();
-  const maxChars = qualityTier === "low" ? 44 : qualityTier === "medium" ? 84 : 136;
+  const maxChars = qualityTier === "low" ? 52 : qualityTier === "medium" ? 96 : 160;
   const maxDraws = maxChars * 10;
 
   const allocatedBuffers: GPUBuffer[] = [];
@@ -1754,11 +1756,12 @@ export async function createHumansV3Renderer(
   };
   binding.humans = {render: renderPass};
 
-  // Scratch candidate list for distance-prioritized slot allocation
+  // Scratch candidate lists for distance-prioritized slot allocation
   const maxPedDistSq = (qualityTier === "low" ? 72 : qualityTier === "medium" ? 95 : 125) ** 2;
   const maxBenchDistSq = (qualityTier === "low" ? 65 : 105) ** 2;
-  const maxDriverDistSq = (qualityTier === "low" ? 45 : 70) ** 2;
+  const maxDriverDistSq = (qualityTier === "low" ? 62 : qualityTier === "medium" ? 88 : 110) ** 2;
   const walkerCands: {w: CapeWalker; floor: number; d2: number}[] = [];
+  const driverCands: VehicleDriverSample[] = [];
 
   const controller: HumansV3Controller = {
     ready: true,
@@ -1807,12 +1810,20 @@ export async function createHumansV3Renderer(
       }
       walkerCands.sort((a, b) => a.d2 - b.d2);
 
-      // Reserve dedicated slots for drivers, bus stop commuters, benches & social pairs so every city layer is always alive!
-      const driverBudget = Math.min(24, Math.floor(maxChars * 0.18));
-      const busStopBudget = Math.min(18, Math.floor(maxChars * 0.14));
-      const benchBudget = Math.min(16, Math.floor(maxChars * 0.12));
-      const socialBudget = Math.min(16, Math.floor(maxChars * 0.12));
-      const walkerLimit = Math.max(20, maxChars - driverBudget - busStopBudget - benchBudget - socialBudget);
+      // Reserve dedicated slots for drivers (ALL vehicles island-wide!), bus commuters, benches & social pairs
+      const driverBudget = Math.min(48, Math.floor(maxChars * 0.32));
+      const busStopBudget = Math.min(18, Math.floor(maxChars * 0.12));
+      const benchBudget = Math.min(16, Math.floor(maxChars * 0.10));
+      const socialBudget = Math.min(16, Math.floor(maxChars * 0.10));
+      const walkerLimit = Math.max(24, maxChars - driverBudget - busStopBudget - benchBudget - socialBudget);
+
+      // 0) Sort ALL nearby vehicles (downtown + motorway + ring road + harbor buses) closest-first so EVERY visible car has a driver!
+      driverCands.length = 0;
+      for (let i = 0; i < drivers.length; i++) {
+        const drv = drivers[i];
+        if (drv.distSq <= maxDriverDistSq) driverCands.push(drv);
+      }
+      driverCands.sort((a, b) => a.distSq - b.distSq);
 
       for (let i = 0; i < walkerCands.length && activeCharCount < walkerLimit; i++) {
         const {w, floor, d2} = walkerCands[i];
@@ -1990,12 +2001,13 @@ export async function createHumansV3Renderer(
         }
       }
 
-      // 4) Vehicle Drivers, Bus Passengers & Live Bus Stop Boarding/Alighting
-      // Track currently dwelling buses so waiting shelter commuters can board/alight cleanly!
+      // 4) Vehicle Drivers, Bus Passengers & Live Bus Stop Boarding/Alighting (sorted closest-first across ENTIRE island!)
       const dwellingBuses: {id: number; matrix: Float32Array; doorPos: [number, number, number]; rearDoorPos: [number, number, number]; dwell: number}[] = [];
-      for (let i = 0; i < drivers.length && activeCharCount < maxChars; i++) {
-        const drv = drivers[i];
-        if (drv.distSq > maxDriverDistSq) continue;
+      const driverCharLimit = Math.max(driverBudget + 16, maxChars - activeCharCount - busStopBudget);
+      let driverCharsUsed = 0;
+      for (let i = 0; i < driverCands.length && activeCharCount < maxChars && driverCharsUsed < driverCharLimit; i++) {
+        const drv = driverCands[i];
+        const beforeChars = activeCharCount;
         const rig = getRig(drv.kind, "driver");
         let actor = driverActors.get(drv.id);
         if (!actor) {
@@ -2126,14 +2138,15 @@ export async function createHumansV3Renderer(
         } else if (actor.passengerCtrl && actor.passengerStyle && activeCharCount < maxChars) {
           const pRig = getRig(drv.kind, "front_right");
           const [rawPx, , pz] = pRig.seatOriginInVozila;
-          const px = rawPx + ((drv.kind === "van" || drv.kind === "ambulance") ? 0.10 : 0);
-          const py = (pRig.seatHeightOffsetY || 0) + ((drv.kind === "van" || drv.kind === "ambulance") ? 0.14 : 0);
+          const px = rawPx + seatAdjustX;
+          const py = (pRig.seatHeightOffsetY || 0) + seatAdjustY;
           makeVehicleSeatTransformInto(charMatScratch, 0, drv.matrix, px, py, pz);
           const pWorld: readonly [number, number, number] = [charMatScratch[12], charMatScratch[13], charMatScratch[14]];
           pushCharacter(actor.passengerStyle, actor.passengerCtrl, dt, pWorld, charYaw, charMatScratch, 0, {
             skipLowerLegs: true,
           });
         }
+        driverCharsUsed += activeCharCount - beforeChars;
       }
 
       // 5) Bus Shelter Commuters — Waiting, Boarding Stopped Buses, and Alighting!
@@ -2276,6 +2289,21 @@ export async function createHumansV3Renderer(
     },
     stats() {
       return {characters: activeCharCount, draws: activeDrawCount, triangles: Math.round(activeTriangles)};
+    },
+    socialObstacles() {
+      const obs: {x: number; z: number; r: number}[] = [];
+      for (let i = 0; i < socialPairs.length; i++) {
+        const sp = socialPairs[i];
+        // Both conversing people + center gap so pedestrians walk around the conversation instead of between them!
+        obs.push({x: sp.aPos[0], z: sp.aPos[2], r: 0.42});
+        obs.push({x: sp.bPos[0], z: sp.bPos[2], r: 0.42});
+        obs.push({x: (sp.aPos[0] + sp.bPos[0]) * 0.5, z: (sp.aPos[2] + sp.bPos[2]) * 0.5, r: 0.45});
+      }
+      for (let i = 0; i < busCommuters.length; i++) {
+        const bc = busCommuters[i];
+        if (!bc.seated) obs.push({x: bc.waitPos[0], z: bc.waitPos[2], r: 0.36});
+      }
+      return obs;
     },
     destroy() {
       disposed = true;

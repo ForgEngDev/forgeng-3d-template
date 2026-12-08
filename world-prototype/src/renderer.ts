@@ -199,6 +199,17 @@ export class WorldRenderer {
   private humansV3?:HumansV3Controller;
   private driverSamples:VehicleDriverSample[]=[];
   private driverPool:VehicleDriverSample[]=[];
+  private driverMatrixPool:Float32Array[]=[];
+  private pushDriverSample(id:number,kind:VehicleKind,pose:Float32Array,curvature:number,distSq:number,dwell?:number){
+    const idx=this.driverSamples.length;
+    let mat=this.driverMatrixPool[idx];
+    if(!mat){mat=new Float32Array(16);this.driverMatrixPool[idx]=mat;}
+    mat.set(pose);
+    let sample=this.driverPool[idx];
+    if(!sample){sample={id,kind,matrix:mat,curvature,distSq,dwell};this.driverPool[idx]=sample;}
+    else{sample.id=id;sample.kind=kind;sample.matrix=mat;sample.curvature=curvature;sample.distSq=distSq;sample.dwell=dwell;}
+    this.driverSamples.push(sample);
+  }
   lamps:StreetLamp[]=[];
   streetLifeColliders:BuildingPart[]=[];
   motorwayTraffic?:MotorwayTraffic;
@@ -372,20 +383,21 @@ export class WorldRenderer {
         this.updateShipping?.(seconds);
       }
     }
-    if(this.layers.roads)this.updateBus?.(now/1000);
     const trafficTime=now/1000;
     this.urbanOccluder?.update(eye);
     const occ=this.urbanOccluder?.active?this.urbanOccluder.isOccluded:undefined;
     this.hotelLamp?.update(eye,this.time==="day",this.layers.buildings);
+    this.eyeScratch[0]=eye[0];this.eyeScratch[1]=eye[1];this.eyeScratch[2]=eye[2];
     if(this.layers.roads){
+      this.driverSamples.length=0;
+      this.updateBus?.(trafficTime);
       this.updateCapeTraffic?.(trafficTime,eye,target,walking&&!drivingPosition,outsideSphere,occ);
+      this.updateMotorwayTraffic?.(eye,outsideSphere,rider,showRider,occ);
       this.updateHumansV3?.(trafficTime,eye,target,walking&&!drivingPosition,outsideSphere,occ);
     }
-    if(this.layers.roads)this.updateMotorwayTraffic?.(eye,outsideSphere,rider,showRider,occ);
     if(this.wildlife&&this.layers.vegetation){
       const wDt=this.lastWildlifeTime>0?Math.min(.05,Math.max(0,trafficTime-this.lastWildlifeTime)):.016;
       this.lastWildlifeTime=trafficTime;
-      this.eyeScratch[0]=eye[0];this.eyeScratch[1]=eye[1];this.eyeScratch[2]=eye[2];
       this.wildlife.update(trafficTime,wDt,this.eyeScratch,outsideSphere);
     }
     if(this.gatherReflections && this.facadeProbe){
@@ -1040,6 +1052,8 @@ export class WorldRenderer {
         const motorwayPoseScratch=new Float32Array(16);
         const motorwayRangeBase=this.quality.motorwayTrafficMax;
         const motorwayRangeRetained=motorwayRangeBase+100;
+        const motorwayIdMap=new WeakMap<MotorwayVehicle,number>();
+        let nextMotorwayDriverId=50000;
         this.updateMotorwayTraffic=(eye,outside,rider,showRider,occ)=>{
           visible.length=0;
           let visCount=0;
@@ -1061,10 +1075,12 @@ export class WorldRenderer {
           const now=performance.now()/1000;
           for(const s of streams.values())s.slot=0;
           for(const f of farByKind.values())f.slot=0;
+          const motorwayDriverRangeSq=110**2;
           const place=(s:MotorwayBatch,car:MotorwayVehicle,distance:number,paint:readonly number[],direction:TurnSignal|undefined)=>{
             const pose=motorway.matrix(car,s.part,motorwayPoseScratch);
+            const motion=distance<=motorwayDriverRangeSq?motorway.wheelMotion(car,s.part):undefined;
             if(distance<=nearDistSq&&s.slot<nearCapacity){
-              const slot=s.slot++,motion=motorway.wheelMotion(car,s.part);
+              const slot=s.slot++;
               this.gatherReflections?.vehicle(pose,s.batch.asset,paint);
               if(s.owners[slot]===car){
                 vehicles.setInstancePose(s.batch,slot,pose,undefined,motion,slot);
@@ -1082,6 +1098,13 @@ export class WorldRenderer {
                 vehicles.writeDynamicSlot(s.far.batch,slot,pose,paint,undefined,car.braking,direction);
                 s.far.owners[slot]=car;
               }
+            }
+            // Give EVERY motorway / ring-road / outside-city vehicle (except trailers!) a live Humans v3.0 driver!
+            if(this.humansV3?.ready && s.part!=="trailer" && distance<=motorwayDriverRangeSq){
+              let mid=motorwayIdMap.get(car);
+              if(mid===undefined){mid=nextMotorwayDriverId++;motorwayIdMap.set(car,mid);}
+              const kind=s.batch.asset.kind;
+              this.pushDriverSample(mid,kind,pose,motion?.curvature??0,distance);
             }
           };
           for(const {car,distance} of visible){
@@ -1129,7 +1152,6 @@ export class WorldRenderer {
           if(!this.humansV3?.ready)return;
           if(!this.updateCapeTraffic){
             traffic.tick(now,onFoot?eye:undefined,onFoot?target:undefined);
-            this.driverSamples.length=0;
           }
           v3WalkersShared.length=0;
           const atHotel=!!hotel&&Math.hypot(eye[0]-hotel.site.origin[0],eye[2]-hotel.site.origin[2])<415;
@@ -1283,8 +1305,6 @@ export class WorldRenderer {
           let legacyClearedForV3=false;
           this.updateCapeTraffic=(now,eye,target,onFoot,outside,occ)=>{
             traffic.tick(now,onFoot?eye:undefined,onFoot?target:undefined);
-            this.driverSamples.length=0;
-            let driverCount=0;
             const atHotel=!!hotel&&Math.hypot(eye[0]-hotel.site.origin[0],eye[2]-hotel.site.origin[2])<415;
             if(atHotel&&hotel){
               hotel.step(this.hotelTourSeconds??now);taxi?.update(hotel.taxiPose,hotel.motion);
@@ -1363,12 +1383,8 @@ export class WorldRenderer {
                     vehicles.writeDynamicSlot(group,slot,pose,paints[i],motion,car.braking,direction,slot);
                     nearOwners[slot]=car;
                   }
-                  if(useV3){
-                    let sample=this.driverPool[driverCount];
-                    const driverId=sIdx*1000+i;
-                    if(!sample){sample={id:driverId,kind:s.kind,matrix:pose,curvature:motion.curvature,distSq,dwell:car.dwell};this.driverPool[driverCount]=sample;}
-                    else{sample.id=driverId;sample.kind=s.kind;sample.matrix=pose;sample.curvature=motion.curvature;sample.distSq=distSq;sample.dwell=car.dwell;}
-                    this.driverSamples[driverCount++]=sample;
+                  if(useV3&&distSq<=110**2){
+                    this.pushDriverSample(sIdx*1000+i,s.kind,pose,motion.curvature,distSq,car.dwell);
                   }
                 }else{
                   const slot=far.slot++;
@@ -1379,12 +1395,14 @@ export class WorldRenderer {
                     vehicles.writeDynamicSlot(far.batch,slot,pose,paints[i],undefined,car.braking,direction);
                     far.owners[slot]=car;
                   }
+                  if(useV3&&distSq<=110**2){
+                    this.pushDriverSample(sIdx*1000+i,s.kind,pose,0,distSq,car.dwell);
+                  }
                 }
               }
               resizeVehicleBatch(group,nearSlot,nearSlot);
             }
             for(const f of cityFarByKind.values())resizeVehicleBatch(f.batch,f.slot);
-            this.driverSamples.length=driverCount;
           };
           this.headlampSources.push((eye,outside,out)=>{
             const maxDistSq=vehicleBeamVisibilityDistance**2;
@@ -1433,6 +1451,14 @@ export class WorldRenderer {
                 const earlier=(previous-bus.position(time-.2)+bus.length)%bus.length;
                 const braking=recent<.012||earlier-recent>.0065;
                 vehicles.setTrafficLamps(fleet,i,braking,signals.visible(service,bus.turnSignal(d),now));
+                if(this.humansV3?.ready){
+                  const m=busPoses[i];
+                  const dx=m[12]-this.eyeScratch[0],dy=m[13]-this.eyeScratch[1],dz=m[14]-this.eyeScratch[2];
+                  const d2=dx*dx+dy*dy+dz*dz;
+                  if(d2<=110**2){
+                    this.pushDriverSample(80000+i,"bus",m,bus.curvature(d),d2,recent<.005?5.0:0);
+                  }
+                }
               });
             };
             this.headlampSources.push((eye,outside,out)=>{
@@ -2244,6 +2270,12 @@ export class WorldRenderer {
             ctrl.setSolar(this.waterSolar);
             ctrl.setWind(this.windStrength);
             ctrl.setVisible(this.layers.roads);
+            // Register conversing social pairs & standing bus commuters as sidewalk obstacles so walkers go around them!
+            const socialObs=ctrl.socialObstacles();
+            if(socialObs.length&&this.capeTraffic){
+              for(const o of socialObs)pedObstacles.push(o);
+              this.capeTraffic.setPedestrianObstacles(pedObstacles);
+            }
           }else{
             this.humansV3Failed=true;
             ctrl?.destroy();
@@ -2911,7 +2943,7 @@ export class WorldRenderer {
     this.wildlife?.destroy();this.wildlife=undefined;this.lastWildlifeTime=0;
     this.capeTraffic=undefined;
     this.humansV3?.destroy();this.humansV3=undefined;
-    this.driverSamples.length=0;this.driverPool.length=0;
+    this.driverSamples.length=0;this.driverPool.length=0;this.driverMatrixPool.length=0;
     this.updateMotorwayTraffic=undefined;
     this.motorwayTraffic=undefined;
     this.onMotorwayReady=undefined;

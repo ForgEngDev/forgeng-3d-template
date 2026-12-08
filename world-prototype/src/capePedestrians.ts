@@ -45,6 +45,11 @@ type Walker = CapeWalker & {
   waitSpotX:number;
   waitSpotZ:number;
   hasWaitSpot:boolean;
+  waitSeekTimer:number;
+  /** Decisive anti-oscillation detour state when walking around a waiting cluster or pole. */
+  stuckTimer:number;
+  detourTimer:number;
+  detourDir:number;
   /** Companion walker walking side-by-side (optional). */
   pairPartner?:Walker;
   pairSide?:number;
@@ -164,7 +169,9 @@ export function capePedestrians(roads:readonly Road[],crossings:readonly Pedestr
           // Right-hand perpendicular in XZ (Y-up): (-fz, +fx) points right when facing (fx, fz)
           const rx=-fz,rz=fx;
           loop.length+=segLen;
-          loop.legs.push({from,to,length:segLen,end:loop.length,fx,fz,rx,rz,halfWidth:crossing?1.35:halfWidth,crossing});
+          // Give short corner/approach legs generous lateral room so walkers can smoothly bypass waiting crosswalk crowds
+          const effHalf=crossing?1.35:(segLen<10?Math.max(halfWidth,2.25):halfWidth);
+          loop.legs.push({from,to,length:segLen,end:loop.length,fx,fz,rx,rz,halfWidth:effHalf,crossing});
         }
       };
       if(first===last){
@@ -226,7 +233,7 @@ export function capePedestrians(roads:readonly Road[],crossings:readonly Pedestr
         position:[x,y,z],heading:Math.atan2(leg.fx,leg.fz),gait:0,
         speed:spd,variant:seedOf(seed,"civilian "+idx),
         walkMetres:rng()*1.65,moving:true,actualSpeed:spd,runner:run,
-        goalLat:lat,waitSpotX:x,waitSpotZ:z,hasWaitSpot:false,yieldTimer:0,smoothSpeed:spd,
+        goalLat:lat,waitSpotX:x,waitSpotZ:z,hasWaitSpot:false,waitSeekTimer:0,stuckTimer:0,detourTimer:0,detourDir:0,yieldTimer:0,smoothSpeed:spd,
       };
     };
     const lat1=isPair?clamp(goalLat-0.44,-leg.halfWidth+0.1,leg.halfWidth-0.9):goalLat;
@@ -366,23 +373,37 @@ export function capePedestrians(roads:readonly Road[],crossings:readonly Pedestr
       if(leg.crossing){
         w.stage="crossing";
         w.hasWaitSpot=false;
-      }else if(nextIsRed && along>=leg.length-3.2){
-        // Approaching a red crosswalk: claim an unoccupied waiting spot in the wide curb area!
+        w.waitSeekTimer=0;
+      }else if(nextIsRed && along>=leg.length-3.8){
+        // Approaching a red crosswalk: stop cleanly at the FIRST free spot (never spin trying to force into a full curb!)
         w.stage="waiting";
         w.crossing=next.crossing!;
         waiting.add(next.crossing!.junction);
         if(!w.hasWaitSpot){
-          // Search a 4x5 grid of waiting slots along the curb landing for a free spot
-          let bestX=leg.to[0]+leg.rx*clamp(lat,-1.5,1.5)-leg.fx*0.6;
-          let bestZ=leg.to[2]+leg.rz*clamp(lat,-1.5,1.5)-leg.fz*0.6;
-          let bestScore=Infinity;
+          let bestX=w.x,bestZ=w.z,bestScore=Infinity;
           const pcx=Math.floor(leg.to[0]/PED_CELL),pcz=Math.floor(leg.to[2]/PED_CELL);
-          for(let row=0;row<4;row++){
-            const depth=0.55+row*0.62;
-            for(let col=-2;col<=2;col++){
-              const cLat=clamp(col*0.68,-leg.halfWidth*0.90,leg.halfWidth*0.90);
+          const ocx=Math.floor(leg.to[0]/OBS_CELL),ocz=Math.floor(leg.to[2]/OBS_CELL);
+          for(let row=0;row<5;row++){
+            const depth=0.45+row*0.64;
+            for(let col=-3;col<=3;col++){
+              const cLat=clamp(col*0.62,-leg.halfWidth*0.92,leg.halfWidth*0.92);
               const sx=leg.to[0]-leg.fx*depth+leg.rx*cLat;
               const sz=leg.to[2]-leg.fz*depth+leg.rz*cLat;
+              let blocked=false;
+              // Reject any waiting slot overlapping a lamp/signal pole or bench/shelter!
+              if(obsGrid.size>0){
+                for(let dz=-1;dz<=1&&!blocked;dz++){
+                  for(let dx=-1;dx<=1&&!blocked;dx++){
+                    const ol=obsGrid.get(cellHash(ocx+dx,ocz+dz));
+                    if(!ol)continue;
+                    for(let k=0;k<ol.length;k++){
+                      const o=ol[k],ddx=o.x-sx,ddz=o.z-sz,mr=o.r+PERSON_RADIUS+0.20;
+                      if(ddx*ddx+ddz*ddz<mr*mr){blocked=true;break;}
+                    }
+                  }
+                }
+              }
+              if(blocked)continue;
               let occ=false;
               for(let dz=-1;dz<=1&&!occ;dz++){
                 for(let dx=-1;dx<=1&&!occ;dx++){
@@ -392,26 +413,29 @@ export function capePedestrians(roads:readonly Road[],crossings:readonly Pedestr
                     const o=b[k];
                     if(o===w)continue;
                     const ddx=o.x-sx,ddz=o.z-sz;
-                    if(ddx*ddx+ddz*ddz<0.85*0.85){occ=true;break;}
+                    if(ddx*ddx+ddz*ddz<0.74*0.74){occ=true;break;}
                   }
                 }
               }
-              const score=(occ?100:0)+Math.hypot(sx-w.x,sz-w.z)+depth*0.35;
+              const score=(occ?80:0)+Math.hypot(sx-w.x,sz-w.z)+depth*0.30;
               if(score<bestScore){bestScore=score;bestX=sx;bestZ=sz;}
             }
           }
-          w.waitSpotX=bestX;w.waitSpotZ=bestZ;w.hasWaitSpot=true;
+          w.waitSpotX=bestX;w.waitSpotZ=bestZ;w.hasWaitSpot=true;w.waitSeekTimer=0;
         }
+        w.waitSeekTimer+=dt;
         const dxW=w.waitSpotX-w.x,dzW=w.waitSpotZ-w.z;
         const distW=Math.hypot(dxW,dzW);
-        if(distW<0.28){
-          // Arrived cleanly at waiting spot — stand still and face the crosswalk!
-          w.vx*=Math.max(0,1-dt*10);
-          w.vz*=Math.max(0,1-dt*10);
+        // Settle immediately once close OR after 1.1 s seeking in the waiting zone (ZERO spinning at red lights!)
+        if(distW<0.42 || (w.waitSeekTimer>1.1 && along>=leg.length-4.2)){
+          w.waitSpotX=w.x;w.waitSpotZ=w.z;
+          w.vx*=Math.max(0,1-dt*12);
+          w.vz*=Math.max(0,1-dt*12);
           w.x+=w.vx*dt;w.z+=w.vz*dt;
-          w.smoothSpeed=mix(w.smoothSpeed,0,Math.min(1,dt*10));
+          w.smoothSpeed=mix(w.smoothSpeed,0,Math.min(1,dt*12));
           w.actualSpeed=w.smoothSpeed;
           w.moving=false;
+          w.lookTarget=undefined;
           const waitHead=Math.atan2(next.fx,next.fz);
           const turn=Math.atan2(Math.sin(waitHead-w.heading),Math.cos(waitHead-w.heading));
           w.heading+=clamp(turn,-dt*6.5,dt*6.5);
@@ -420,20 +444,23 @@ export function capePedestrians(roads:readonly Road[],crossings:readonly Pedestr
           w.position[2]=w.z;
           continue;
         }
-        // Still walking gently to the open waiting spot
       }else{
         w.hasWaitSpot=false;
+        w.waitSeekTimer=0;
         if(w.stage==="waiting")w.stage="approach";
       }
 
       // Compute lookahead carrot goal (4.2 m ahead along corridor at preferred lane, OR waiting spot!)
+      if(w.detourTimer>0)w.detourTimer=Math.max(0,w.detourTimer-dt);
       let goalX:number,goalZ:number,desiredSpeed=w.speed;
       if(w.stage==="waiting" && w.hasWaitSpot){
         goalX=w.waitSpotX;goalZ=w.waitSpotZ;
         desiredSpeed=Math.min(w.speed,Math.hypot(goalX-w.x,goalZ-w.z)*1.6);
       }else{
-        let targetLat=clamp(w.goalLat,-leg.halfWidth*0.90,leg.halfWidth*0.90);
-        if(w.pairPartner && w.pairPartner.leg===w.leg){
+        let targetLat=w.detourTimer>0
+          ? clamp(lat+w.detourDir*1.55,-leg.halfWidth*0.92,leg.halfWidth*0.92)
+          : clamp(w.goalLat,-leg.halfWidth*0.90,leg.halfWidth*0.90);
+        if(w.detourTimer<=0 && w.pairPartner && w.pairPartner.leg===w.leg){
           const pLat=(w.pairPartner.x-leg.from[0])*leg.rx+(w.pairPartner.z-leg.from[2])*leg.rz;
           targetLat=clamp(pLat+(w.pairSide??1)*0.86,-leg.halfWidth*0.90,leg.halfWidth*0.90);
         }
@@ -640,10 +667,39 @@ export function capePedestrians(roads:readonly Road[],crossings:readonly Pedestr
       w.moving=w.smoothSpeed>0.18;
       w.gait=w.walkMetres*2*Math.PI/1.65;
 
-      if(stepDist>0.01){
+      // Decisive Stuck-Breaker: if a moving walker gets bogged down (<0.28 m/s for 0.45 s) next to a pole or waiting crowd,
+      // pick the side with the MOST open space and commit to a crisp 1.5 s wide detour around the entire obstacle cluster!
+      if(w.stage!=="waiting"){
+        if(w.smoothSpeed<0.28){
+          w.stuckTimer+=dt;
+          if(w.stuckTimer>0.45){
+            w.stuckTimer=0;
+            // Measure open space on right (+leg.rx) vs left (-leg.rx)
+            let rightBlock=Math.max(0,lat+1.4-leg.halfWidth)*4;
+            let leftBlock=Math.max(0,-lat+1.4-leg.halfWidth)*4;
+            for(let k=0;k<nearPeds.length;k++){
+              const o=nearPeds[k];
+              const lOff=(o.x-w.x)*leg.rx+(o.z-w.z)*leg.rz;
+              if(lOff>0)rightBlock+=1.5;else leftBlock+=1.5;
+            }
+            for(let k=0;k<nearObs.length;k++){
+              const o=nearObs[k];
+              const lOff=(o.x-w.x)*leg.rx+(o.z-w.z)*leg.rz;
+              if(lOff>0)rightBlock+=2.0;else leftBlock+=2.0;
+            }
+            w.detourDir=rightBlock<=leftBlock?1:-1;
+            w.detourTimer=1.55;
+            w.goalLat=clamp(lat+w.detourDir*1.45,-leg.halfWidth*0.90,leg.halfWidth*0.90);
+          }
+        }else{
+          w.stuckTimer=Math.max(0,w.stuckTimer-dt*2);
+        }
+      }
+
+      if(stepDist>0.015){
         const targetHead=Math.atan2(stepX,stepZ);
         const turn=Math.atan2(Math.sin(targetHead-w.heading),Math.cos(targetHead-w.heading));
-        w.heading+=clamp(turn,-dt*7.0,dt*7.0);
+        w.heading+=clamp(turn,-dt*6.5,dt*6.5);
       }
 
       if(w.stage==="crossing")occupied.add(w.crossing.junction);
