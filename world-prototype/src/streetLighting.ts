@@ -372,7 +372,18 @@ export class StreetLightPool {
   private active = false;
   private scene:Scene;
   private lamps:StreetLamp[];
-  constructor(scene:Scene,lamps:StreetLamp[]) {this.scene=scene;this.lamps=lamps;}
+  private maxSpots:number;
+  private maxCanopy:number;
+  private maxDist:number;
+  private candidates:{lamp:StreetLamp;dist:number;score:number}[]=[];
+  private near:{lamp:StreetLamp;dist:number}[]=[];
+  private canopyTargets:{lamp:StreetLamp;dist:number}[]=[];
+  constructor(scene:Scene,lamps:StreetLamp[],limits?:{maxSpots?:number;maxCanopy?:number;maxDist?:number}) {
+    this.scene=scene;this.lamps=lamps;
+    this.maxSpots=limits?.maxSpots??10;
+    this.maxCanopy=limits?.maxCanopy??3;
+    this.maxDist=limits?.maxDist??135;
+  }
   update(eye:ArrayLike<number>,active:boolean,target?:ArrayLike<number>) {
     let fx=0,fz=0;
     if(target){
@@ -383,19 +394,20 @@ export class StreetLightPool {
     const turned=fx*this.lastFwd[0]+fz*this.lastFwd[1]<0.96;
     if (active === this.active && (!active || (!moved && !turned))) return;
     this.active=active;
-    this.lastEye=[eye[0],eye[1],eye[2]];
-    this.lastFwd=[fx,fz];
+    this.lastEye[0]=eye[0];this.lastEye[1]=eye[1];this.lastEye[2]=eye[2];
+    this.lastFwd[0]=fx;this.lastFwd[1]=fz;
     if (!active) {
       for (const light of this.lights) light.setEnabled(false);
       for (const light of this.canopyLights) light.setEnabled(false);
       return;
     }
-    const maxDist=135,fadeStart=85;
-    const candidates:{lamp:StreetLamp;dist:number;score:number}[]=[];
+    const maxDist=this.maxDist,fadeStart=Math.max(50,maxDist-50),maxDistSq=maxDist*maxDist;
+    const candidates=this.candidates;
+    candidates.length=0;
     for(const lamp of this.lamps){
       const dx=lamp.head[0]-eye[0],dz=lamp.head[2]-eye[2];
       const d2=dx*dx+dz*dz;
-      if(d2>=maxDist*maxDist || Math.abs(eye[1]-lamp.head[1])>=65)continue;
+      if(d2>=maxDistSq || Math.abs(eye[1]-lamp.head[1])>=65)continue;
       const dist=Math.sqrt(d2);
       const dot=(fx||fz)?(dx*fx+dz*fz)/Math.max(1,dist):1;
       // Strongly prefer lamps ahead down the street so dynamic pools stretch far down the boulevard
@@ -404,15 +416,23 @@ export class StreetLightPool {
       candidates.push({lamp,dist,score});
     }
     candidates.sort((a,b)=>a.score-b.score);
-    // Spread 10 dynamic spotlights across ~125 m ahead (12 m min spacing) with smooth distance fade
+    // Spread dynamic spotlights ahead (12 m min spacing) with smooth distance fade
     // so they blend seamlessly into the baked infinite-distance streetSpill lightmap.
-    const near:{lamp:StreetLamp;dist:number}[]=[];
-    for(const item of candidates){
-      if(near.some(p=>(p.lamp.head[0]-item.lamp.head[0])**2+(p.lamp.head[2]-item.lamp.head[2])**2<12**2))continue;
+    const near=this.near;
+    near.length=0;
+    for(let c=0;c<candidates.length;c++){
+      const item=candidates[c];
+      let tooClose=false;
+      for(let k=0;k<near.length;k++){
+        const dx=near[k].lamp.head[0]-item.lamp.head[0],dz=near[k].lamp.head[2]-item.lamp.head[2];
+        if(dx*dx+dz*dz<144){tooClose=true;break;}
+      }
+      if(tooClose)continue;
       near.push(item);
-      if(near.length>=10)break;
+      if(near.length>=this.maxSpots)break;
     }
-    near.forEach(({lamp:{head,style},dist},i)=>{
+    for(let i=0;i<near.length;i++){
+      const {lamp:{head,style},dist}=near[i];
       let light=this.lights[i];
       if (!light) {
         light=this.scene.add.spotLight({position:head,direction:[0,-1,0],color:[1,0.84,0.62],intensity:4.2,
@@ -429,18 +449,26 @@ export class StreetLightPool {
       if(light.setIntensity)light.setIntensity(intensity);else light.intensity=intensity;
       if(light.setRange)light.setRange(range);else light.range=range;
       light.setPosition(...head); light.setEnabled(intensity>0.05);
-    });
+    }
     for (let i=near.length;i<this.lights.length;i++) this.lights[i].setEnabled(false);
 
-    // 3 soft warm omnidirectional bounce lights spread along the boulevard at canopy height
+    // Soft warm omnidirectional bounce lights spread along the boulevard at canopy height
     // to gently enrich nearby palms/facades without creating a brightness cliff at mid-distance.
-    const canopyTargets:{lamp:StreetLamp;dist:number}[]=[];
-    for(const item of near){
-      if(canopyTargets.some(p=>(p.lamp.head[0]-item.lamp.head[0])**2+(p.lamp.head[2]-item.lamp.head[2])**2<26**2))continue;
+    const canopyTargets=this.canopyTargets;
+    canopyTargets.length=0;
+    for(let k=0;k<near.length;k++){
+      const item=near[k];
+      let tooClose=false;
+      for(let m=0;m<canopyTargets.length;m++){
+        const dx=canopyTargets[m].lamp.head[0]-item.lamp.head[0],dz=canopyTargets[m].lamp.head[2]-item.lamp.head[2];
+        if(dx*dx+dz*dz<676){tooClose=true;break;}
+      }
+      if(tooClose)continue;
       canopyTargets.push(item);
-      if(canopyTargets.length>=3)break;
+      if(canopyTargets.length>=this.maxCanopy)break;
     }
-    canopyTargets.forEach(({lamp:{base},dist},i)=>{
+    for(let i=0;i<canopyTargets.length;i++){
+      const {lamp:{base},dist}=canopyTargets[i];
       let light=this.canopyLights[i];
       if(!light){
         light=this.scene.add.pointLight({position:[base[0],base[1]+8.5,base[2]],color:[1.0,0.82,0.58],intensity:3.2,range:34}) as CanopyBounce;
@@ -453,7 +481,7 @@ export class StreetLightPool {
       if(light.setIntensity)light.setIntensity(intensity);else light.intensity=intensity;
       light.setPosition(base[0],base[1]+8.5,base[2]);
       light.setEnabled(intensity>0.05);
-    });
+    }
     for(let i=canopyTargets.length;i<this.canopyLights.length;i++)this.canopyLights[i].setEnabled(false);
   }
   destroy() {

@@ -1,5 +1,6 @@
 import {StreetVisibility} from "./streetVisibility.ts";
 import {UrbanOccluder} from "./urbanOcclusion.ts";
+import {resolveQualityProfile,type QualityProfile} from "./qualityProfile.ts";
 import {cascadeInstanceRanges} from "./cascadeInstances.ts";
 import {TurnSignalBlink,type TurnSignal} from "./turnSignals.ts";
 import {isSignPanel} from "./motorwaySign.ts";
@@ -186,15 +187,17 @@ export class WorldRenderer {
   trackTanker?: (seconds:number)=>V3;
   updateCivicLifts?: (travel:CivicLiftTravel)=>void;
   private updateBus?: (seconds:number)=>void;
-  private updateCapeTraffic?: (seconds:number,eye:ArrayLike<number>,target:ArrayLike<number>,onFoot:boolean,outside:OutsideSphere)=>void;
+  private updateCapeTraffic?: (seconds:number,eye:ArrayLike<number>,target:ArrayLike<number>,onFoot:boolean,outside:OutsideSphere,occluded?:(x:number,topY:number,z:number,radius:number)=>boolean)=>void;
   private wildlife?: WildlifeController;
   private lastWildlifeTime = 0;
+  private lastShippingTime = -Infinity;
+  private eyeScratch:V3 = [0,0,0];
   private capeTraffic?:ReturnType<typeof capeTrafficService>;
   lamps:StreetLamp[]=[];
   streetLifeColliders:BuildingPart[]=[];
   motorwayTraffic?:MotorwayTraffic;
   onMotorwayReady?:(motorway:MotorwayTraffic)=>void;
-  private updateMotorwayTraffic?: (eye:ArrayLike<number>,outside:OutsideSphere,rider?:MotorwayVehicle,showRider?:boolean)=>void;
+  private updateMotorwayTraffic?: (eye:ArrayLike<number>,outside:OutsideSphere,rider?:MotorwayVehicle,showRider?:boolean,occluded?:(x:number,topY:number,z:number,radius:number)=>boolean)=>void;
   private updateAircraft?: (seconds:number)=>void;
   passengerFlight?: (seconds:number)=>PassengerFlightStatus;
   trackHelicopter?: (seconds:number)=>AirPose;
@@ -207,13 +210,17 @@ export class WorldRenderer {
   private vehicleMaterials?:ReturnType<typeof createVehicleMaterials>;
   private vehicles?:ObalaVehicleAdapter;
   private headlampSources:((eye:ArrayLike<number>,outside:OutsideSphere,out:HeadlampCandidate[],rider?:MotorwayVehicle)=>void)[]=[];
+  private headlampScratch:HeadlampCandidate[]=[];
   private palmLamp?:{update(eye:ArrayLike<number>,enabled:boolean):void;destroy():void};
   private curtainAtlases=new Map<string,ReturnType<typeof curtainAtlas>>();
   private signTextures:GPUTexture[]=[];
   private adSignMaterials:{setEmissive(n:number):void}[]=[];
   private videoScreens?:CityVideoScreens;
   private spillMaps:GPUTexture[]=[];
-  constructor(private readonly waterfrontFinish=true,private season:Season="summer"){}
+  readonly quality:QualityProfile;
+  constructor(private readonly waterfrontFinish=true,private season:Season="summer",quality:QualityProfile=resolveQualityProfile()){
+    this.quality=quality;
+  }
   private staging=true;
   private deferredTasks:{priority:number;run:() => Promise<void>}[]=[];
   private deferredStarted=false;
@@ -351,51 +358,59 @@ export class WorldRenderer {
     if(this.reflectedFerry)this.reflectedFerry.enabled=this.layers.roads&&(this.ferryReplay?.enabled??true);
     this.water?.setReplaySeconds(this.ferryReplay?.seconds);
     if(this.layers.roads){
-      const seconds=performance.now()/1000;
+      const seconds=now/1000;
       this.updateFerry?.(this.ferryReplay?.seconds??seconds);
-      this.updateShipping?.(seconds);
+      if(seconds-this.lastShippingTime>=.066){
+        this.lastShippingTime=seconds;
+        this.updateShipping?.(seconds);
+      }
     }
-    if(this.layers.roads)this.updateBus?.(performance.now()/1000);
+    if(this.layers.roads)this.updateBus?.(now/1000);
     const trafficTime=now/1000;
+    this.urbanOccluder?.update(eye);
+    const occ=this.urbanOccluder?.active?this.urbanOccluder.isOccluded:undefined;
     this.hotelLamp?.update(eye,this.time==="day",this.layers.buildings);
-    if(this.layers.roads)this.updateCapeTraffic?.(trafficTime,eye,target,walking&&!drivingPosition,outsideSphere);
-    if(this.layers.roads)this.updateMotorwayTraffic?.(eye,outsideSphere,rider,showRider);
+    if(this.layers.roads)this.updateCapeTraffic?.(trafficTime,eye,target,walking&&!drivingPosition,outsideSphere,occ);
+    if(this.layers.roads)this.updateMotorwayTraffic?.(eye,outsideSphere,rider,showRider,occ);
     if(this.wildlife&&this.layers.vegetation){
       const wDt=this.lastWildlifeTime>0?Math.min(.05,Math.max(0,trafficTime-this.lastWildlifeTime)):.016;
       this.lastWildlifeTime=trafficTime;
-      this.wildlife.update(trafficTime,wDt,[eye[0],eye[1],eye[2]],outsideSphere);
+      this.eyeScratch[0]=eye[0];this.eyeScratch[1]=eye[1];this.eyeScratch[2]=eye[2];
+      this.wildlife.update(trafficTime,wDt,this.eyeScratch,outsideSphere);
     }
     if(this.gatherReflections && this.facadeProbe){
       if(this.layers.vegetation)this.gatherReflections.vegetation(this.season);
       if(this.layers.roads){
         this.gatherReflections.cityProps(this.time!=="day");
-        this.videoScreens?.emitReflections((c,h,yaw,col,glow)=>this.gatherReflections?.glowBox(c,h,yaw,col,glow),performance.now()/1000);
+        this.videoScreens?.emitReflections((c,h,yaw,col,glow)=>this.gatherReflections?.glowBox(c,h,yaw,col,glow),trafficTime);
       }
       this.gatherReflections.upload(this.reflectionDevice!.queue,this.facadeProbe);
       this.gatherReflections=undefined;
     }
     if(this.vehicles){
       const beamsActive=this.time!=="day"&&this.layers.roads;
+      const candidates=this.headlampScratch;
+      candidates.length=0;
       if(beamsActive){
-        const candidates:HeadlampCandidate[]=[];
         for(const collect of this.headlampSources)collect(eye,outsideSphere,candidates,rider);
         this.vehicles.updateHeadlamps(candidates,true,this.time==="night"?1:.6);
       }else{
-        this.vehicles.updateHeadlamps([],false);
+        this.vehicles.updateHeadlamps(candidates,false);
       }
     }
-    if(this.layers.roads)this.updateAircraft?.(performance.now()/1000);
-    if(this.layers.roads)this.videoScreens?.update(performance.now()/1000,eye);
+    if(this.layers.roads)this.updateAircraft?.(trafficTime);
+    if(this.layers.roads)this.videoScreens?.update(trafficTime,eye);
     if(this.layers.roads)this.updateCityFixtures?.(eye,trafficTime);
     const dx=target[0]-eye[0],dy=target[1]-eye[1],dz=target[2]-eye[2],len=Math.hypot(dx,dy,dz)||1;
     const groundVisible=this.layers.terrain&&!this.layers.slope;
     this.groundDetail?.update(walking?eye:target,groundVisible&&(walking||len<100),
-      groundVisible&&!walking&&len<1250?Math.min(195,Math.max(40,len*.42)):0,drivingPosition);
+      groundVisible&&!walking&&len<1250?Math.min(this.quality.groundDetailMaxRadius,Math.max(40,len*.42)):0,drivingPosition);
     const moved=Math.hypot(eye[0]-this.lastEye[0],eye[1]-this.lastEye[1],eye[2]-this.lastEye[2])>=0.5;
     const quarryDetail=this.quarryTrial && this.quarryDetailEnabled && !walking && len<180;
+    let vpChanged=false;
+    for(let i=0;i<16;i++)if(viewProjectionMatrix[i]!==this.lastViewProjection[i]){vpChanged=true;break;}
     if(moved || this.hotelDoorMoved || viewportHeight!==this.lastHeight || treeViewportHeight!==this.lastTreeViewportHeight || this.lastTime!==this.time || walking!==this.lastWalking ||
-      quarryDetail!==this.lastQuarryDetail ||
-      viewProjectionMatrix.some((value,i)=>value!==this.lastViewProjection[i])) {
+      quarryDetail!==this.lastQuarryDetail || vpChanged) {
       this.lastViewProjection.set(viewProjectionMatrix);this.lastWalking=walking;
       this.lastQuarryDetail=quarryDetail;
       this.lastHeight=viewportHeight;this.lastTreeViewportHeight=treeViewportHeight;this.lastTime=this.time;
@@ -404,14 +419,12 @@ export class WorldRenderer {
       this.updateUnderstorey?.(eye,focal,outsideSphere);
       const shadowReach=this.time==="dusk"?5:2.5;
       const effectiveShadowReach=this.time==="night"?0:shadowReach;
-      this.urbanOccluder?.update(eye);
-      const occ=this.urbanOccluder?.active?this.urbanOccluder.isOccluded:undefined;
       for(const forest of this.forests.values())
-        forest.update(eye,fx,fy,fz,treeLodViewportScale*treeViewportHeight/(2*v),outsideSphere,effectiveShadowReach,occ);
+        forest.update(eye,fx,fy,fz,treeLodViewportScale*treeViewportHeight/(2*v),outsideSphere,effectiveShadowReach,occ,this.quality.treeLodScale);
       this.updateTown?.(eye,outsideSphere,effectiveShadowReach,walking&&!drivingPosition,this.hotelVisitor,occ);
       if(this.capeInteriorBatches.length&&this.capeInteriorCenter){
         const ic=this.capeInteriorCenter;
-        const hideInteriors=(eye[1]-ic[1])>150 || (eye[0]-ic[0])**2+(eye[2]-ic[2])**2>900**2;
+        const hideInteriors=(eye[1]-ic[1])>this.quality.interiorHideHeight || (eye[0]-ic[0])**2+(eye[2]-ic[2])**2>this.quality.interiorHideDist**2;
         for(const b of this.capeInteriorBatches){
           if(b.culled!==hideInteriors){b.culled=hideInteriors;b.mesh.setInstanceCount(this.visibleCount(b));}
         }
@@ -479,19 +492,20 @@ export class WorldRenderer {
       }
     }
     if (!moved) return;
-    this.lastEye = [eye[0],eye[1],eye[2]];
+    this.lastEye[0]=eye[0];this.lastEye[1]=eye[1];this.lastEye[2]=eye[2];
 
     const near=Math.hypot(eye[0]-this.quarterCenter[0],eye[1],eye[2]-this.quarterCenter[1])<(this.quarterNear?360:315)
       || this.houseBounds.some(({min,max})=>Math.hypot(Math.max(0,min[0]-eye[0],eye[0]-max[0]),
         Math.max(0,min[1]-eye[1],eye[1]-max[1]),Math.max(0,min[2]-eye[2],eye[2]-max[2]))<=(this.quarterNear?76:65));
     if(near!==this.quarterNear){this.quarterNear=near;this.show();}
+    const vegScale=this.quality.vegetationRangeScale;
     for (const view of this.vegetationViews) {
       let count = 0;
       for (const i of view.cells.near(eye[0],eye[2])) {
         const {origin,scale} = view.plants[i];
         const dx = eye[0]-origin[0], dy = eye[1]-origin[1], dz = eye[2]-origin[2];
         const plantedGrass=view.plants[i].kind==="grass";
-        const range=(plantedGrass?55:42)*(0.8+Math.min(1.4,scale)*0.25);
+        const range=(plantedGrass?55:42)*vegScale*(0.8+Math.min(1.4,scale)*0.25);
         const distanceSquared = dx*dx + dy*dy + dz*dz;
         if (distanceSquared >= range*range) continue;
         if (distanceSquared > 36 && outsideSphere(origin[0], origin[1] + scale * 0.5, origin[2], Math.max(1.5, scale * 1.4))) continue;
@@ -1010,22 +1024,34 @@ export class WorldRenderer {
         };
         for(const car of motorway.cars)assignMotorway(car);
         const retained=new Set<MotorwayVehicle>();
-        this.updateMotorwayTraffic=(eye,outside,rider,showRider)=>{
-          const visible:{car:MotorwayVehicle;distance:number}[]=[];
+        const visible:{car:MotorwayVehicle;distance:number}[]=[];
+        const visiblePool:{car:MotorwayVehicle;distance:number}[]=[];
+        const motorwayPoseScratch=new Float32Array(16);
+        const motorwayRangeBase=this.quality.motorwayTrafficMax;
+        const motorwayRangeRetained=motorwayRangeBase+100;
+        this.updateMotorwayTraffic=(eye,outside,rider,showRider,occ)=>{
+          visible.length=0;
+          let visCount=0;
           for(const car of motorway.cars){
             if(car===rider?!showRider:!car.active)continue;
             const [x,y,z]=motorway.point(car),distance=(x-eye[0])**2+(y-eye[1])**2+(z-eye[2])**2;
-            const renderRange=retained.has(car)?1050:950;
-            if(distance<=renderRange**2&&(distance<=90**2||!outside(x,y+1,z,24)))visible.push({car,distance});
+            const renderRange=retained.has(car)?motorwayRangeRetained:motorwayRangeBase;
+            if(distance<=renderRange**2&&(distance<=90**2||!outside(x,y+1,z,24))){
+              if(car!==rider&&distance>65**2&&occ&&occ(x,y+3.2,z,6))continue;
+              let entry=visiblePool[visCount];
+              if(!entry){entry={car,distance};visiblePool[visCount]=entry;}
+              else{entry.car=car;entry.distance=distance;}
+              visible[visCount++]=entry;
+            }
           }
           retained.clear();
-          for(const {car} of visible)retained.add(car);
+          for(let i=0;i<visCount;i++)retained.add(visible[i].car);
           visible.sort((a,b)=>Number(b.car===rider)-Number(a.car===rider)||a.distance-b.distance);
           const now=performance.now()/1000;
           for(const s of streams.values())s.slot=0;
           for(const f of farByKind.values())f.slot=0;
           const place=(s:MotorwayBatch,car:MotorwayVehicle,distance:number,paint:readonly number[],direction:TurnSignal|undefined)=>{
-            const pose=motorway.matrix(car,s.part);
+            const pose=motorway.matrix(car,s.part,motorwayPoseScratch);
             if(distance<=nearDistSq&&s.slot<nearCapacity){
               const slot=s.slot++,motion=motorway.wheelMotion(car,s.part);
               this.gatherReflections?.vehicle(pose,s.batch.asset,paint);
@@ -1087,8 +1113,9 @@ export class WorldRenderer {
           report?.({task:"pedestrians",done:true,detail:"Pešaci i gradska vozila se učitavaju odmah po otvaranju"});
         }
         await runOrDefer(needCityTrafficNow, async()=>{
-          const cityNearDistSq=65**2;
-          const cityMaxDistSq=950**2;
+          const cityNearDistSq=this.quality.cityTrafficNear**2;
+          const cityMaxDistSq=this.quality.cityTrafficMax**2;
+          const pedMaxDistSq=this.quality.pedestrianMaxDist**2;
           type CityFarBatch={
             batch:VehicleModelBatch;
             slot:number;
@@ -1111,7 +1138,7 @@ export class WorldRenderer {
           }[]=[];
           for(const [, {kind,seed,paintable,cars}] of grouped){
             if(!current()||this.disposed)return;
-            const poses=cars.map(traffic.matrix);
+            const poses=cars.map(car=>traffic.matrix(car));
             const group=await vehicles.createModelBatch(kind,seed,{
               capacity:cars.length,
               trafficLights:true,
@@ -1213,11 +1240,13 @@ export class WorldRenderer {
           if(!current()||this.disposed)return;
           const sidewalkFloor=figures&&walkGrid?.surveyed?walkFromGrid(walkGrid.surveyed,true,96):undefined;
           const nearby:{person:NonNullable<typeof walkers>["walkers"][number];floor:number;distance:number}[]=[];
-          this.updateCapeTraffic=(now,eye,target,onFoot,outside)=>{
+          const nearbyPool:{person:NonNullable<typeof walkers>["walkers"][number];floor:number;distance:number}[]=[];
+          this.updateCapeTraffic=(now,eye,target,onFoot,outside,occ)=>{
             traffic.tick(now,onFoot?eye:undefined,onFoot?target:undefined);
             if(figures&&walkers){
               figures.begin();
               nearby.length=0;
+              let nearbyCount=0;
               const atHotel=hotel&&Math.hypot(eye[0]-hotel.site.origin[0],eye[2]-hotel.site.origin[2])<415;
               if(atHotel){
                 hotel.step(this.hotelTourSeconds??now);taxi?.update(hotel.taxiPose,hotel.motion);
@@ -1236,14 +1265,19 @@ export class WorldRenderer {
                 if(i===-1&&!hotel!.motion.visible)continue;
                 const [x,y,z]=person.position;
                 const distanceSquared=(x-eye[0])**2+(y-eye[1])**2+(z-eye[2])**2;
-                const visible=distanceSquared<=145**2&&!outside(x,y+.9,z,2);
+                const visible=distanceSquared<=pedMaxDistSq&&!outside(x,y+.9,z,2)&&
+                  !(distanceSquared>35**2&&occ&&occ(x,y+1.9,z,1.5));
                 const reflection=this.gatherReflections?.within(x,y,z);
                 if(!visible&&!reflection)continue;
                 const floor=i<0?y:(sidewalkFloor?.(x,z,y)||t.surface(x,z)+.035);
                 if(reflection)this.gatherReflections?.person(x,floor,z,-person.heading,figures.appearance(person.variant));
                 if(!visible)continue;
-                if(distanceSquared<=HUMAN_DETAIL_DISTANCE**2)nearby.push({person,floor,distance:distanceSquared});
-                else figures.draw(person,floor,distanceSquared,now);
+                if(distanceSquared<=HUMAN_DETAIL_DISTANCE**2){
+                  let slot=nearbyPool[nearbyCount];
+                  if(!slot){slot={person,floor,distance:distanceSquared};nearbyPool[nearbyCount]=slot;}
+                  else{slot.person=person;slot.floor=floor;slot.distance=distanceSquared;}
+                  nearby[nearbyCount++]=slot;
+                }else figures.draw(person,floor,distanceSquared,now);
               }
               nearby.sort((a,b)=>a.distance-b.distance);
               for(const {person,floor,distance} of nearby)figures.draw(person,floor,distance,now);
@@ -1257,15 +1291,20 @@ export class WorldRenderer {
               for(let i=0;i<cars.length;i++){
                 const car=cars[i];
                 const old=changed[i];
-                if(old.edge!==car.edge||old.turning!==car.turning||Math.abs(old.d-car.d)>=.018){
-                  old.edge=car.edge;old.turning=car.turning;old.d=car.d;
-                  poses[i]=traffic.matrix(car);
-                }
                 const pose=poses[i];
+                const pdx=pose[12]-eye[0],pdy=pose[13]-eye[1],pdz=pose[14]-eye[2];
+                const prevDistSq=pdx*pdx+pdy*pdy+pdz*pdz;
+                const prevHidden=prevDistSq>cityMaxDistSq||
+                  (prevDistSq>45**2&&(outside(pose[12],pose[13]+1,pose[14],18)||(!!occ&&occ(pose[12],pose[13]+3.2,pose[14],6))));
+                const stepThresh=prevHidden?1.8:prevDistSq>160**2?.14:.018;
+                if(old.edge!==car.edge||old.turning!==car.turning||Math.abs(old.d-car.d)>=stepThresh){
+                  old.edge=car.edge;old.turning=car.turning;old.d=car.d;
+                  traffic.matrix(car,pose);
+                }
                 const dx=pose[12]-eye[0],dy=pose[13]-eye[1],dz=pose[14]-eye[2];
                 const distSq=dx*dx+dy*dy+dz*dz;
                 if(distSq>cityMaxDistSq)continue;
-                if(distSq>45**2&&outside(pose[12],pose[13]+1,pose[14],18))continue;
+                if(distSq>45**2&&(outside(pose[12],pose[13]+1,pose[14],18)||(!!occ&&occ(pose[12],pose[13]+3.2,pose[14],6))))continue;
                 const direction=distSq<=230**2?signals.visible(car,traffic.turnSignal(car),now):undefined;
                 if(distSq<=cityNearDistSq||!far){
                   const slot=nearSlot++;
@@ -1640,7 +1679,11 @@ export class WorldRenderer {
     }
     await runOrDefer(needFixturesNow, async()=>{
       if(!current()||this.disposed)return;
-      this.streetLights=new StreetLightPool(scene,[...lamps,...transport.platforms.map(p=>({head:p.center,base:p.center,yaw:p.yaw??0}))]);
+      this.streetLights=new StreetLightPool(scene,[...lamps,...transport.platforms.map(p=>({head:p.center,base:p.center,yaw:p.yaw??0}))],{
+        maxSpots:this.quality.maxStreetSpots,
+        maxCanopy:this.quality.maxCanopyLights,
+        maxDist:this.quality.streetLightRange,
+      });
     }, 0);
     await runOrDefer(needQuarterNow || needFerryNow, async()=>{
       const porchLights=world.buildings.filter(b=>b.family==="house" && seedOf(b.seed,"porch")%3===0)
@@ -1813,6 +1856,7 @@ export class WorldRenderer {
             terrainDetailTrial?.track(item.proxy.mesh);
           }
         }
+        deferredDetailTiles.length=0;
         this.windTileCount=0;
         this.updateFieldWind();
         this.lastHeight=0;
@@ -1837,6 +1881,7 @@ export class WorldRenderer {
             terrainDetailTrial?.track(proxy);
           }
         }
+        deferredOverviews.length=0;
         this.windTileCount=0;
         this.updateFieldWind();
       }, 1);
@@ -2306,7 +2351,13 @@ export class WorldRenderer {
         }
         return this.batches.at(-1);
       },b=>b.mesh.setInstanceCount(this.visibleCount(b)),(ids,enclosed)=>townGlass.update(ids,enclosed),
-      task=>{void runOrDefer(false, task, 0);});
+      task=>{void runOrDefer(false, task, 0);},{
+        nearFadeStart:this.quality.townNearFadeStart,
+        nearFadeEnd:this.quality.townNearFadeEnd,
+        middleFadeStart:this.quality.townMiddleFadeStart,
+        middleFadeEnd:this.quality.townMiddleFadeEnd,
+        shadowFar:this.quality.shadowFar,
+      });
     }
     report?.({task:"city",done:true});
     report?.({task:"plants",detail:"LOD stabala i pokrivač tla"});
@@ -2720,6 +2771,8 @@ export class WorldRenderer {
     this.vehicleMaterials?.destroy();this.vehicleMaterials=undefined;
     this.vehicles?.destroy();this.vehicles=undefined;
     this.headlampSources=[];
+    this.headlampScratch.length=0;
+    this.lamps=[];
     this.palmLamp?.destroy();this.palmLamp=undefined;
     for(const atlas of this.curtainAtlases.values())atlas.texture.destroy();this.curtainAtlases.clear();
     this.updateCityFixtures=undefined;
@@ -2731,7 +2784,9 @@ export class WorldRenderer {
     this.motorwayTraffic=undefined;
     this.onMotorwayReady=undefined;
     for(const texture of this.signTextures)texture.destroy();
+    this.signTextures=[];
     this.adSignMaterials=[];
+    this.transitLenses=[];
     this.shopInteriorLight=undefined;
     this.urbanOccluder=undefined;
     this.capeInteriorBatches=[];
@@ -2740,6 +2795,7 @@ export class WorldRenderer {
     this.videoScreens?.destroy();
     this.videoScreens=undefined;
     this.streetLights?.destroy();for(const texture of this.spillMaps) texture.destroy();
+    this.spillMaps=[];
     this.tunnelIllumination?.destroy();this.boreMaterials?.destroy();
     this.motorwayFence?.destroy();
     this.trackbed?.destroy();

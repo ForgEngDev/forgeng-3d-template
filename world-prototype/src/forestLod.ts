@@ -105,12 +105,12 @@ export class ForestLod {
         radius:Math.hypot(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2])/2,height,minHeight,ids,state:"out"});
     }
   }
-  update(eye:ArrayLike<number>,fx:number,fy:number,fz:number,focal:number,outsideSphere:OutsideSphere,shadowReach:number,occluded?:(x:number,topY:number,z:number,radius:number)=>boolean){
+  update(eye:ArrayLike<number>,fx:number,fy:number,fz:number,focal:number,outsideSphere:OutsideSphere,shadowReach:number,occluded?:(x:number,topY:number,z:number,radius:number)=>boolean,lodScale=1){
     const {near,middle,far}=this.levels;
-    const counts=[near.count,middle.count,far.count];
+    const nearPrev=near.count,middlePrev=middle.count,farPrev=far.count;
     // Fade in screen space across a wide band so crown swaps dissolve smoothly without popping.
-    const nearStart=this.detailedCrown?88:52,nearFull=this.detailedCrown?235:132;
-    const middleStart=this.detailedCrown?16:12,middleFull=this.detailedCrown?58:46;
+    const nearStart=(this.detailedCrown?88:52)*lodScale,nearFull=(this.detailedCrown?235:132)*lodScale;
+    const middleStart=(this.detailedCrown?16:12)*lodScale,middleFull=(this.detailedCrown?58:46)*lodScale;
     for(const cell of this.cells){
       const x=cell.x-eye[0],y=cell.y-eye[1],z=cell.z-eye[2],depth=x*fx+y*fy+z*fz;
       const r=cell.radius+cell.height*shadowReach+4;
@@ -153,7 +153,8 @@ export class ForestLod {
         far.set(id,farMask,this.matrices);
       }
     }
-    for(const [i,level] of [near,middle,far].entries())
-      if(counts[i]!==level.count)for(const sink of level.sinks)sink.resize(level.count);
+    if(nearPrev!==near.count)for(const sink of near.sinks)sink.resize(near.count);
+    if(middlePrev!==middle.count)for(const sink of middle.sinks)sink.resize(middle.count);
+    if(farPrev!==far.count)for(const sink of far.sinks)sink.resize(far.count);
   }
 }

@@ -36,6 +36,7 @@ import {
   type XZ,
 } from "./contracts.ts";
 import { WorldRenderer } from "./renderer.ts";
+import { resolveQualityProfile } from "./qualityProfile.ts";
 import {neighborhoodMaterials} from "./neighborhoodMaterials.ts";
 import {loadOpening} from "./islandOpening.ts";
 import {loadTreesBinding,releaseTreesBinding} from "./treesAdapter.ts";
@@ -60,6 +61,7 @@ export class NeighborhoodScene extends Scene {
   private landscapeAudio=new LandscapeAudio();
   private windLevel=.7;
   private season=readSeason(new URLSearchParams(location.search).get("season"));
+  private readonly quality=resolveQualityProfile();
   private canvas?:HTMLCanvasElement;
   private renderer?: WorldRenderer;
   private world?: World;
@@ -113,9 +115,6 @@ export class NeighborhoodScene extends Scene {
     this.orbit = new WorldCamera(this.camera);
   }
   public override async create() {
-    // Launch the generation/sector worker immediately so plan, models, and sectors
-    // download & decode in parallel with WebGPU Experience/IBL initialization (~8-9s overlap).
-    this.requestGeneration(0);
     await this.getRenderApi().Experience.apply("ForgeDefault", {
       lightingPreset: null,
       environment: {
@@ -175,10 +174,11 @@ export class NeighborhoodScene extends Scene {
     shadows.bias=.00008;
     shadows.slopeScaleBias=.0006;
     shadows.normalBias=.015;
+    const shadowFar=this.quality.shadowFar;
     shadows.cascadeSplitLambda=0;
-    shadows.cascadeSplitRatios=[streetShadows.near/streetShadows.far,.45,.8];
+    shadows.cascadeSplitRatios=[streetShadows.near/shadowFar,.45,.8];
     shadows.cascadeBlendDistance=streetShadows.blend;
-    shadows.setCascadeCoverageDistance(streetShadows.far);
+    shadows.setCascadeCoverageDistance(shadowFar);
     // The near cascade also receives shadows from hills and towers upstream.
     Object.assign(shadows,{directionalCasterReach:streetShadows.upstream});
     this.sun=this.add.directionalLight({
@@ -196,6 +196,7 @@ export class NeighborhoodScene extends Scene {
     this.orbit.attach(this.canvas);
     this.bindUI();
     this.resolveSceneReady?.();
+    this.requestGeneration(0);
   }
   private setTime(time:TimeOfDay) {
     this.setSunHour(presetHours[time]);
@@ -575,7 +576,7 @@ export class NeighborhoodScene extends Scene {
         const world = plan,
           tiles = e.data.tiles as RenderTile[],
           surfaces = e.data.surfaces as PackedSurfaces,
-          next = new WorldRenderer(query.get("finish")!=="original",this.season),
+          next = new WorldRenderer(query.get("finish")!=="original",this.season,this.quality),
           started = performance.now();
         world.timings=e.data.timings;
         performance.mark("obala-worker-ground",{detail:{source:e.data.groundSource,timings:world.timings}});
@@ -634,6 +635,8 @@ export class NeighborhoodScene extends Scene {
           old?.destroy();
           this.uploadMs = performance.now() - started;
           this.orbit.fit(world, next.terrain, next.walkingTrees?.trees??e.data.plants,tiles,surfaces,e.data.walkGrid,protection,next.lamps,next.streetLifeColliders);
+          next.lamps=[];
+          next.streetLifeColliders=[];
           this.orbit.walkingTrees=()=>next.walkingTrees;
           next.setRoadLightSolids(this.orbit.roadLightSolids);
           this.orbit.railPassenger=next.railPassenger;
@@ -1080,7 +1083,7 @@ export class NeighborhoodScene extends Scene {
     const ready=performance.getEntriesByName("obala-world-ready","mark")[0]?.startTime;
     const startup=first!==undefined&&ready!==undefined?`\nPrvi kadar ${(first/1000).toFixed(1)} s · 3D spreman ${(ready/1000).toFixed(1)} s`:"";
     element("metrics").textContent =
-      `${frame.fps.toFixed(0)} / ${frame.target} FPS · p95 ${frame.p95.toFixed(1)} ms · rezolucija ${Math.round(frame.scale*100)}%${startup}\nGenerisanje ${this.world.timings.total.toFixed(0)} ms · priprema prikaza ${this.uploadMs.toFixed(0)} ms\n${s.batches} grupa · ${(s.triangles/1000).toFixed(0)}k trouglova · ${s.instances} instanci${s.staticWater?"\nVoda u osnovnom režimu · animacija nije dostupna":""}`;
+      `${frame.fps.toFixed(0)} / ${frame.target} FPS · p95 ${frame.p95.toFixed(1)} ms · rezolucija ${Math.round(frame.scale*100)}% · profil ${this.quality.label}${startup}\nGenerisanje ${this.world.timings.total.toFixed(0)} ms · priprema prikaza ${this.uploadMs.toFixed(0)} ms\n${s.batches} grupa · ${(s.triangles/1000).toFixed(0)}k trouglova · ${s.instances} instanci${s.staticWater?"\nVoda u osnovnom režimu · animacija nije dostupna":""}`;
     if(new URLSearchParams(location.search).has("bench")){
       const {savedTriangles,drawDelta}=this.renderer.streetVisibility;
       element("metrics").textContent+="\n−"+savedTriangles+" trouglova · Δ poziva "+drawDelta;

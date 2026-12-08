@@ -718,9 +718,11 @@ export function capeTrafficService(region:Region,roadSurface:(x:number,z:number)
       if(car.turning){
         const turn=path(car),target=next(car);
         const owners=reserved.get(l.to)!;
-        if(car.stagingLeft&&
-          [...owners].every(other=>other===car||!conflictOnEntry(car,other))&&
-          !junctionBlocked?.(l.to)&&downstreamClear(car)&&!mustYield(car,seconds))car.stagingLeft=false;
+        if(car.stagingLeft&&!junctionBlocked?.(l.to)&&downstreamClear(car)&&!mustYield(car,seconds)){
+          let clear=true;
+          for(const other of owners){if(other!==car&&conflictOnEntry(car,other)){clear=false;break;}}
+          if(clear)car.stagingLeft=false;
+        }
         const holdRoom=car.stagingLeft?Math.max(0,turn.leftHold!-car.d):Infinity;
         const guard=priorityMovementLimit(car);
         const desired=Math.min(crossingSpeed(car),Math.sqrt(5.1*holdRoom),guard.pace);
@@ -767,23 +769,29 @@ export function capeTrafficService(region:Region,roadSurface:(x:number,z:number)
         lead=Math.min(lead,clearance);
         followPace=Math.min(followPace,Math.sqrt(Math.max(0,speed*speed+5.1*room)));
       };
-      for(const lane of car.change?[l,car.change.target]:[l]){
+      const scanLane=(lane:Lane)=>{
         for(const other of lane.cars)if(other.d>car.d)follow(other.d,lengthOf(other.kind),other.speed);
         for(const other of otherLaneVehicles(lane)){
           const d=other.station-lane.start;
           if(d>car.d)follow(d,other.length,other.speed);
         }
-      }
-      for(const other of traffic??[])if(other.turning&&other.lane===l&&path(car)===path(other))
+      };
+      scanLane(l);
+      if(car.change)scanLane(car.change.target);
+      if(traffic)for(const other of traffic)if(other.turning&&other.lane===l&&path(car)===path(other))
         follow(l.length+other.d,lengthOf(other.kind),other.speed);
       const ready=stopLine-car.d<Math.max(4,car.speed*car.speed/5.1+4);
       if(!car.reserved&&sideStreet(l)&&stopLine-car.d<.14&&car.speed===0)car.stopSince??=seconds;
       const stopped=l.control!=="stop"||(car.stopSince!==undefined&&seconds-car.stopSince>=.45);
       if(!car.reserved&&!car.change&&legalLane(car)&&green&&ready&&stopped&&stop===undefined){
         const pocket=leftHoldFor(car)!==undefined;
-        const staging=pocket&&(mustYield(car,seconds)||[...(traffic??[])].some(other=>!canShare(car,other)));
+        let hasTrafficConflict=false;
+        if(pocket&&traffic){
+          for(const other of traffic){if(!canShare(car,other)){hasTrafficConflict=true;break;}}
+        }
+        const staging=pocket&&(hasTrafficConflict||mustYield(car,seconds));
         let followsThrough=false,conflict=false,precedingSpace=0;
-        for(const other of traffic??[]){
+        if(traffic)for(const other of traffic){
           if(!canShare(car,other,staging)){conflict=true;break;}
           if(next(other)===next(car))precedingSpace+=lengthOf(other.kind)+standstillGap;
           if(other.lane===l){
@@ -861,14 +869,18 @@ export function capeTrafficService(region:Region,roadSurface:(x:number,z:number)
     if(!car.turning)return turnPoint(turn,d-l.length);
     return onMovement(car,turn,d,car.stagingLeft);
   }
-  function matrix(car:Car){
+  function matrix(car:Car,out?:Float32Array){
     const half=bodySampleHalf(car.kind);
     const p=point(car,car.d),a=point(car,car.d-half),b=point(car,car.d+half);
     a[1]=roadSurface(a[0],a[2]);b[1]=roadSurface(b[0],b[2]);
     const planar=run(a,b)||1,c=(b[0]-a[0])/planar,s=(b[2]-a[2])/planar,g=(b[1]-a[1])/planar;
     const scale=1/Math.hypot(1,g),y=g*scale;
-    return new Float32Array([c*scale,y,s*scale,0,-c*y,scale,-s*y,0,-s,0,c,0,
-      p[0],(a[1]+b[1])/2+.055,p[2],1]);
+    const m=out??new Float32Array(16);
+    m[0]=c*scale;m[1]=y;m[2]=s*scale;m[3]=0;
+    m[4]=-c*y;m[5]=scale;m[6]=-s*y;m[7]=0;
+    m[8]=-s;m[9]=0;m[10]=c;m[11]=0;
+    m[12]=p[0];m[13]=(a[1]+b[1])/2+.055;m[14]=p[2];m[15]=1;
+    return m;
   }
   function turnSignal(car:Car):TurnSignal|undefined{
     if(car.change)return car.change.target.side;

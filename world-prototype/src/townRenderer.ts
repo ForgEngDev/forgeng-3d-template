@@ -121,7 +121,8 @@ export function skylineRoofParts(parts:TownPart[]):TownPart[]{
 export async function townRenderer<T extends TownBatch>(region:Region,
   create:(shape:string,finish:string,capacity:number,geometry?:GeometryData)=>Promise<T|undefined>,refresh:(b:T)=>void,
   showGlass?:(near:number[],enclosed:number[])=>void,
-  defer?:(task:()=>Promise<void>)=>void) {
+  defer?:(task:()=>Promise<void>)=>void,
+  lod?:{nearFadeStart:number;nearFadeEnd:number;middleFadeStart:number;middleFadeEnd:number;shadowFar?:number}) {
   const {sites,models}=region;
   const shapes=new Set<string>();
   type Tier="inside"|"near"|"far"|"skyline";
@@ -296,7 +297,10 @@ export async function townRenderer<T extends TownBatch>(region:Region,
     const radius=Math.hypot(halfX,halfZ),midY=(top+low)/2;
     return {low,top,midY,halfX,halfZ,radius,sphere:Math.hypot((top-low)/2,radius)};
   });
-  const cellSize=160,nearFadeStart=38,nearFadeEnd=52,middleFadeStart=115,middleFadeEnd=140;
+  const cellSize=160;
+  const nearFadeStart=lod?.nearFadeStart??38,nearFadeEnd=lod?.nearFadeEnd??52;
+  const middleFadeStart=lod?.middleFadeStart??115,middleFadeEnd=lod?.middleFadeEnd??140;
+  const shadowReachMax=lod?.shadowFar??460,shadowReachMaxSq=shadowReachMax*shadowReachMax;
   const nearExit=nearFadeEnd+4,middleExit=middleFadeEnd+6;
   function neighbourhood(radius:number){
     const cells=new Map<string,number[]>();
@@ -355,12 +359,15 @@ export async function townRenderer<T extends TownBatch>(region:Region,
     if(b) batches.set(shape,b);
   }
   let detailsReady=deferredShapes.length===0;
+  if(detailsReady)skins.clear();
   if(defer && deferredShapes.length){
     defer(async()=>{
       for(const item of deferredShapes){
         const b=await create(item.geometry,item.finish,item.capacity,skins.get(item.geometry));
         if(b) batches.set(item.shape,b);
       }
+      deferredShapes.length=0;
+      skins.clear();
       detailsReady=true;
     });
   }
@@ -373,7 +380,13 @@ export async function townRenderer<T extends TownBatch>(region:Region,
   const matrix=new Float32Array(16),rotation=sites.map(s=>[Math.cos(s.yaw),Math.sin(s.yaw)]);
   const parts=(id:number,tier:number)=>{
     const index=sites[id].model,name=tier===3?"inside":tier===2?"near":tier===1?"far":"skyline";
-    return templates[index][name]??=prepare(renderModels[index][name],models[index].facade);
+    let list=templates[index][name];
+    if(!list){
+      list=prepare(renderModels[index][name],models[index].facade);
+      templates[index][name]=list;
+      renderModels[index][name]=[];
+    }
+    return list;
   };
   const primaryAlpha=(id:number)=>active[id].blendTier>=0?-(1+active[id].fade/16):1;
   const blendAlpha=(id:number)=>-(3+active[id].fade/16);
@@ -497,12 +510,16 @@ export async function townRenderer<T extends TownBatch>(region:Region,
   const blendTiers=new Int8Array(sites.length);
   const fades=new Uint8Array(sites.length);
   const nearbyDoors=new Set<number>();
+  const doorChanges=new Set<number>(),departed=new Set<number>();
+  const changed:number[]=[];
+  const glassNear:number[]=[],glassEnclosed:number[]=[];
   function fadeStep(distance:number,lo:number,hi:number){
     const t=Math.max(0,Math.min(1,(distance-lo)/(hi-lo)));
     return Math.round(16*t*t*(3-2*t));
   }
   return (eye:ArrayLike<number>,outside?:(x:number,y:number,z:number,r:number)=>boolean,shadowReach=2.5,walking=false,visitor?:{id:number;position:ArrayLike<number>},occluded?:(x:number,topY:number,z:number,radius:number)=>boolean)=>{
-    const doorChanges=new Set<number>(),departed=new Set(nearbyDoors);
+    doorChanges.clear();departed.clear();
+    for(const id of nearbyDoors)departed.add(id);
     tiers.fill(-1);blendTiers.fill(-1);fades.fill(0);
     function classify(i:number){
       const [x,y,z]=sites[i].origin,b=bounds[sites[i].model],dx=x-eye[0],dz=z-eye[2];
@@ -520,11 +537,11 @@ export async function townRenderer<T extends TownBatch>(region:Region,
       // Off-screen buildings retained solely for shadow casting only need skyline HLOD geometry,
       // and beyond the directional shadow cascade reach (460 m) they cannot cast visible shadows.
       const offscreenShadowOnly=!enclosed && !!outside && distance>16 && outside(x,y+b.midY,z,b.sphere+margin);
-      if(offscreenShadowOnly && groundDistanceSq>460**2)return;
+      if(offscreenShadowOnly && groundDistanceSq>shadowReachMaxSq)return;
       // Conservative 2.5D urban horizon occlusion: buildings strictly behind closer blocks
       // either drop completely (beyond shadow reach / night) or downgrade to skyline shadow-only.
       const hiddenBehindBlocks=!enclosed && !offscreenShadowOnly && !!occluded && occluded(x,y+b.top,z,b.radius);
-      if(hiddenBehindBlocks && (shadowReach<=0 || groundDistanceSq>Math.min(460,b.radius+b.top*shadowReach+24)**2))return;
+      if(hiddenBehindBlocks && (shadowReach<=0 || groundDistanceSq>Math.min(shadowReachMax,b.radius+b.top*shadowReach+24)**2))return;
       if(!detailsReady){
         tiers[i]=0;
       }else if(enclosed){
@@ -579,33 +596,39 @@ export async function townRenderer<T extends TownBatch>(region:Region,
       doorChanges.add(id);
     }
     // Retire all outgoing slots before allocating the new neighbourhood.
-    const changed:number[]=[];
-    tiers.forEach((tier,id)=>{
-      const state=active[id];
+    changed.length=0;
+    for(let id=0;id<tiers.length;id++){
+      const tier=tiers[id],state=active[id];
       if(tier!==state.tier || blendTiers[id]!==state.blendTier){
         remove(id);changed.push(id);
       }else if(fades[id]!==state.fade){
         refreshFade(id,fades[id]);
       }
-    });
-    for(const id of changed){
+    }
+    for(let i=0;i<changed.length;i++){
+      const id=changed[i];
       doorChanges.delete(id);
       if(tiers[id]>=0)add(id,tiers[id],blendTiers[id],fades[id]);
     }
     for(const id of doorChanges){
       if(active[id].tier<0)continue;
       const pAlpha=primaryAlpha(id);
-      for(const [j,p] of parts(id,active[id].tier).entries()){
+      const list=parts(id,active[id].tier);
+      for(let j=0;j<list.length;j++){
+        const p=list[j];
         if(p.entry===undefined)continue;
         const b=batches.get(variants[siteVariants[id]].keys.get(p.shape)!);
         if(b)write(b,active[id].slots[j],id,p,pAlpha);
       }
     }
     if(changed.length && showGlass){
-      showGlass(
-        sites.flatMap(({model},id)=>tiers[id]>=2&&!models[model].opaqueStreetGlazing?[id]:[]),
-        sites.flatMap((_,id)=>tiers[id]===3?[id]:[]),
-      );
+      glassNear.length=0;glassEnclosed.length=0;
+      for(let id=0;id<sites.length;id++){
+        const tier=tiers[id];
+        if(tier>=2 && !models[sites[id].model].opaqueStreetGlazing)glassNear.push(id);
+        if(tier===3)glassEnclosed.push(id);
+      }
+      showGlass(glassNear,glassEnclosed);
     }
     for(const b of touched)refresh(b);touched.clear();
   };

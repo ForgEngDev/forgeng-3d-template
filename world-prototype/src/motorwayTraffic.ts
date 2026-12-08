@@ -405,10 +405,15 @@ export function motorwayTrafficService(roads:Road[],surface:(x:number,z:number)=
     origin[1]=part==="trailer"?b[1]-Math.sin(pitch)*5.45+.017:origin[1]+.017;
     return {point:origin,yaw,pitch};
   }
-  function matrix(car:MotorwayVehicle,part?:Parameters<typeof pose>[1]){
+  function matrix(car:MotorwayVehicle,part?:Parameters<typeof pose>[1],out?:Float32Array){
     const {point:[x,y,z],yaw,pitch}=pose(car,part);
     const c=Math.cos(yaw),s=Math.sin(yaw),u=Math.sin(pitch),v=Math.cos(pitch);
-    return new Float32Array([c*v,u,s*v,0,-c*u,v,-s*u,0,-s,0,c,0,x,y,z,1]);
+    const m=out??new Float32Array(16);
+    m[0]=c*v;m[1]=u;m[2]=s*v;m[3]=0;
+    m[4]=-c*u;m[5]=v;m[6]=-s*u;m[7]=0;
+    m[8]=-s;m[9]=0;m[10]=c;m[11]=0;
+    m[12]=x;m[13]=y;m[14]=z;m[15]=1;
+    return m;
   }
   function ride(mode:NonNullable<MotorwayVehicle["ride"]>,station=0,direction=1){
     const line=lines.find(line=>line.code==="A1"&&line.direction===direction)!;

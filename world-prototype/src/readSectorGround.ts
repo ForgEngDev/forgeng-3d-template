@@ -48,7 +48,7 @@ export async function readSectorGround(url: URL, signal?:AbortSignal,report?:Sta
   const pool: PoolWorker[] = [];
   if (typeof Worker !== "undefined") {
     const cores = typeof navigator !== "undefined" ? (navigator.hardwareConcurrency || 4) : 4;
-    const poolCount = Math.min(4, Math.max(2, cores - 2));
+    const poolCount = Math.min(2, Math.max(1, cores - 2));
     for (let w = 0; w < poolCount; w++) {
       try {
         const worker = new Worker(new URL("./packetDecode.worker.ts", import.meta.url), {type: "module"});
