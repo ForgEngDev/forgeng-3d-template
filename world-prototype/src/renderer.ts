@@ -22,6 +22,7 @@ import {ferryReflection,type ReflectedFerry} from "./ferryReflection.ts";
 import {cityBusLines,harborBusService} from "./harborBus.ts";
 import {capeTrafficService} from "./capeTraffic.ts";
 import {humanCrowdBatches,HUMAN_DETAIL_DISTANCE} from "./humansDelivery.ts";
+import {createHumansV3Renderer,type HumansV3Controller,type VehicleDriverSample} from "./humansV3Renderer.ts";
 import {createForestWildlife,type WildlifeController} from "./animalsDelivery.ts";
 import {walkFromGrid,type CityWalkGrid} from "./cityWalkGrid.ts";
 import {createVehicleMaterials,vehicleFinishUv} from "./vehicleMaterials.ts";
@@ -188,11 +189,16 @@ export class WorldRenderer {
   updateCivicLifts?: (travel:CivicLiftTravel)=>void;
   private updateBus?: (seconds:number)=>void;
   private updateCapeTraffic?: (seconds:number,eye:ArrayLike<number>,target:ArrayLike<number>,onFoot:boolean,outside:OutsideSphere,occluded?:(x:number,topY:number,z:number,radius:number)=>boolean)=>void;
+  private updateHumansV3?: (seconds:number,eye:ArrayLike<number>,target:ArrayLike<number>,onFoot:boolean,outside:OutsideSphere,occluded?:(x:number,topY:number,z:number,radius:number)=>boolean)=>void;
+  private humansV3Failed = false;
   private wildlife?: WildlifeController;
   private lastWildlifeTime = 0;
   private lastShippingTime = -Infinity;
   private eyeScratch:V3 = [0,0,0];
   private capeTraffic?:ReturnType<typeof capeTrafficService>;
+  private humansV3?:HumansV3Controller;
+  private driverSamples:VehicleDriverSample[]=[];
+  private driverPool:VehicleDriverSample[]=[];
   lamps:StreetLamp[]=[];
   streetLifeColliders:BuildingPart[]=[];
   motorwayTraffic?:MotorwayTraffic;
@@ -245,13 +251,14 @@ export class WorldRenderer {
   private waterSolar?:SolarState;
   setSunDirection(direction:readonly number[],solar?:SolarState) {
     this.sunDirection=[direction[0],direction[1],direction[2]];
-    this.waterSolar=solar;this.water?.setSolar(solar);
+    this.waterSolar=solar;this.water?.setSolar(solar);this.humansV3?.setSolar(solar);
   }
   setTime(time:TimeOfDay) {
     if(this.time===time && this.lastTime===time) return;
     this.time=time;
     if(time!=="day")this.loadStreetSpill?.();
     this.water?.setTime(time);
+    this.humansV3?.setTime(time);
     this.lampLens?.setEmissive(time==="day"?0:4.8);
     for(const lens of this.transitLenses)lens.setEmissive(time==="day"?0:3.2);
     this.porchLens?.setEmissive(time==="day"?0:3.6);
@@ -370,7 +377,10 @@ export class WorldRenderer {
     this.urbanOccluder?.update(eye);
     const occ=this.urbanOccluder?.active?this.urbanOccluder.isOccluded:undefined;
     this.hotelLamp?.update(eye,this.time==="day",this.layers.buildings);
-    if(this.layers.roads)this.updateCapeTraffic?.(trafficTime,eye,target,walking&&!drivingPosition,outsideSphere,occ);
+    if(this.layers.roads){
+      this.updateCapeTraffic?.(trafficTime,eye,target,walking&&!drivingPosition,outsideSphere,occ);
+      this.updateHumansV3?.(trafficTime,eye,target,walking&&!drivingPosition,outsideSphere,occ);
+    }
     if(this.layers.roads)this.updateMotorwayTraffic?.(eye,outsideSphere,rider,showRider,occ);
     if(this.wildlife&&this.layers.vegetation){
       const wDt=this.lastWildlifeTime>0?Math.min(.05,Math.max(0,trafficTime-this.lastWildlifeTime)):.016;
@@ -542,6 +552,7 @@ export class WorldRenderer {
   setWind(strength:number) {
     this.windStrength=strength;this.updateFieldWind();
     this.water?.setWind(strength);
+    this.humansV3?.setWind(strength);
     for (const group of [this.windMaterials,this.woodyWind])
       for (const wind of group) wind.setWindSwayMaxRadians(wind.amplitude * strength);
   }
@@ -1112,6 +1123,33 @@ export class WorldRenderer {
         if(!needCityTrafficNow && traffic.pedestrians){
           report?.({task:"pedestrians",done:true,detail:"Pešaci i gradska vozila se učitavaju odmah po otvaranju"});
         }
+        const sidewalkFloorShared=walkGrid?.surveyed?walkFromGrid(walkGrid.surveyed,true,96):undefined;
+        const v3WalkersShared:NonNullable<typeof traffic.pedestrians>["walkers"][number][]=[];
+        this.updateHumansV3=(now,eye,target,onFoot,outside,occ)=>{
+          if(!this.humansV3?.ready)return;
+          if(!this.updateCapeTraffic){
+            traffic.tick(now,onFoot?eye:undefined,onFoot?target:undefined);
+            this.driverSamples.length=0;
+          }
+          v3WalkersShared.length=0;
+          const atHotel=!!hotel&&Math.hypot(eye[0]-hotel.site.origin[0],eye[2]-hotel.site.origin[2])<415;
+          if(atHotel&&hotel){
+            if(!this.updateCapeTraffic)hotel.step(this.hotelTourSeconds??now);
+            for(let i=0;i<hotel.actors.length;i++){
+              if(i===0&&!hotel.motion.visible)continue;
+              v3WalkersShared.push(hotel.actors[i]);
+            }
+          }
+          const walkersNow=traffic.pedestrians;
+          if(walkersNow){
+            for(let i=0;i<walkersNow.walkers.length;i++)v3WalkersShared.push(walkersNow.walkers[i]);
+          }
+          this.humansV3.update(
+            now,eye,outside,occ,v3WalkersShared,
+            (x,z,hintY)=>sidewalkFloorShared?.(x,z,hintY)||t.surface(x,z)+.035,
+            this.driverSamples,
+          );
+        };
         await runOrDefer(needCityTrafficNow, async()=>{
           const cityNearDistSq=this.quality.cityTrafficNear**2;
           const cityMaxDistSq=this.quality.cityTrafficMax**2;
@@ -1194,7 +1232,8 @@ export class WorldRenderer {
             return pending;
           }
           const population=walkers&&hotel?{capacity:walkers.capacity+hotel.actors.length,walkers:[...walkers.walkers,...hotel.actors]}:walkers;
-          const figures=population?await humanCrowdBatches(population,async(geometry,capacity,surface)=>{
+          // Legacy v2.7 crowd batches are only loaded as offline fallback if Humans API v3.0 failed.
+          const figures=population&&this.humansV3Failed?await humanCrowdBatches(population,async(geometry,capacity,surface)=>{
             const [colorMap,finishMap]=await Promise.all([
               loadHumanMap(surface.texture,true),loadHumanMap(surface.finishTexture,false),
             ]);
@@ -1238,29 +1277,33 @@ export class WorldRenderer {
             if(needCityTrafficNow)report?.({task:"pedestrians",done:true,detail:"Model pešaka nije učitan"});
           }):undefined;
           if(!current()||this.disposed)return;
-          const sidewalkFloor=figures&&walkGrid?.surveyed?walkFromGrid(walkGrid.surveyed,true,96):undefined;
+          const sidewalkFloor=walkGrid?.surveyed?walkFromGrid(walkGrid.surveyed,true,96):undefined;
           const nearby:{person:NonNullable<typeof walkers>["walkers"][number];floor:number;distance:number}[]=[];
           const nearbyPool:{person:NonNullable<typeof walkers>["walkers"][number];floor:number;distance:number}[]=[];
+          let legacyClearedForV3=false;
           this.updateCapeTraffic=(now,eye,target,onFoot,outside,occ)=>{
             traffic.tick(now,onFoot?eye:undefined,onFoot?target:undefined);
-            if(figures&&walkers){
+            this.driverSamples.length=0;
+            let driverCount=0;
+            const atHotel=!!hotel&&Math.hypot(eye[0]-hotel.site.origin[0],eye[2]-hotel.site.origin[2])<415;
+            if(atHotel&&hotel){
+              hotel.step(this.hotelTourSeconds??now);taxi?.update(hotel.taxiPose,hotel.motion);
+              const door=hotel.point(0,0,0),p=hotel.guest.position;
+              if(Math.hypot(p[0]-door[0],p[2]-door[2])<5){
+                const last=this.hotelVisitor?.position;
+                if(!last||Math.hypot(p[0]-last[0],p[2]-last[2])>.12){
+                  this.hotelVisitor={id:hotel.id,position:p};this.hotelDoorMoved=true;
+                }
+              }else if(this.hotelVisitor){this.hotelVisitor=undefined;this.hotelDoorMoved=true;}
+              if(taxi)this.gatherReflections?.vehicle(hotel.taxiPose,taxi.asset,[.87,.65,.27]);
+              updateCase?.();contacts?.update();
+            }else if(this.hotelVisitor){this.hotelVisitor=undefined;this.hotelDoorMoved=true;}
+            const useV3=!!this.humansV3?.ready;
+            if(figures&&walkers&&!useV3){
               figures.begin();
               nearby.length=0;
               let nearbyCount=0;
-              const atHotel=hotel&&Math.hypot(eye[0]-hotel.site.origin[0],eye[2]-hotel.site.origin[2])<415;
-              if(atHotel){
-                hotel.step(this.hotelTourSeconds??now);taxi?.update(hotel.taxiPose,hotel.motion);
-                const door=hotel.point(0,0,0),p=hotel.guest.position;
-                if(Math.hypot(p[0]-door[0],p[2]-door[2])<5){
-                  const last=this.hotelVisitor?.position;
-                  if(!last||Math.hypot(p[0]-last[0],p[2]-last[2])>.12){
-                    this.hotelVisitor={id:hotel.id,position:p};this.hotelDoorMoved=true;
-                  }
-                }else if(this.hotelVisitor){this.hotelVisitor=undefined;this.hotelDoorMoved=true;}
-                if(taxi)this.gatherReflections?.vehicle(hotel.taxiPose,taxi.asset,[.87,.65,.27]);
-              }
-              else if(this.hotelVisitor){this.hotelVisitor=undefined;this.hotelDoorMoved=true;}
-              for(let i=atHotel?-hotel.actors.length:0;i<walkers.walkers.length;i++){
+              for(let i=atHotel?-hotel!.actors.length:0;i<walkers.walkers.length;i++){
                 const person=i<0?hotel!.actors[-i-1]:walkers.walkers[i];
                 if(i===-1&&!hotel!.motion.visible)continue;
                 const [x,y,z]=person.position;
@@ -1282,10 +1325,13 @@ export class WorldRenderer {
               nearby.sort((a,b)=>a.distance-b.distance);
               for(const {person,floor,distance} of nearby)figures.draw(person,floor,distance,now);
               figures.end();
-              if(atHotel){updateCase?.();contacts?.update();}
+            }else if(useV3&&figures&&!legacyClearedForV3){
+              figures.begin();figures.end();
+              legacyClearedForV3=true;
             }
             for(const f of cityFarByKind.values())f.slot=0;
-            for(const s of streams){
+            for(let sIdx=0;sIdx<streams.length;sIdx++){
+              const s=streams[sIdx];
               const {batch:group,far,cars,poses,paints,changed,nearOwners}=s;
               let nearSlot=0;
               for(let i=0;i<cars.length;i++){
@@ -1317,6 +1363,13 @@ export class WorldRenderer {
                     vehicles.writeDynamicSlot(group,slot,pose,paints[i],motion,car.braking,direction,slot);
                     nearOwners[slot]=car;
                   }
+                  if(useV3){
+                    let sample=this.driverPool[driverCount];
+                    const driverId=sIdx*1000+i;
+                    if(!sample){sample={id:driverId,kind:s.kind,matrix:pose,curvature:motion.curvature,distSq};this.driverPool[driverCount]=sample;}
+                    else{sample.id=driverId;sample.kind=s.kind;sample.matrix=pose;sample.curvature=motion.curvature;sample.distSq=distSq;}
+                    this.driverSamples[driverCount++]=sample;
+                  }
                 }else{
                   const slot=far.slot++;
                   if(far.owners[slot]===car){
@@ -1331,6 +1384,7 @@ export class WorldRenderer {
               resizeVehicleBatch(group,nearSlot,nearSlot);
             }
             for(const f of cityFarByKind.values())resizeVehicleBatch(f.batch,f.slot);
+            this.driverSamples.length=driverCount;
           };
           this.headlampSources.push((eye,outside,out)=>{
             const maxDistSq=vehicleBeamVisibilityDistance**2;
@@ -2139,6 +2193,25 @@ export class WorldRenderer {
       :undefined;
     if(streetLife){
       this.streetLifeColliders=streetLife.colliders;
+      const benchesForHumans=streetLife.benches;
+      // Start Humans API v3.0 immediately in parallel (non-blocking, same pattern as wildlife)
+      void createHumansV3Renderer(scene,benchesForHumans,this.quality.tier,()=>current()&&!this.disposed)
+        .then(ctrl=>{
+          if(ctrl&&current()&&!this.disposed){
+            this.humansV3=ctrl;
+            ctrl.setTime(this.time);
+            ctrl.setSolar(this.waterSolar);
+            ctrl.setWind(this.windStrength);
+            ctrl.setVisible(this.layers.roads);
+          }else{
+            this.humansV3Failed=true;
+            ctrl?.destroy();
+          }
+        })
+        .catch(error=>{
+          this.humansV3Failed=true;
+          console.warn("Humans API v3.0 unavailable:",error);
+        });
       if(streetLife.streetBoxes.length){
         await batch("cube","buildings","#ffffff",streetLife.streetBoxes.map(quayMatrix),streetLife.streetBoxes.map(b=>b.tint),true);
       }
@@ -2707,6 +2780,7 @@ export class WorldRenderer {
   show() {
     this.updateFieldWind();
     this.water?.show(this.layers.water);
+    this.humansV3?.setVisible(this.layers.roads);
     this.townGlass?.show(this.layers.buildings);
     if (this.layers.section) this.loadInteriorMaterials?.();
     if (this.layers.slope && this.loadSlopes) {
@@ -2751,15 +2825,16 @@ export class WorldRenderer {
     const visible = this.batches.filter(b => this.visibleCount(b) > 0);
     const showGlass=this.layers.buildings && (this.quarterNear || this.layers.section);
     const townGlass=this.townGlass?.stats()??{batches:0,triangles:0};
+    const humansV3=this.humansV3?.stats()??{characters:0,draws:0,triangles:0};
     const panes = showGlass ? this.panes.length - (this.layers.section ? this.hiddenSectionPanes.size : 0) : 0;
     return {
       staticWater: this.layers.water && !this.water,
-      batches: visible.length + panes + townGlass.batches + (this.layers.water?this.water?.batches??0:0),
-      triangles: townGlass.triangles+(this.layers.water?this.water?.triangles??0:0)+visible.reduce(
+      batches: visible.length + panes + townGlass.batches + (this.layers.water?this.water?.batches??0:0) + (humansV3.draws?1:0),
+      triangles: townGlass.triangles+humansV3.triangles+(this.layers.water?this.water?.triangles??0:0)+visible.reduce(
         (s, b) => s + b.triangles * this.visibleCount(b),
         showGlass ? (this.layers.section ? this.sectionGlassTriangles : this.glassTriangles) : 0,
       ),
-      instances: townGlass.batches+visible.reduce((sum,b)=>sum+this.visibleCount(b),panes+Number(!!this.water && this.layers.water)),
+      instances: townGlass.batches+humansV3.characters+visible.reduce((sum,b)=>sum+this.visibleCount(b),panes+Number(!!this.water && this.layers.water)),
     };
   }
   destroy() {
@@ -2783,8 +2858,12 @@ export class WorldRenderer {
     this.updateCityFixtures=undefined;
     this.hotelLamp?.destroy();this.hotelLamp=undefined;
     this.updateCapeTraffic=undefined;
+    this.updateHumansV3=undefined;
+    this.humansV3Failed=false;
     this.wildlife?.destroy();this.wildlife=undefined;this.lastWildlifeTime=0;
     this.capeTraffic=undefined;
+    this.humansV3?.destroy();this.humansV3=undefined;
+    this.driverSamples.length=0;this.driverPool.length=0;
     this.updateMotorwayTraffic=undefined;
     this.motorwayTraffic=undefined;
     this.onMotorwayReady=undefined;

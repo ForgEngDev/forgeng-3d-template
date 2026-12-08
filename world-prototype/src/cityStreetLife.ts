@@ -18,11 +18,17 @@ export interface ParkedCarSpec {
   paint: string;
 }
 
+export interface BenchSpot {
+  position: V3;
+  yaw: number;
+}
+
 export interface CityStreetLife {
   interiorBoxes: QuayBox[];
   interiorGlow: QuayBox[];
   streetBoxes: QuayBox[];
   parkedCars: ParkedCarSpec[];
+  benches: BenchSpot[];
   colliders: BuildingPart[];
 }
 
@@ -162,12 +168,13 @@ export function cityStreetLife(
 ): CityStreetLife {
   const region = world.region;
   if (!region?.models.length) {
-    return {interiorBoxes: [], interiorGlow: [], streetBoxes: [], parkedCars: [], colliders: []};
+    return {interiorBoxes: [], interiorGlow: [], streetBoxes: [], parkedCars: [], benches: [], colliders: []};
   }
   const interiorBoxes: QuayBox[] = [];
   const interiorGlow: QuayBox[] = [];
   const streetBoxes: QuayBox[] = [];
   const parkedCars: ParkedCarSpec[] = [];
+  const benches: BenchSpot[] = [];
   const colliders: BuildingPart[] = [];
   const pushCollider = (id: string, center: V3, size: V3, yaw: number) => {
     colliders.push({id, kind: "wall", variant: 0, center, size, yaw});
@@ -538,6 +545,7 @@ export function cityStreetLife(
           addObstacle(fx, fz, 1.6);
           const benchYaw = roadYaw + (side > 0 ? 0 : Math.PI);
           const bf = frontage([fx, baseY, fz], benchYaw);
+          benches.push({position: bf.point(0, 0, 0.06), yaw: -benchYaw});
           const bBox = (u: number, h: number, v: number, w: number, t: number, d: number, tint: string) => {
             streetBoxes.push({center: bf.point(u, h, v), size: [w, t, d], yaw: bf.yaw, tint});
           };
@@ -666,5 +674,5 @@ export function cityStreetLife(
     }
   }
 
-  return {interiorBoxes, interiorGlow, streetBoxes, parkedCars, colliders};
+  return {interiorBoxes, interiorGlow, streetBoxes, parkedCars, benches, colliders};
 }
