@@ -102,14 +102,20 @@ export class NeighborhoodScene extends Scene {
   private solar:SolarState=sunStateAt(presetHours.day);
   private sunPlaying=false;
   private clearAir=true;
+  private sceneReady:Promise<void>;
+  private resolveSceneReady?:()=>void;
   constructor(private readonly prototypeControls=true) {
     super("neighborhood");
     this.usesSkybox = true;
+    this.sceneReady = new Promise(resolve => { this.resolveSceneReady = resolve; });
   }
   protected override setupCamera() {
     this.orbit = new WorldCamera(this.camera);
   }
   public override async create() {
+    // Launch the generation/sector worker immediately so plan, models, and sectors
+    // download & decode in parallel with WebGPU Experience/IBL initialization (~8-9s overlap).
+    this.requestGeneration(0);
     await this.getRenderApi().Experience.apply("ForgeDefault", {
       lightingPreset: null,
       environment: {
@@ -189,7 +195,7 @@ export class NeighborhoodScene extends Scene {
     this.canvas=element<HTMLCanvasElement>("game");
     this.orbit.attach(this.canvas);
     this.bindUI();
-    this.requestGeneration(0);
+    this.resolveSceneReady?.();
   }
   private setTime(time:TimeOfDay) {
     this.setSunHour(presetHours[time]);
@@ -564,6 +570,8 @@ export class NeighborhoodScene extends Scene {
           return;
         }
         if(!plan){this.reportError("Nedostaje plan ostrva");return;}
+        await this.sceneReady;
+        if (revision !== this.revision || this.disposed) return;
         const world = plan,
           tiles = e.data.tiles as RenderTile[],
           surfaces = e.data.surfaces as PackedSurfaces,
@@ -625,11 +633,24 @@ export class NeighborhoodScene extends Scene {
           next.setTime(this.time);
           old?.destroy();
           this.uploadMs = performance.now() - started;
-          this.orbit.fit(world, next.terrain, next.walkingTrees?.trees??e.data.plants,tiles,surfaces,e.data.walkGrid,protection);
+          this.orbit.fit(world, next.terrain, next.walkingTrees?.trees??e.data.plants,tiles,surfaces,e.data.walkGrid,protection,next.lamps);
           this.orbit.walkingTrees=()=>next.walkingTrees;
           next.setRoadLightSolids(this.orbit.roadLightSolids);
           this.orbit.railPassenger=next.railPassenger;
           this.orbit.motorwayTraffic=next.motorwayTraffic;
+          const addMotorwayMenuOptions=(mw:typeof next.motorwayTraffic)=>{
+            if(!mw)return;
+            const m=element<HTMLSelectElement>("settlement");
+            const has=(val:string)=>Array.from(m.options).some(o=>o.value===val);
+            if(mw.canRideEntry&&!has("drive-entry"))m.add(new Option("A1 · uključivanje kod Bulevara zaliva","drive-entry"));
+            if(mw.canRideExit&&!has("drive-exit"))m.add(new Option("A1 · izlaz ka Bulevaru zaliva","drive-exit"));
+            if(mw.canRideCity&&!has("drive-white-city"))m.add(new Option("White City · most, stadion, stanica i toranj","drive-white-city"));
+          };
+          next.onMotorwayReady=(mw)=>{
+            if(this.renderer!==next||this.disposed)return;
+            this.orbit.motorwayTraffic=mw;
+            addMotorwayMenuOptions(mw);
+          };
           if(this.prototypeControls||view==="plan"||view==="network"||view?.startsWith("address-")){
             this.transportMap?.setWorld(world,e.data.geology);
             this.transportMap?.enableTravel(true);
@@ -800,21 +821,27 @@ export class NeighborhoodScene extends Scene {
       const settings=this.settings();
       if(this.prototypeControls && !this.world && !this.opening && cityOpening && presetUrl && isPublishedIsland(settings) && typeof DecompressionStream!=="undefined"){
         const controller=this.openingRequest=new AbortController();
-        void loadOpening(this,new URL("island-overview.bin",presetUrl),controller.signal,true,pose=>{
-          if(controller.signal.aborted)return;
-          this.orbit.openAvenue(pose);this.orbit.update(0);
-        },this.season).then(opening=>{
-          if(controller.signal.aborted || this.disposed || revision!==this.revision || this.world){opening.dispose();return;}
-          this.opening=opening;this.openingTime=undefined;
-          void opening.setSeason(this.season).catch(error=>console.warn("Promena godišnjeg doba nije primenjena",error));
-          element("harbor-view").hidden=false;
-          element("viewport").dataset.opening="true";
-          this.syncWalking();
-          document.dispatchEvent(new Event("island-overview-ready"));
-        }).catch(()=>{controller.abort();});
+        void this.sceneReady.then(()=>{
+          if(controller.signal.aborted || this.disposed || revision!==this.revision || this.world)return;
+          void loadOpening(this,new URL("island-overview.bin",presetUrl),controller.signal,true,pose=>{
+            if(controller.signal.aborted)return;
+            this.orbit.openAvenue(pose);this.orbit.update(0);
+          },this.season).then(opening=>{
+            if(controller.signal.aborted || this.disposed || revision!==this.revision || this.world){opening.dispose();return;}
+            this.opening=opening;this.openingTime=undefined;
+            void opening.setSeason(this.season).catch(error=>console.warn("Promena godišnjeg doba nije primenjena",error));
+            element("harbor-view").hidden=false;
+            element("viewport").dataset.opening="true";
+            this.syncWalking();
+            document.dispatchEvent(new Event("island-overview-ready"));
+          }).catch(()=>{controller.abort();});
+        });
       }
       worker.postMessage({revision,settings,presetUrl});
-      if(!this.world)void Promise.allSettled([neighborhoodMaterials(this),loadTreesBinding(this)]);
+      if(!this.world)void this.sceneReady.then(()=>{
+        if(this.disposed)return;
+        void Promise.allSettled([neighborhoodMaterials(this),loadTreesBinding(this)]);
+      });
     }, delay);
   }
   private reportError(error: unknown) {

@@ -331,7 +331,7 @@ export class WorldCamera {
       this.camera.setFOV(48);
     };
   }
-  fit(world: World, terrain: Terrain, plants: Plant[] = [], tiles?:RenderTile[],surfaces?:PackedSurfaces,walkGrid?:CityWalkGrid,protection?:Parameters<typeof highwayCollision>[2]) {
+  fit(world: World, terrain: Terrain, plants: Plant[] = [], tiles?:RenderTile[],surfaces?:PackedSurfaces,walkGrid?:CityWalkGrid,protection?:Parameters<typeof highwayCollision>[2],lamps?:StreetLamp[]) {
     this.depthRange=tiles?orbitDepth(world,tiles):undefined;
     this.trees.clear(); this.townColliders.clear();
     for(const p of plants.filter(p=>isTree(p.kind))){
@@ -367,7 +367,7 @@ export class WorldCamera {
     this.capeWalk=walkGrid?walkFromGrid(walkGrid):cityWalkingSurface(walks);
     const surveyed=walkGrid?.surveyed??(!walkGrid?packCityWalk(walks.filter(p=>p.surveyed)):undefined);
     this.surveyedWalk=surveyed?walkFromGrid(surveyed,true):undefined;
-    this.poles=streetLamps(world,terrain,this.surveyedWalk);
+    this.poles=lamps??streetLamps(world,terrain,this.surveyedWalk);
     this.terrain = terrain;
     this.beach=beachView(terrain);
     this.roadDestinations=roadViews(world.region?.roads??[],terrain);

@@ -99,7 +99,7 @@ export default defineConfig({
           const immutable=/-[a-f0-9]{20}\.(bin|json)$/.test(cleanUrl);
           const etag=`W/"${stat.size}-${Math.floor(stat.mtimeMs)}"`;
           res.setHeader("ETag", etag);
-          res.setHeader("Cache-Control", immutable?"public, max-age=31536000, immutable":"no-cache");
+          res.setHeader("Cache-Control", immutable?"public, max-age=31536000, immutable":"public, max-age=3600");
           if (req.headers["if-none-match"] === etag) {
             res.statusCode = 304;
             res.end();

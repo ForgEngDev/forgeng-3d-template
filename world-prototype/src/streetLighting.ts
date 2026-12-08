@@ -14,6 +14,7 @@ import {pulloutWidth} from "./capeSidewalk.ts";
 import {capeCoreBlocks,capeCorePoint,capeCoreYaw,capeCrownBlocks,capeSideDistricts,capeWestBlocks} from "./capeCoreStreets.ts";
 import {isCapeSurveyedPlot} from "./capeCoreTerraces.ts";
 import {sitePoint} from "./townPlan.ts";
+import {StreetGrid} from "./cityStreets.ts";
 declare const GPUTextureUsage:{readonly TEXTURE_BINDING:number;readonly COPY_DST:number};
 
 export type TimeOfDay = "day" | "dusk" | "night";
@@ -97,15 +98,16 @@ export function streetLamps(world: World, terrain: Terrain, sidewalk?:(x:number,
   // Spatial occupancy check so pedestrian passage lamps never clip buildings or trees.
   const region=world.region;
   if(region){
-    const siteBoxes:{x:number;z:number;c:number;s:number;hw:number;hd:number;r:number}[]=[];
+    const siteGrid=new StreetGrid<{x:number;z:number;c:number;s:number;hw:number;hd:number;r:number}>();
     for(const site of region.sites){
       const m=region.models[site.model];
       if(!m)continue;
-      const hw=m.width*.5+1.1,hd=m.depth*.5+1.1;
-      siteBoxes.push({x:site.origin[0],z:site.origin[2],c:Math.cos(site.yaw),s:Math.sin(site.yaw),hw,hd,r:Math.hypot(hw,hd)});
+      const hw=m.width*.5+1.1,hd=m.depth*.5+1.1,r=Math.hypot(hw,hd);
+      const x=site.origin[0],z=site.origin[2];
+      siteGrid.add({x,z,c:Math.cos(site.yaw),s:Math.sin(site.yaw),hw,hd,r},x-r,z-r,x+r,z+r);
     }
     const insideBuilding=(x:number,z:number)=>{
-      for(const b of siteBoxes){
+      for(const b of siteGrid.at(x,z)){
         const dx=x-b.x,dz=z-b.z;
         if(dx*dx+dz*dz>b.r*b.r)continue;
         const lx=dx*b.c+dz*b.s,lz=-dx*b.s+dz*b.c;
@@ -113,11 +115,15 @@ export function streetLamps(world: World, terrain: Terrain, sidewalk?:(x:number,
       }
       return false;
     };
-    const trees=region.trees??[];
-    const nearTree=(x:number,z:number)=>trees.some(([tx,tz])=>(tx-x)**2+(tz-z)**2<1.85*1.85);
-    const passageLamps:V3[]=[];
+    const treeGrid=new StreetGrid<[number,number]>();
+    for(const tPos of region.trees??[]){
+      treeGrid.add(tPos,tPos[0]-2,tPos[1]-2,tPos[0]+2,tPos[1]+2);
+    }
+    const nearTree=(x:number,z:number)=>treeGrid.at(x,z).some(([tx,tz])=>(tx-x)**2+(tz-z)**2<1.85*1.85);
+    const passageGrid=new StreetGrid<V3>();
     const nearPassageLamp=(x:number,z:number,minDist:number)=>
-      passageLamps.some(([px,,pz])=>(px-x)**2+(pz-z)**2<minDist*minDist);
+      passageGrid.at(x,z).some(([px,,pz])=>(px-x)**2+(pz-z)**2<minDist*minDist);
+    const addPassageLamp=(p:V3)=>passageGrid.add(p,p[0]-12,p[2]-12,p[0]+12,p[2]+12);
 
     // 1. Interior pedestrian passages between downtown blocks (Cape Core / Crown / West / Side).
     const allCapeBlocks=[...capeCoreBlocks,...capeCrownBlocks,...capeWestBlocks,...capeSideDistricts.flatMap(d=>d.blocks)];
@@ -126,7 +132,7 @@ export function streetLamps(world: World, terrain: Terrain, sidewalk?:(x:number,
       if(insideBuilding(x,z)||nearTree(x,z)||nearPassageLamp(x,z,11.5))return;
       const y=(sidewalk?.(x,z)||0)||terrain.surface(x,z)+.2;
       if(!y||y<world.settings.water+.5)return;
-      passageLamps.push([x,y,z]);
+      addPassageLamp([x,y,z]);
       lamps.push({
         base:[x,y,z],head:[x,y+3.85,z],yaw,
         town:true,spillRadius:13,spillStrength:1.0,district:"cape-core",style:"pedestrian",
@@ -162,7 +168,7 @@ export function streetLamps(world: World, terrain: Terrain, sidewalk?:(x:number,
         if(insideBuilding(x,z)||nearTree(x,z)||nearPassageLamp(x,z,11))continue;
         const y=(sidewalk?.(x,z)||0)||terrain.surface(x,z)+.16;
         if(!y||y<world.settings.water+.5)continue;
-        passageLamps.push([x,y,z]);
+        addPassageLamp([x,y,z]);
         lamps.push({
           base:[x,y,z],head:[x,y+3.65,z],yaw:Math.atan2(uz,ux),
           town:true,spillRadius:11.5,spillStrength:.92,district:"alleys",style:"pedestrian",
