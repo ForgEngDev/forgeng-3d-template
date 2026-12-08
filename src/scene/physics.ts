@@ -27,66 +27,188 @@ export function partSolids(p:BuildingPart):Solid[]{
  });
  return [matrixSolid(p.id,m)];
 }
-export function circleContact(points:[number,number][],x:number,z:number,r:number):[number,number]|null {
+function circleContactInto(points:[number,number][],x:number,z:number,r:number,out:[number,number]):boolean {
  let inside=true,area=0,nearest=Infinity,nx=0,nz=0;
- for(let i=0;i<points.length;i++){const a=points[i],b=points[(i+1)%points.length];area+=a[0]*b[1]-a[1]*b[0];}
+ const n=points.length;
+ for(let i=0;i<n;i++){const a=points[i],b=points[(i+1)%n];area+=a[0]*b[1]-a[1]*b[0];}
  const sign=area>=0?1:-1;
- for(let i=0;i<points.length;i++){
-  const a=points[i],b=points[(i+1)%points.length],dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz);if(length<1e-10)continue;
+ for(let i=0;i<n;i++){
+  const a=points[i],b=points[(i+1)%n],dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz);if(length<1e-10)continue;
   if(sign*(dx*(z-a[1])-dz*(x-a[0]))<0)inside=false;
   const t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(length*length))),qx=a[0]+dx*t,qz=a[1]+dz*t,d=Math.hypot(x-qx,z-qz);
   if(d<nearest){nearest=d;nx=d>1e-8?(x-qx)/d:-sign*dz/length;nz=d>1e-8?(z-qz)/d:sign*dx/length;}
  }
- if(inside)return [-nx*(nearest+r+.0001),-nz*(nearest+r+.0001)];
- return nearest<r?[nx*(r-nearest+.0001),nz*(r-nearest+.0001)]:null;
+ if(inside){out[0]=-nx*(nearest+r+.0001);out[1]=-nz*(nearest+r+.0001);return true;}
+ if(nearest<r){out[0]=nx*(r-nearest+.0001);out[1]=nz*(r-nearest+.0001);return true;}
+ return false;
 }
+export function circleContact(points:[number,number][],x:number,z:number,r:number):[number,number]|null {
+ const out:[number,number]=[0,0];
+ return circleContactInto(points,x,z,r,out)?out:null;
+}
+
+interface IndexedSolid {
+ solid:Solid;
+ order:number;
+ stamp:number;
+ keys2d:number[];
+ keys3d:number[];
+}
+
+const cellKey=(cx:number,cz:number)=>(cx+32768)*65536+(cz+32768);
+const volKey=(cx:number,cz:number,cy:number)=>((cx+4096)*8192+(cz+4096))*256+(cy+64);
+
+function removeFromBucket(map:Map<number,IndexedSolid[]>,key:number,entry:IndexedSolid){
+ const list=map.get(key);
+ if(!list)return;
+ const idx=list.indexOf(entry);
+ if(idx<0)return;
+ const last=list.length-1;
+ if(idx!==last)list[idx]=list[last];
+ list.pop();
+ if(!list.length)map.delete(key);
+}
+
+/** Zero-allocation spatial-hash collision world with O(k) incremental group add/remove. */
 export class CollisionWorld {
- private cells=new Map<string,Solid[]>();private volumes=new Map<string,Solid[]>();private order=new WeakMap<Solid,number>();count=0;
+ private cells=new Map<number,IndexedSolid[]>();
+ private volumes=new Map<number,IndexedSolid[]>();
+ private groups=new Map<string,IndexedSolid[]>();
+ private scratchEntries:IndexedSolid[]=[];
+ private queryStamp=0;
+ count=0;
  constructor(parts:BuildingPart[]=[]){this.reset(parts);}
- reset(parts:BuildingPart[]){this.cells.clear();this.volumes.clear();this.order=new WeakMap();this.count=0;for(const p of parts)for(const s of partSolids(p))this.add(s);}
+ reset(parts:BuildingPart[]){
+  this.cells.clear();this.volumes.clear();this.groups.clear();
+  this.count=0;this.queryStamp=0;
+  for(const p of parts)for(const s of partSolids(p))this.add(s);
+ }
+ private indexSolid(s:Solid):IndexedSolid{
+  const pts=s.points;
+  let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity,bottom=Infinity,top=-Infinity;
+  for(let i=0;i<pts.length;i++){
+   const px=pts[i][0],pz=pts[i][1];
+   if(px<minX)minX=px;if(px>maxX)maxX=px;
+   if(pz<minZ)minZ=pz;if(pz>maxZ)maxZ=pz;
+   const b=heightAt(s,px,pz,false),t=heightAt(s,px,pz,true);
+   if(b<bottom)bottom=b;if(t>top)top=t;
+  }
+  const keys2d:number[]=[],keys3d:number[]=[];
+  const entry:IndexedSolid={solid:s,order:this.count++,stamp:0,keys2d,keys3d};
+  const x0=Math.floor(minX/8),x1=Math.floor(maxX/8),z0=Math.floor(minZ/8),z1=Math.floor(maxZ/8);
+  const y0=Math.floor(bottom/4),y1=Math.floor(top/4);
+  for(let x=x0;x<=x1;x++)for(let z=z0;z<=z1;z++){
+   const k=cellKey(x,z);
+   keys2d.push(k);
+   let cell=this.cells.get(k);
+   if(!cell){cell=[];this.cells.set(k,cell);}
+   cell.push(entry);
+   for(let y=y0;y<=y1;y++){
+    const vk=volKey(x,z,y);
+    keys3d.push(vk);
+    let vol=this.volumes.get(vk);
+    if(!vol){vol=[];this.volumes.set(vk,vol);}
+    vol.push(entry);
+   }
+  }
+  return entry;
+ }
  add(s:Solid){
-  this.order.set(s,this.count++);const xs=s.points.map(p=>p[0]),zs=s.points.map(p=>p[1]);
-  // Sloping roofs/terrain need the extrema at all footprint vertices.
-  const bottom=Math.min(...s.points.map(([x,z])=>heightAt(s,x,z,false))),top=Math.max(...s.points.map(([x,z])=>heightAt(s,x,z)));
-  for(let x=Math.floor(Math.min(...xs)/8);x<=Math.floor(Math.max(...xs)/8);x++)for(let z=Math.floor(Math.min(...zs)/8);z<=Math.floor(Math.max(...zs)/8);z++){
-   const k=x+','+z;if(!this.cells.has(k))this.cells.set(k,[]);this.cells.get(k)!.push(s);
-   for(let y=Math.floor(bottom/4);y<=Math.floor(top/4);y++){const key=k+','+y;if(!this.volumes.has(key))this.volumes.set(key,[]);this.volumes.get(key)!.push(s);}
+  this.indexSolid(s);
+ }
+ addGroup(tag:string,solids:Solid[]){
+  if(this.groups.has(tag))this.removeGroup(tag);
+  if(!solids.length)return;
+  const entries:IndexedSolid[]=[];
+  for(let i=0;i<solids.length;i++)entries.push(this.indexSolid(solids[i]));
+  this.groups.set(tag,entries);
+ }
+ hasGroup(tag:string){return this.groups.has(tag);}
+ removeGroup(tag:string){
+  const entries=this.groups.get(tag);
+  if(!entries)return;
+  this.groups.delete(tag);
+  for(let i=0;i<entries.length;i++){
+   const e=entries[i];
+   for(let j=0;j<e.keys2d.length;j++)removeFromBucket(this.cells,e.keys2d[j],e);
+   for(let j=0;j<e.keys3d.length;j++)removeFromBucket(this.volumes,e.keys3d[j],e);
   }
  }
- query(x:number,z:number,r=.4,minY=-Infinity,maxY=Infinity):Solid[]{
-  const found=new Set<Solid>(),bounded=Number.isFinite(minY)&&Number.isFinite(maxY);
-  for(let i=Math.floor((x-r)/8);i<=Math.floor((x+r)/8);i++)for(let j=Math.floor((z-r)/8);j<=Math.floor((z+r)/8);j++){
-   const key=i+','+j;
-   if(bounded){const local=new Set<Solid>();for(let y=Math.floor(minY/4);y<=Math.floor(maxY/4);y++)for(const s of this.volumes.get(key+','+y)??[])local.add(s);
-    // Preserve legacy contact resolution order even across vertical cells.
-    for(const s of [...local].sort((a,b)=>this.order.get(a)!-this.order.get(b)!))found.add(s);
-   }
-   else for(const s of this.cells.get(key)??[])found.add(s);
+ /** Zero-allocation query filling `out` with deduplicated solids in insertion order. */
+ queryInto(x:number,z:number,r=.4,minY=-Infinity,maxY=Infinity,out:Solid[]=[]):Solid[]{
+  out.length=0;
+  const scratch=this.scratchEntries;
+  scratch.length=0;
+  let stamp=++this.queryStamp;
+  if(stamp>=0x7fffffff){
+   for(const list of this.cells.values())for(let i=0;i<list.length;i++)list[i].stamp=0;
+   stamp=this.queryStamp=1;
   }
-  return [...found];
+  const bounded=Number.isFinite(minY)&&Number.isFinite(maxY);
+  const x0=Math.floor((x-r)/8),x1=Math.floor((x+r)/8);
+  const z0=Math.floor((z-r)/8),z1=Math.floor((z+r)/8);
+  const y0=bounded?Math.floor(minY/4):0,y1=bounded?Math.floor(maxY/4):0;
+  for(let i=x0;i<=x1;i++)for(let j=z0;j<=z1;j++){
+   if(bounded){
+    for(let y=y0;y<=y1;y++){
+     const list=this.volumes.get(volKey(i,j,y));
+     if(!list)continue;
+     for(let k=0;k<list.length;k++){
+      const e=list[k];
+      if(e.stamp!==stamp){e.stamp=stamp;scratch.push(e);}
+     }
+    }
+   }else{
+    const list=this.cells.get(cellKey(i,j));
+    if(!list)continue;
+    for(let k=0;k<list.length;k++){
+     const e=list[k];
+     if(e.stamp!==stamp){e.stamp=stamp;scratch.push(e);}
+    }
+   }
+  }
+  // In-place insertion sort preserves exact legacy contact resolution order with zero allocations.
+  for(let i=1;i<scratch.length;i++){
+   const cur=scratch[i],ord=cur.order;
+   let j=i-1;
+   while(j>=0&&scratch[j].order>ord){scratch[j+1]=scratch[j];j--;}
+   scratch[j+1]=cur;
+  }
+  for(let i=0;i<scratch.length;i++)out.push(scratch[i].solid);
+  return out;
+ }
+ query(x:number,z:number,r=.4,minY=-Infinity,maxY=Infinity):Solid[]{
+  return this.queryInto(x,z,r,minY,maxY,[]);
  }
 }
 export class Walker {
  position:Vec3=[0,0,0];velocityY=0;grounded=false;supportLift:string|undefined;
  readonly radius=.23;height=1.78;readonly step=.24;
  world:CollisionWorld;
+ private stepSolids:Solid[]=[];
+ private pushScratch:[number,number]=[0,0];
  constructor(world:CollisionWorld){this.world=world;}
  spawn(position:Vec3){this.position=[...position];this.velocityY=0;this.grounded=true;this.supportLift=undefined;}
- intersects(s:Solid){const [x,y,z]=this.position;return heightAt(s,x,z)>y+.03&&heightAt(s,x,z,false)<y+this.height&&!!circleContact(s.points,x,z,this.radius);}
+ intersects(s:Solid){const [x,y,z]=this.position;return heightAt(s,x,z)>y+.03&&heightAt(s,x,z,false)<y+this.height&&circleContactInto(s.points,x,z,this.radius,this.pushScratch);}
  update(dt:number,dx:number,dz:number,jump:boolean,dynamic:Solid[]=[],groundAt?:(x:number,z:number)=>number){
   if(jump&&this.grounded){this.velocityY=4.4;this.grounded=false;}
   const steps=Math.max(1,Math.ceil(Math.max(dt*60,Math.hypot(dx,dz)/.08))),h=Math.min(dt,.2)/steps;
+  const solids=this.stepSolids,push=this.pushScratch;
   for(let i=0;i<steps;i++){
    let [x,y,z]=this.position;x+=dx/steps;z+=dz/steps;
    const sweptY=y+(this.velocityY-12*h)*h;
-   const solids=[...this.world.query(x,z,.4,Math.min(y,sweptY)-.025,Math.max(y,sweptY)+this.height+.025),...dynamic];
-   for(let pass=0;pass<3;pass++)for(const s of solids){
+   this.world.queryInto(x,z,.4,Math.min(y,sweptY)-.025,Math.max(y,sweptY)+this.height+.025,solids);
+   for(let d=0;d<dynamic.length;d++)solids.push(dynamic[d]);
+   const count=solids.length;
+   for(let pass=0;pass<3;pass++)for(let si=0;si<count;si++){
+    const s=solids[si];
     if(heightAt(s,x,z)<=y+(this.grounded?this.step:.015)||heightAt(s,x,z,false)>=y+this.height-.01)continue;
-    const push=circleContact(s.points,x,z,this.radius);if(push){x+=push[0];z+=push[1];}
+    if(circleContactInto(s.points,x,z,this.radius,push)){x+=push[0];z+=push[1];}
    }
    this.velocityY-=12*h;let next=y+this.velocityY*h,landing=-Infinity,lift:string|undefined;
-   for(const s of solids){
-    if(!circleContact(s.points,x,z,this.radius-.015))continue;
+   for(let si=0;si<count;si++){
+    const s=solids[si];
+    if(!circleContactInto(s.points,x,z,this.radius-.015,push))continue;
     const top=heightAt(s,x,z),bottom=heightAt(s,x,z,false);
     if(top<=y+(this.grounded?this.step:.025)&&top>=next-.025&&top>landing){landing=top;lift=s.lift;}
     if(this.velocityY>0&&bottom>=y+this.height-.01&&bottom<next+this.height){next=bottom-this.height;this.velocityY=0;}
@@ -94,7 +216,7 @@ export class Walker {
    const ground=groundAt?.(x,z)??-Infinity;
    if(ground>=next-.025 && ground<=y+this.step && ground>landing){landing=ground;lift=undefined;}
    if(landing>-Infinity&&this.velocityY<=0){next=landing;this.velocityY=0;this.grounded=true;this.supportLift=lift;}else{this.grounded=false;this.supportLift=undefined;}
-   this.position=[x,next,z];
+   this.position[0]=x;this.position[1]=next;this.position[2]=z;
   }
  }
 }

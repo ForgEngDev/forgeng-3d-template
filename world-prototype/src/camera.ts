@@ -107,10 +107,10 @@ export class WorldCamera {
   private townWalkDistance=corridorDistance([],0);
   private sidewalks: Sidewalk[] = [];
   private trees = new Map<string,Plant[]>();
-  private collisionOrigin:XZ=[Infinity,Infinity];
-  private townColliders=new Set<number>();
+  private townColliders=new Map<number,XZ>();
   private townCells=new Map<string,number[]>();
   private poles:StreetLamp[]=[];
+  private poleCells=new Map<number,StreetLamp[]>();
   private yardSurfaces: WorldBuildingPart[] = [];
   private depthRange?:ReturnType<typeof orbitDepth>;
   private orbitNear=0;
@@ -127,7 +127,8 @@ export class WorldCamera {
   }
   private walker = new Walker(new CollisionWorld());
   private streetCollisionParts:WorldBuildingPart[]=[];
-  private loadedBuildings = new Set<BuildingOutput>();
+  private loadedBuildings = new Map<BuildingOutput,{id:string;cx:number;cz:number}>();
+  private loadedBuildingSeq = 0;
   private canvas?: HTMLCanvasElement;
   beach?:ReturnType<typeof beachView>;
   roadDestinations:RoadViews={};
@@ -164,7 +165,7 @@ export class WorldCamera {
         this.dragging = true;
         this.px = e.clientX;
         this.py = e.clientY;
-        canvas.setPointerCapture(e.pointerId);
+        try { canvas.setPointerCapture(e.pointerId); } catch {}
       },
       { signal },
     );
@@ -331,9 +332,9 @@ export class WorldCamera {
       this.camera.setFOV(48);
     };
   }
-  fit(world: World, terrain: Terrain, plants: Plant[] = [], tiles?:RenderTile[],surfaces?:PackedSurfaces,walkGrid?:CityWalkGrid,protection?:Parameters<typeof highwayCollision>[2],lamps?:StreetLamp[]) {
+  fit(world: World, terrain: Terrain, plants: Plant[] = [], tiles?:RenderTile[],surfaces?:PackedSurfaces,walkGrid?:CityWalkGrid,protection?:Parameters<typeof highwayCollision>[2],lamps?:StreetLamp[],extraColliders?:WorldBuildingPart[]) {
     this.depthRange=tiles?orbitDepth(world,tiles):undefined;
-    this.trees.clear(); this.townColliders.clear();
+    this.trees.clear(); this.townColliders.clear(); this.poleCells.clear();
     for(const p of plants.filter(p=>isTree(p.kind))){
       const key=Math.floor(p.origin[0]/16)+","+Math.floor(p.origin[2]/16);
       const cell=this.trees.get(key) ?? []; cell.push(p);this.trees.set(key,cell);
@@ -353,13 +354,14 @@ export class WorldCamera {
           if(ids)ids.push(id);else this.townCells.set(key,[id]);
         }
     });
-    this.streetCollisionParts=[...world.region?.furniture??[],...fixtureCollision(world.region?.streetFixtures),...walkGrid?.guards??[]];
+    this.streetCollisionParts=[...world.region?.furniture??[],...fixtureCollision(world.region?.streetFixtures),...walkGrid?.guards??[],...extraColliders??[]];
     const waterfront=capeWaterfrontWalking(world.region?.roads??[]);
     this.waterfrontFloor=waterfront.patches.length?walkFromGrid(packCityWalk(waterfront.patches),true):undefined;
     this.waterfrontWalls=waterfront.walls;
     this.walker.world.reset(this.streetCollisionParts);
     for(const wall of this.waterfrontWalls)this.walker.world.add(wall);
     this.loadedBuildings.clear();
+    this.loadedBuildingSeq=0;
     this.sidewalks = planSidewalks(world);
     this.frontageFloor=urbanFrontageFloor(world.region?.sites??[]);
     const walks=!walkGrid&&world.region?.civicBlocks?
@@ -368,6 +370,12 @@ export class WorldCamera {
     const surveyed=walkGrid?.surveyed??(!walkGrid?packCityWalk(walks.filter(p=>p.surveyed)):undefined);
     this.surveyedWalk=surveyed?walkFromGrid(surveyed,true):undefined;
     this.poles=lamps??streetLamps(world,terrain,this.surveyedWalk);
+    for(const pole of this.poles){
+      const key=(Math.floor(pole.base[0]/16)+32768)*65536+(Math.floor(pole.base[2]/16)+32768);
+      let list=this.poleCells.get(key);
+      if(!list){list=[];this.poleCells.set(key,list);}
+      list.push(pole);
+    }
     this.terrain = terrain;
     this.beach=beachView(terrain);
     this.roadDestinations=roadViews(world.region?.roads??[],terrain);
@@ -455,43 +463,96 @@ export class WorldCamera {
       return along*cp+dy*sp+Math.max(Math.abs(across)/(horizontal*.9),Math.abs(dy*cp-along*sp)/(vertical*.7));
     }));
   }
+  private findWalkableNear(x:number,z:number):XZ|undefined{
+    if(!this.terrain||!this.world)return undefined;
+    if(x<WEST||x>EAST||z<NORTH||z>SOUTH)return undefined;
+    if(this.canWalk(x,z))return [x,z];
+    for(const r of [1.5,3,5,8,11,14]){
+      for(let i=0;i<12;i++){
+        const ang=i*Math.PI/6;
+        const cx=x+Math.cos(ang)*r,cz=z+Math.sin(ang)*r;
+        if(this.canWalk(cx,cz))return [cx,cz];
+      }
+    }
+    return undefined;
+  }
   walk(lockMouse = true) {
     if (!this.world || !this.terrain) return;
-    this.walking = !this.walking;
     if (this.walking) {
-      this.flightEye = undefined;
-      this.keys.clear();
-      this.canvas?.focus?.({preventScroll:true});
-      if (lockMouse) this.captureMouse();
-      this.camera.setFOV(69);
-      this.camera.setClipping(0.08, MAP_SIZE*1.5);
-      const park = this.world.parcels.find(p => p.use === "green" && p.validation.accepted);
-      const places=this.world.region?.settlements??[];
-      const settlement=places.find(s=>s.id===this.selectedParcel)??places.flatMap(s=>s.neighborhoods??[]).find(n=>n.id===this.selectedParcel);
-      const boulevard=settlement?this.world.region!.roads.filter(r=>r.id.startsWith(settlement.id+"-")&&r.id.endsWith("-avenue"))
-        .sort((a,b)=>Math.hypot(a.points[0][0]-settlement.focus[0],a.points[0][2]-settlement.focus[2])-Math.hypot(b.points[0][0]-settlement.focus[0],b.points[0][2]-settlement.focus[2]))[0]:undefined;
-      const cityRoad=boulevard??(this.selectedParcel==="city" ? this.world.region?.roads.find(r=>r.from==="town-1-1" && r.id.endsWith("east")) : undefined);
-      const regional=this.selectedParcel==="regional-link" ? this.world.region?.roads.find(r=>r.id==="regional-link") : undefined;
-      const road = regional ?? cityRoad ?? this.world.roads.find(r => r.id === park?.street.roadId) ?? this.world.roads[0];
-      const transport=this.roadDestinations[this.selectedParcel as keyof RoadViews];
-      const trail=this.eyeLevelView ?? transport ?? (this.selectedParcel==="shore"?this.beach:this.selectedParcel==="dry"||this.selectedParcel==="tropical"?this.climateView(this.selectedParcel):this.selectedParcel==="river" ? this.fordView() : this.selectedParcel==="rock-face" ? this.rockView() : this.selectedParcel==="mountain" ? this.ascentView() :
-        this.selectedParcel==="forest-trail" ? this.trailView() : undefined);
-      const station=regional?Math.floor(regional.points.length*.48):0;
-      const p=trail?.point ?? road.points[station];
-      const end=trail?.ahead ?? (regional?regional.points[station+1]:road.points.at(-1)!);
-      const dx=end[0]-p[0], dz=end[2]-p[2], length=Math.hypot(dx,dz);
-      const offset=length && !this.eyeLevelView && this.selectedParcel!=="shore"?Math.min(11,length*0.18)/length:0;
-      const house = this.world.buildings.find(b => b.parcelId === this.selectedParcel && b.family === "house");
-      const target = trail || cityRoad || regional ? end : house?.entrance ?? park?.coordinates.origin ?? end;
-      const start:XZ = house ? [house.approach[0],house.approach[2]] : [p[0]+dx*offset,p[2]+dz*offset];
-      this.position = transport?.raised?[p[0],p[2]]:this.canWalk(...start)?start:[p[0],p[2]];
-      this.yaw = Math.atan2(target[0]-this.position[0],target[2]-this.position[1]);
-      this.pitch = this.eyeLevelView
-        ? Math.atan2(p[1]+1.70-end[1], Math.hypot(end[0]-p[0], end[2]-p[2]))
-        : -0.055;
-      const civicView=this.selectedParcel==="civic-garden"||this.selectedParcel==="civic-station";
-      this.walker.spawn([this.position[0],civicView?p[1]:transport?.raised?p[1]+.045:this.walkingHeight(...this.position),this.position[1]]);
-    } else this.home();
+      // Exit walk mode smoothly into free flight right above the player's current location.
+      const [wx, wy, wz] = this.walker.position;
+      const walkYaw = this.yaw;
+      this.leaveWalk();
+      this.eyeLevelView = undefined;
+      this.camera.setFOV(48);
+      this.orbitNear = 0;
+      this.camera.setClipping(0.8, MAP_SIZE * 4);
+      this.yaw = walkYaw + Math.PI;
+      this.pitch = 0.22;
+      this.distance = 18;
+      this.flightEye = [wx, wy + 4.5, wz];
+      const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw), reach = this.distance * Math.cos(this.pitch);
+      this.target = [
+        this.flightEye[0] - reach * sy,
+        this.flightEye[1] - this.distance * Math.sin(this.pitch),
+        this.flightEye[2] - reach * cy,
+      ];
+      return;
+    }
+    const prevFlightEye = this.flightEye ? [...this.flightEye] as V3 : undefined;
+    const prevTarget: V3 = [...this.target];
+    const prevYaw = this.yaw;
+    this.walking = true;
+    this.flightEye = undefined;
+    this.keys.clear();
+    this.canvas?.focus?.({preventScroll:true});
+    if (lockMouse) this.captureMouse();
+    this.camera.setFOV(69);
+    this.camera.setClipping(0.08, MAP_SIZE*1.5);
+
+    const transport=this.roadDestinations[this.selectedParcel as keyof RoadViews];
+    const hasExplicitBookmark=Boolean(this.eyeLevelView || transport?.raised);
+    // Drop right onto the sidewalk/ground where the user is currently flying or looking
+    // instead of teleporting back to the suburban park ring.
+    if (!hasExplicitBookmark || prevFlightEye) {
+      const anchorX = prevFlightEye ? prevFlightEye[0] : prevTarget[0];
+      const anchorZ = prevFlightEye ? prevFlightEye[2] : prevTarget[2];
+      const drop = this.findWalkableNear(anchorX, anchorZ)
+        ?? (prevFlightEye ? this.findWalkableNear(prevTarget[0], prevTarget[2]) : undefined);
+      if (drop) {
+        this.position = drop;
+        this.yaw = prevYaw + Math.PI;
+        this.pitch = -0.055;
+        this.walker.spawn([drop[0], this.walkingHeight(drop[0], drop[1]), drop[1]]);
+        return;
+      }
+    }
+
+    const park = this.world.parcels.find(p => p.use === "green" && p.validation.accepted);
+    const places=this.world.region?.settlements??[];
+    const settlement=places.find(s=>s.id===this.selectedParcel)??places.flatMap(s=>s.neighborhoods??[]).find(n=>n.id===this.selectedParcel);
+    const boulevard=settlement?this.world.region!.roads.filter(r=>r.id.startsWith(settlement.id+"-")&&r.id.endsWith("-avenue"))
+      .sort((a,b)=>Math.hypot(a.points[0][0]-settlement.focus[0],a.points[0][2]-settlement.focus[2])-Math.hypot(b.points[0][0]-settlement.focus[0],b.points[0][2]-settlement.focus[2]))[0]:undefined;
+    const cityRoad=boulevard??(this.selectedParcel==="city" ? this.world.region?.roads.find(r=>r.from==="town-1-1" && r.id.endsWith("east")) : undefined);
+    const regional=this.selectedParcel==="regional-link" ? this.world.region?.roads.find(r=>r.id==="regional-link") : undefined;
+    const road = regional ?? cityRoad ?? this.world.roads.find(r => r.id === park?.street.roadId) ?? this.world.roads[0];
+    const trail=this.eyeLevelView ?? transport ?? (this.selectedParcel==="shore"?this.beach:this.selectedParcel==="dry"||this.selectedParcel==="tropical"?this.climateView(this.selectedParcel):this.selectedParcel==="river" ? this.fordView() : this.selectedParcel==="rock-face" ? this.rockView() : this.selectedParcel==="mountain" ? this.ascentView() :
+      this.selectedParcel==="forest-trail" ? this.trailView() : undefined);
+    const station=regional?Math.floor(regional.points.length*.48):0;
+    const p=trail?.point ?? road.points[station];
+    const end=trail?.ahead ?? (regional?regional.points[station+1]:road.points.at(-1)!);
+    const dx=end[0]-p[0], dz=end[2]-p[2], length=Math.hypot(dx,dz);
+    const offset=length && !this.eyeLevelView && this.selectedParcel!=="shore"?Math.min(11,length*0.18)/length:0;
+    const house = this.world.buildings.find(b => b.parcelId === this.selectedParcel && b.family === "house");
+    const target = trail || cityRoad || regional ? end : house?.entrance ?? park?.coordinates.origin ?? end;
+    const start:XZ = house ? [house.approach[0],house.approach[2]] : [p[0]+dx*offset,p[2]+dz*offset];
+    this.position = transport?.raised?[p[0],p[2]]:this.canWalk(...start)?start:[p[0],p[2]];
+    this.yaw = Math.atan2(target[0]-this.position[0],target[2]-this.position[1]);
+    this.pitch = this.eyeLevelView
+      ? Math.atan2(p[1]+1.70-end[1], Math.hypot(end[0]-p[0], end[2]-p[2]))
+      : -0.055;
+    const civicView=this.selectedParcel==="civic-garden"||this.selectedParcel==="civic-station";
+    this.walker.spawn([this.position[0],civicView?p[1]:transport?.raised?p[1]+.045:this.walkingHeight(...this.position),this.position[1]]);
   }
   private rockAnchor?:XZ;
   private rockView() {
@@ -1281,10 +1342,21 @@ export class WorldCamera {
   }
   private loadNearby(x: number, z: number) {
     const region=this.world?.region;
-    if(Math.hypot(x-this.collisionOrigin[0],z-this.collisionOrigin[1])>90){
-      this.walker.world.reset(this.streetCollisionParts);this.loadedBuildings.clear();this.townColliders.clear();
-      for(const wall of this.waterfrontWalls)this.walker.world.add(wall);
-      this.collisionOrigin=[x,z];
+    // Incrementally evict distant building colliders (> 95 m away) instead of resetting the whole CollisionWorld.
+    const evictDistSq=95*95;
+    for(const [id,pos] of this.townColliders){
+      const dx=x-pos[0],dz=z-pos[1];
+      if(dx*dx+dz*dz>evictDistSq){
+        this.walker.world.removeGroup("site:"+id);
+        this.townColliders.delete(id);
+      }
+    }
+    for(const [b,meta] of this.loadedBuildings){
+      const dx=x-meta.cx,dz=z-meta.cz;
+      if(dx*dx+dz*dz>evictDistSq){
+        this.walker.world.removeGroup(meta.id);
+        this.loadedBuildings.delete(b);
+      }
     }
     if(region)for(const i of this.townCells.get(Math.floor(x/32)+","+Math.floor(z/32))??[]){
       if(this.townColliders.has(i))continue;
@@ -1292,18 +1364,23 @@ export class WorldCamera {
       const m=region.models[site.model];
       const [u,v]=localPoint(site,x,z);
       if(Math.abs(u)>m.width/2+5 || Math.abs(v)>m.depth/2+5)continue;
-      for(const p of m.near) for(const solid of partSolids(sitePart(site,p))) this.walker.world.add(solid);
-      this.townColliders.add(i);
+      const solids:Solid[]=[];
+      for(const p of m.near) for(const solid of partSolids(sitePart(site,p))) solids.push(solid);
+      this.walker.world.addGroup("site:"+i,solids);
+      this.townColliders.set(i,[site.origin[0],site.origin[2]]);
     }
     for (const b of this.world?.buildings ?? []) {
       if (this.loadedBuildings.has(b)) continue;
       const {min,max} = b.bounds;
       if (x < min[0]-3 || x > max[0]+3 || z < min[2]-3 || z > max[2]+3) continue;
+      const solids:Solid[]=[];
       for (const part of b.parts) {
         if (part.joineryKind === "hardware") continue;
-        for (const solid of partSolids(part)) this.walker.world.add(solid);
+        for (const solid of partSolids(part)) solids.push(solid);
       }
-      this.loadedBuildings.add(b);
+      const tag="house:"+(++this.loadedBuildingSeq);
+      this.walker.world.addGroup(tag,solids);
+      this.loadedBuildings.set(b,{id:tag,cx:(min[0]+max[0])*0.5,cz:(min[2]+max[2])*0.5});
     }
   }
   private outdoorsClear(x:number,z:number) {
@@ -1320,7 +1397,15 @@ export class WorldCamera {
     }
     const feet=this.walking?this.walker.position[1]:this.terrain.surface(x,z);
     if(railGuardBlocks(this.world.region?.islandRail,x,z,feet,this.walker.radius))return false;
-    if (this.poles.some(({base})=>feet+1.8>base[1] && feet<base[1]+8 && Math.hypot(x-base[0],z-base[2])<0.30)) return false;
+    const pcx=Math.floor(x/16),pcz=Math.floor(z/16);
+    for(let j=pcz-1;j<=pcz+1;j++)for(let i=pcx-1;i<=pcx+1;i++){
+      const list=this.poleCells.get((i+32768)*65536+(j+32768));
+      if(!list)continue;
+      for(let k=0;k<list.length;k++){
+        const base=list[k].base;
+        if(feet+1.8>base[1] && feet<base[1]+8 && (x-base[0])**2+(z-base[2])**2<0.09) return false;
+      }
+    }
     const walking=this.walkingTrees?.();
     if(walking?.blocks(x,z,feet,this.walker.radius,this.walker.height))return false;
     if(!walking)for(let j=Math.floor((z-2)/16);j<=Math.floor((z+2)/16);j++)
@@ -1353,7 +1438,7 @@ export class WorldCamera {
       !!circleContact(s.points,x,z,this.walker.radius));
   }
   private groundAt = (x:number,z:number) => {
-    for (const b of this.loadedBuildings)
+    for (const b of this.loadedBuildings.keys())
       if (b.excavation && inside([x,z],b.excavation)) return -Infinity;
     return this.streetHeight(x,z);
   };

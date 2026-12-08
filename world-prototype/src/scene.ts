@@ -633,7 +633,7 @@ export class NeighborhoodScene extends Scene {
           next.setTime(this.time);
           old?.destroy();
           this.uploadMs = performance.now() - started;
-          this.orbit.fit(world, next.terrain, next.walkingTrees?.trees??e.data.plants,tiles,surfaces,e.data.walkGrid,protection,next.lamps);
+          this.orbit.fit(world, next.terrain, next.walkingTrees?.trees??e.data.plants,tiles,surfaces,e.data.walkGrid,protection,next.lamps,next.streetLifeColliders);
           this.orbit.walkingTrees=()=>next.walkingTrees;
           next.setRoadLightSolids(this.orbit.roadLightSolids);
           this.orbit.railPassenger=next.railPassenger;

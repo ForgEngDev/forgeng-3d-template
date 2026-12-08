@@ -191,6 +191,7 @@ export class WorldRenderer {
   private lastWildlifeTime = 0;
   private capeTraffic?:ReturnType<typeof capeTrafficService>;
   lamps:StreetLamp[]=[];
+  streetLifeColliders:BuildingPart[]=[];
   motorwayTraffic?:MotorwayTraffic;
   onMotorwayReady?:(motorway:MotorwayTraffic)=>void;
   private updateMotorwayTraffic?: (eye:ArrayLike<number>,outside:OutsideSphere,rider?:MotorwayVehicle,showRider?:boolean)=>void;
@@ -2087,6 +2088,7 @@ export class WorldRenderer {
       )
       :undefined;
     if(streetLife){
+      this.streetLifeColliders=streetLife.colliders;
       if(streetLife.streetBoxes.length){
         await batch("cube","buildings","#ffffff",streetLife.streetBoxes.map(quayMatrix),streetLife.streetBoxes.map(b=>b.tint),true);
       }
@@ -2734,6 +2736,7 @@ export class WorldRenderer {
     this.urbanOccluder=undefined;
     this.capeInteriorBatches=[];
     this.capeInteriorCenter=undefined;
+    this.streetLifeColliders=[];
     this.videoScreens?.destroy();
     this.videoScreens=undefined;
     this.streetLights?.destroy();for(const texture of this.spillMaps) texture.destroy();

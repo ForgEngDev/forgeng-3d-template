@@ -1,3 +1,4 @@
+import type {BuildingPart} from "../../src/scene/buildingData.ts";
 import {isCapeSurveyedPlot} from "./capeCoreTerraces.ts";
 import {CAPE_WALK_LIFT,cityWalkWidth} from "./cityPavement.ts";
 import {StreetGrid} from "./cityStreets.ts";
@@ -22,6 +23,7 @@ export interface CityStreetLife {
   interiorGlow: QuayBox[];
   streetBoxes: QuayBox[];
   parkedCars: ParkedCarSpec[];
+  colliders: BuildingPart[];
 }
 
 type Skin = TownModel["skins"][number]["geometry"];
@@ -160,12 +162,16 @@ export function cityStreetLife(
 ): CityStreetLife {
   const region = world.region;
   if (!region?.models.length) {
-    return {interiorBoxes: [], interiorGlow: [], streetBoxes: [], parkedCars: []};
+    return {interiorBoxes: [], interiorGlow: [], streetBoxes: [], parkedCars: [], colliders: []};
   }
   const interiorBoxes: QuayBox[] = [];
   const interiorGlow: QuayBox[] = [];
   const streetBoxes: QuayBox[] = [];
   const parkedCars: ParkedCarSpec[] = [];
+  const colliders: BuildingPart[] = [];
+  const pushCollider = (id: string, center: V3, size: V3, yaw: number) => {
+    colliders.push({id, kind: "wall", variant: 0, center, size, yaw});
+  };
   const worldSeed = world.settings.seed;
 
   // =========================================================================
@@ -232,7 +238,9 @@ export function cityStreetLife(
       if (style === 0) {
         // Café / Espresso Bar
         pushInt(u, 1.48, 3.85, Math.min(5.6, wSpan * 0.78), 2.86, 0.14, "#b8906b");
+        pushCollider(`int-wall-${siteIdx}-${wIdx}`, place.point(u, floorY + 1.48, frontZ + 3.85), [Math.min(5.6, wSpan * 0.78), 2.86, 0.22], place.yaw);
         pushInt(u + wing.side * 0.4, 0.48, 2.55, Math.min(3.8, wSpan * 0.52), 0.94, 0.74, "#6d4e39");
+        pushCollider(`int-bar-${siteIdx}-${wIdx}`, place.point(u + wing.side * 0.4, floorY + 0.52, frontZ + 2.55), [Math.min(4.0, wSpan * 0.55), 1.04, 0.88], place.yaw);
         pushInt(u + wing.side * 0.4, 0.99, 2.55, Math.min(4.0, wSpan * 0.55), 0.09, 0.88, "#e6d8be");
         // Espresso machine + pastry vitrine
         pushInt(u + wing.side * 1.15, 1.24, 2.55, 0.72, 0.42, 0.46, "#3b4447");
@@ -251,6 +259,7 @@ export function cityStreetLife(
       } else if (style === 1) {
         // Bookshop / Stationery
         pushInt(u, 1.48, 3.70, Math.min(5.8, wSpan * 0.82), 2.86, 0.14, "#9a8569");
+        pushCollider(`int-books-${siteIdx}-${wIdx}`, place.point(u, floorY + 1.48, frontZ + 3.45), [Math.min(5.8, wSpan * 0.82), 2.86, 0.65], place.yaw);
         const shelfW = Math.min(4.8, wSpan * 0.68);
         for (let row = 0; row < 3; row++) {
           const rh = 0.52 + row * 0.62;
@@ -270,6 +279,7 @@ export function cityStreetLife(
       } else if (style === 2) {
         // Coastal Boutique / Art Gallery
         pushInt(u, 1.48, 3.80, Math.min(5.6, wSpan * 0.78), 2.86, 0.14, "#dfd4c1");
+        pushCollider(`int-gal-${siteIdx}-${wIdx}`, place.point(u, floorY + 1.48, frontZ + 3.80), [Math.min(5.6, wSpan * 0.78), 2.86, 0.22], place.yaw);
         // Framed gallery art panels on back wall
         for (const [k, offset] of [-1.4, 0, 1.4].entries()) {
           if (Math.abs(offset) > wSpan * 0.34) continue;
@@ -286,9 +296,11 @@ export function cityStreetLife(
       } else if (style === 3) {
         // Bakery / Gourmet Market
         pushInt(u, 1.48, 3.75, Math.min(5.6, wSpan * 0.80), 2.86, 0.14, "#c5a785");
+        pushCollider(`int-bak-w-${siteIdx}-${wIdx}`, place.point(u, floorY + 1.48, frontZ + 3.75), [Math.min(5.6, wSpan * 0.80), 2.86, 0.22], place.yaw);
         pushInt(u, 1.85, 3.62, Math.min(3.2, wSpan * 0.45), 0.78, 0.08, "#2c3a39");
         // Slatted market counter + warm display crates near window
         pushInt(u, 0.46, 2.25, Math.min(4.2, wSpan * 0.62), 0.90, 0.82, "#876142");
+        pushCollider(`int-bak-c-${siteIdx}-${wIdx}`, place.point(u, floorY + 0.52, frontZ + 2.25), [Math.min(4.4, wSpan * 0.65), 1.04, 0.94], place.yaw);
         pushInt(u, 0.95, 2.25, Math.min(4.4, wSpan * 0.65), 0.09, 0.94, "#ebd9b7");
         for (let c = 0; c < 4; c++) {
           const cu = u - 1.35 + c * 0.90;
@@ -302,8 +314,10 @@ export function cityStreetLife(
       } else {
         // Bank / Architectural Office Lobby
         pushInt(u, 1.48, 3.90, Math.min(5.8, wSpan * 0.80), 2.86, 0.14, "#6f6356");
+        pushCollider(`int-lob-w-${siteIdx}-${wIdx}`, place.point(u, floorY + 1.48, frontZ + 3.90), [Math.min(5.8, wSpan * 0.80), 2.86, 0.22], place.yaw);
         // Reception desk
         pushInt(u, 0.50, 2.45, Math.min(3.4, wSpan * 0.48), 0.98, 0.74, "#4b4642");
+        pushCollider(`int-lob-d-${siteIdx}-${wIdx}`, place.point(u, floorY + 0.54, frontZ + 2.45), [Math.min(3.55, wSpan * 0.50), 1.08, 0.86], place.yaw);
         pushInt(u, 1.02, 2.45, Math.min(3.55, wSpan * 0.50), 0.08, 0.86, "#dcd3c3");
         // Lounge sofa + low coffee table near front glass
         pushInt(u - wing.side * 0.6, 0.28, 1.22, 2.15, 0.42, 0.82, "#5b6d73");
@@ -315,6 +329,7 @@ export function cityStreetLife(
     // Rear welcome reception counter centered behind main entrance (visible straight through doors)
     if (model.depth >= 16) {
       pushInt(doorU, 0.50, 6.2, 3.0, 0.96, 0.72, "#5c4c3f");
+      pushCollider(`int-rec-${siteIdx}`, place.point(doorU, floorY + 0.52, frontZ + 6.2), [3.16, 1.04, 0.84], place.yaw);
       pushInt(doorU, 1.01, 6.2, 3.16, 0.08, 0.84, "#e3d6be");
       pushGlow(doorU, 2.85, 6.0, 2.8, 0.10, 0.24);
     }
@@ -452,12 +467,18 @@ export function cityStreetLife(
         for (const endU of [-2.25, 2.25]) {
           pBox(endU, 0.24, 0, 0.44, 0.48, 1.45, "#7b5e45");
           pBox(endU, 0.56, 0, 0.36, 0.28, 1.32, "#4b6d4a");
+          const cPt = pFrame.point(endU, 0.35, 0);
+          cPt[1] = ly + (ry - ly) * ((endU + 2.25) / 4.5) + 0.35;
+          pushCollider(`patio-planter-${rIdx}-${pIdx}-${side}-${endU > 0 ? 1 : 0}`, cPt, [0.46, 0.72, 1.46], pFrame.yaw);
         }
         // Two marble-top café tables + 4 bistro chairs
         for (const tu of [-1.10, 1.10]) {
           pBox(tu, 0.37, 0, 0.10, 0.74, 0.10, "#353c40");
           pBox(tu, 0.03, 0, 0.48, 0.06, 0.48, "#2c3236");
           pBox(tu, 0.76, 0, 0.86, 0.06, 0.80, "#e2d4bc");
+          const tPt = pFrame.point(tu, 0.40, 0);
+          tPt[1] = ly + (ry - ly) * ((tu + 2.25) / 4.5) + 0.40;
+          pushCollider(`patio-tbl-${rIdx}-${pIdx}-${side}-${tu > 0 ? 1 : 0}`, tPt, [1.52, 0.82, 0.84], pFrame.yaw);
           for (const dir of [-1, 1]) {
             const cu = tu + dir * 0.60;
             pBox(cu, 0.22, 0.04 * dir, 0.36, 0.42, 0.38, "#4f5954", 0, dir * 0.12);
@@ -530,6 +551,7 @@ export function cityStreetLife(
             bBox(du, 0.22, 0.18, 0.07, 0.44, 0.07, "#31383c");
             bBox(du, 0.64, -0.22, 0.06, 0.44, 0.06, "#31383c");
           }
+          pushCollider(`bench-${rIdx}-${fIdx}-${side}`, bf.point(0, 0.44, -0.02), [1.84, 0.88, 0.54], bf.yaw);
           // Pair a sleek anthracite trash bin beside ~50% of benches
           if (hash01(rSeed, fIdx * 53 + side) < 0.52) {
             const [bx, bz] = ptAt(st + 1.45, lat);
@@ -541,6 +563,7 @@ export function cityStreetLife(
                 {center: [bx, by + 0.88, bz], size: [0.44, 0.08, 0.44], yaw: roadYaw, tint: "#4a5358"},
                 {center: [bx, by + 0.42, bz], size: [0.42, 0.54, 0.16], yaw: roadYaw, tint: "#8c6747"},
               );
+              pushCollider(`bin-p-${rIdx}-${fIdx}-${side}`, [bx, by + 0.46, bz], [0.44, 0.92, 0.44], roadYaw);
             }
           }
         } else if (pick < 0.56) {
@@ -548,6 +571,7 @@ export function cityStreetLife(
           addObstacle(fx, fz, 1.7);
           const rf = frontage([fx, baseY, fz], roadYaw);
           streetBoxes.push({center: rf.point(0, 0.025, 0), size: [2.10, 0.05, 0.58], yaw: rf.yaw, tint: "#3a4247"});
+          pushCollider(`rack-${rIdx}-${fIdx}-${side}`, rf.point(0, 0.40, 0), [2.10, 0.80, 0.58], rf.yaw);
           for (const du of [-0.72, 0, 0.72]) {
             streetBoxes.push(
               {center: rf.point(du, 0.40, -0.24), size: [0.055, 0.76, 0.055], yaw: rf.yaw, tint: "#5a646b"},
@@ -563,6 +587,7 @@ export function cityStreetLife(
             {center: [fx, baseY + 0.88, fz], size: [0.44, 0.08, 0.44], yaw: roadYaw, tint: "#4a5358"},
             {center: [fx, baseY + 0.42, fz], size: [0.42, 0.54, 0.16], yaw: roadYaw, tint: "#8c6747"},
           );
+          pushCollider(`bin-${rIdx}-${fIdx}-${side}`, [fx, baseY + 0.46, fz], [0.44, 0.92, 0.44], roadYaw);
         }
       }
     }
@@ -581,6 +606,7 @@ export function cityStreetLife(
               {center: [bx, by + 0.41, bz], size: [0.13, 0.82, 0.13], yaw: roadYaw, tint: "#2d3438"},
               {center: [bx, by + 0.78, bz], size: [0.145, 0.06, 0.145], yaw: roadYaw, tint: "#bcc4c9"},
             );
+            pushCollider(`bollard-${rIdx}-${cornerSt > len * 0.5 ? 1 : 0}-${side}-${step}`, [bx, by + 0.41, bz], [0.16, 0.82, 0.16], roadYaw);
           }
         }
       }
@@ -629,9 +655,16 @@ export function cityStreetLife(
         const kind = PARKED_KINDS[(pSeed + slotIdx * 5) % PARKED_KINDS.length];
         const paint = TRAFFIC_PAINT_PALETTE[(pSeed + slotIdx * 7) % TRAFFIC_PAINT_PALETTE.length];
         parkedCars.push({kind, matrix, paint});
+        // Compact 1-box OBB proxy collider matching the parked vehicle's footprint and heading.
+        pushCollider(
+          `parked-${rIdx}-${slotIdx}`,
+          [px, (ay + by) * 0.5 + 0.82, pz],
+          [kind === "hatchback" ? 4.15 : 4.58, 1.56, 1.92],
+          Math.atan2(s, c),
+        );
       }
     }
   }
 
-  return {interiorBoxes, interiorGlow, streetBoxes, parkedCars};
+  return {interiorBoxes, interiorGlow, streetBoxes, parkedCars, colliders};
 }
