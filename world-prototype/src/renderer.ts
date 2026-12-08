@@ -1648,11 +1648,16 @@ export class WorldRenderer {
                 // Clip-space depth bias keeps spill strictly ahead of asphalt/sidewalks
                 // and strictly behind white/yellow road paint at all camera distances.
                 setStreetSpillDepth(mesh);
-                const decal=mesh as InstancedMesh & {setTransparent(on:boolean):void;setAlphaCutoff(v:number):void;refreshMaterialBindings():void};
+                const decal=mesh as InstancedMesh & {receiveShadows?:boolean;setTransparent(on:boolean):void;setAlphaCutoff(v:number):void;refreshMaterialBindings():void};
+                decal.receiveShadows=false;
                 decal.setTransparent(true);decal.setAlphaCutoff(0);
                 const view=spill.texture.createView();
                 const mat=mesh.getMaterial() as LampMaterial & {setAlbedo(r:number,g:number,b:number,a:number):void;setAlbedoTexture(v:GPUTextureView):void;setEmissiveTexture(v:GPUTextureView):void};
-                mat.setAlbedo(1,1,1,.98);mat.setAlbedoTexture(view);mat.setEmissiveTexture(view);mat.setEmissive(1.10);mat.setRoughness(1);
+                // Keep decal albedo low so dynamic foreground spotlights enrich the dark asphalt
+                // underneath rather than double-lighting the overlay into pale beige, while emissive
+                // carries the continuous warm sodium/LED glow seamlessly to the horizon.
+                // Alpha MUST stay < 0.999 (.98) so ForgeNG never enables textureMaskCutoff (0.5 discard).
+                mat.setAlbedo(0.14,0.10,0.07,.98);mat.setAlbedoTexture(view);mat.setEmissiveTexture(view);mat.setEmissive(0.62);mat.setRoughness(1);
                 decal.refreshMaterialBindings();
                 const pos=spill.mesh.positions;
                 let minX=Infinity,minY=Infinity,minZ=Infinity,maxX=-Infinity,maxY=-Infinity,maxZ=-Infinity;

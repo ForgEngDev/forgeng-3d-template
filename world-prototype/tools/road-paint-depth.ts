@@ -8,8 +8,8 @@ function depthBias(position:string){
   return `if(inst.surfaceGridEnable<-0.06 && inst.surfaceGridEnable>-0.4 && ${position}.w>0. && ${position}.z>0.){
     let eyeClipZ=(camera.viewProjection*vec4<f32>(camera.position,1.)).z;
     let isPaint=inst.surfaceGridEnable<-0.18;
-    let scale=select(2.6e-6,5.2e-6,isPaint);
-    let maxShift=select(.42,.85,isPaint);
+    let scale=select(3.2e-6,5.2e-6,isPaint);
+    let maxShift=select(.50,.85,isPaint);
     let bias=min(${position}.w*scale,abs(eyeClipZ)*maxShift/max(${position}.w,.01));
     ${position}.z=max(0.,${position}.z-bias);
   }`.replace(/\s+/g," ");

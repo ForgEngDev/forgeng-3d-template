@@ -337,8 +337,8 @@ export function createCityVideoScreens(world:World,device:GPUDevice,scene?:Scene
   const ensureBounceLights=()=>{
     if(!scene||bounceLights.length||!emitterScreens.length)return;
     for(let i=0;i<Math.min(4,emitterScreens.length);i++){
-      const light=scene.add.pointLight({position:[sqX,60,sqZ],color:[.4,.85,1],intensity:6.5,range:38}) as BounceLight;
-      light.setAttenuation(1,.035,.012);
+      const light=scene.add.pointLight({position:[sqX,60,sqZ],color:[.5,.85,.96],intensity:2.8,range:30}) as BounceLight;
+      light.setAttenuation(1,.052,.018);
       light.setShadowParticipation(false);
       light.setEnabled(false);
       bounceLights.push(light);
@@ -364,11 +364,13 @@ export function createCityVideoScreens(world:World,device:GPUDevice,scene?:Scene
       if(chosen.length>=bounceLights.length)break;
     }
     const distFade=sqDist<=240?1:Math.max(0,1-(sqDist-240)/140);
-    const power=(mode==="night"?6.5:3.2)*distFade*distFade*(3-2*distFade);
+    const power=(mode==="night"?2.8:1.5)*distFade*distFade*(3-2*distFade);
     for(let i=0;i<bounceLights.length;i++){
       const light=bounceLights[i],sc=chosen[i];
       if(!sc){light.setEnabled(false);continue;}
-      const col=feedBounceColor(sc.feed,t);
+      const raw=feedBounceColor(sc.feed,t);
+      // Soften saturation slightly toward warm white so LED walls tint palms & facades naturally.
+      const col:[number,number,number]=[raw[0]*.75+.24,raw[1]*.75+.23,raw[2]*.75+.22];
       light.setPosition(sc.center[0]+sc.nx*3.8,sc.center[1],sc.center[2]+sc.nz*3.8);
       if(light.setColor)light.setColor(col[0],col[1],col[2]);else light.color.set(col);
       if(light.setIntensity)light.setIntensity(power);else light.intensity=power;
