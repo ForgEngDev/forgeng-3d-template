@@ -501,7 +501,7 @@ export async function townRenderer<T extends TownBatch>(region:Region,
     const t=Math.max(0,Math.min(1,(distance-lo)/(hi-lo)));
     return Math.round(16*t*t*(3-2*t));
   }
-  return (eye:ArrayLike<number>,outside?:(x:number,y:number,z:number,r:number)=>boolean,shadowReach=2.5,walking=false,visitor?:{id:number;position:ArrayLike<number>})=>{
+  return (eye:ArrayLike<number>,outside?:(x:number,y:number,z:number,r:number)=>boolean,shadowReach=2.5,walking=false,visitor?:{id:number;position:ArrayLike<number>},occluded?:(x:number,topY:number,z:number,radius:number)=>boolean)=>{
     const doorChanges=new Set<number>(),departed=new Set(nearbyDoors);
     tiers.fill(-1);blendTiers.fill(-1);fades.fill(0);
     function classify(i:number){
@@ -521,11 +521,15 @@ export async function townRenderer<T extends TownBatch>(region:Region,
       // and beyond the directional shadow cascade reach (460 m) they cannot cast visible shadows.
       const offscreenShadowOnly=!enclosed && !!outside && distance>16 && outside(x,y+b.midY,z,b.sphere+margin);
       if(offscreenShadowOnly && groundDistanceSq>460**2)return;
+      // Conservative 2.5D urban horizon occlusion: buildings strictly behind closer blocks
+      // either drop completely (beyond shadow reach / night) or downgrade to skyline shadow-only.
+      const hiddenBehindBlocks=!enclosed && !offscreenShadowOnly && !!occluded && occluded(x,y+b.top,z,b.radius);
+      if(hiddenBehindBlocks && (shadowReach<=0 || groundDistanceSq>Math.min(460,b.radius+b.top*shadowReach+24)**2))return;
       if(!detailsReady){
         tiers[i]=0;
       }else if(enclosed){
         tiers[i]=3;
-      }else if(offscreenShadowOnly){
+      }else if(offscreenShadowOnly || hiddenBehindBlocks){
         tiers[i]=0;
       }else if(distance<=nearFadeStart){
         tiers[i]=2;

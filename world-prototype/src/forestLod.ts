@@ -105,7 +105,7 @@ export class ForestLod {
         radius:Math.hypot(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2])/2,height,minHeight,ids,state:"out"});
     }
   }
-  update(eye:ArrayLike<number>,fx:number,fy:number,fz:number,focal:number,outsideSphere:OutsideSphere,shadowReach:number){
+  update(eye:ArrayLike<number>,fx:number,fy:number,fz:number,focal:number,outsideSphere:OutsideSphere,shadowReach:number,occluded?:(x:number,topY:number,z:number,radius:number)=>boolean){
     const {near,middle,far}=this.levels;
     const counts=[near.count,middle.count,far.count];
     // Fade in screen space across a wide band so crown swaps dissolve smoothly without popping.
@@ -114,7 +114,8 @@ export class ForestLod {
     for(const cell of this.cells){
       const x=cell.x-eye[0],y=cell.y-eye[1],z=cell.z-eye[2],depth=x*fx+y*fy+z*fz;
       const r=cell.radius+cell.height*shadowReach+4;
-      const outside=outsideSphere(cell.x,cell.y,cell.z,r);
+      const outside=outsideSphere(cell.x,cell.y,cell.z,r) ||
+        (!!occluded && x*x+z*z>(cell.radius+cell.height*shadowReach+20)**2 && occluded(cell.x,cell.y+cell.radius,cell.z,cell.radius));
       // If even the largest tree at the front of the cell is sub-threshold,
       // its far draw stays unchanged through camera movement.
       const nearest=depth-cell.radius;

@@ -1,4 +1,5 @@
 import {StreetVisibility} from "./streetVisibility.ts";
+import {UrbanOccluder} from "./urbanOcclusion.ts";
 import {cascadeInstanceRanges} from "./cascadeInstances.ts";
 import {TurnSignalBlink,type TurnSignal} from "./turnSignals.ts";
 import {isSignPanel} from "./motorwaySign.ts";
@@ -168,6 +169,9 @@ export class WorldRenderer {
   private roomLight?:LampMaterial;
   private distantRoomLight?:LampMaterial;
   private shopInteriorLight?:LampMaterial;
+  private urbanOccluder?:UrbanOccluder;
+  private capeInteriorBatches:Batch[]=[];
+  private capeInteriorCenter?:V3;
   private streetLights?:StreetLightPool;
   private tunnelIllumination?:TunnelIllumination;
   private boreMaterials?:ReturnType<typeof tunnelMaterials>;
@@ -398,9 +402,19 @@ export class WorldRenderer {
       const v=1/Math.abs(projectionMatrix[5]),u=1/Math.abs(projectionMatrix[0]),focal=viewportHeight/(2*v);
       this.updateUnderstorey?.(eye,focal,outsideSphere);
       const shadowReach=this.time==="dusk"?5:2.5;
+      const effectiveShadowReach=this.time==="night"?0:shadowReach;
+      this.urbanOccluder?.update(eye);
+      const occ=this.urbanOccluder?.active?this.urbanOccluder.isOccluded:undefined;
       for(const forest of this.forests.values())
-        forest.update(eye,fx,fy,fz,treeLodViewportScale*treeViewportHeight/(2*v),outsideSphere,shadowReach);
-      this.updateTown?.(eye,outsideSphere,shadowReach,walking&&!drivingPosition,this.hotelVisitor);
+        forest.update(eye,fx,fy,fz,treeLodViewportScale*treeViewportHeight/(2*v),outsideSphere,effectiveShadowReach,occ);
+      this.updateTown?.(eye,outsideSphere,effectiveShadowReach,walking&&!drivingPosition,this.hotelVisitor,occ);
+      if(this.capeInteriorBatches.length&&this.capeInteriorCenter){
+        const ic=this.capeInteriorCenter;
+        const hideInteriors=(eye[1]-ic[1])>150 || (eye[0]-ic[0])**2+(eye[2]-ic[2])**2>900**2;
+        for(const b of this.capeInteriorBatches){
+          if(b.culled!==hideInteriors){b.culled=hideInteriors;b.mesh.setInstanceCount(this.visibleCount(b));}
+        }
+      }
       this.hotelDoorMoved=false;
       this.updateHouseInteriors(eye,walking&&!drivingPosition);
       this.water?.updateView(eye,fx,fy,fz,focal,outsideSphere);
@@ -440,7 +454,8 @@ export class WorldRenderer {
         const caster=p.shadow&&!tiny&&(!outside||shadowExtent<=896)&&
           terrainInShadowWindow(p.x,p.y,p.z,p.radius,walking?eye:target,shadowExtent,this.sunDirection);
         if(p.shadow)(p.batch.mesh as InstancedMesh & {castShadows:boolean}).castShadows=caster;
-        const hidden=tiny||(outside&&!caster)||p.front?.(eye)===false;
+        const behindBlocks=!caster&&!!occ&&occ(p.x,p.y+p.hy,p.z,p.radius);
+        const hidden=tiny||behindBlocks||(outside&&!caster)||p.front?.(eye)===false;
         if(hidden!==p.batch.culled){p.batch.culled=hidden;p.batch.mesh.setInstanceCount(this.visibleCount(p.batch));}
       }
       for(const tile of this.groundBounds){
@@ -2009,7 +2024,6 @@ export class WorldRenderer {
     }
     if(hotel&&elevations[0]){
       elevations[0].push(...hotel.boxes);
-      if(hotel.street.boxes.length)await batch("cube","buildings","#ffffff",hotel.street.boxes.map(quayMatrix),hotel.street.boxes.map(b=>b.tint),true);
       await quayPaving(hotel,batch,walkGrid?.surveyed?walkFromGrid(walkGrid.surveyed,true,96):undefined,gardens.ground);
       const sign=await lobbySigns(hotel,scene,batch);
       if(sign)this.signTextures.push(sign);
@@ -2019,8 +2033,10 @@ export class WorldRenderer {
     const balcony=hotel&&world.region&&new URLSearchParams(location.search).get("balcony")!=="before"
       ?await mareaBalconies(world.region,elevations,scene.getEngine().getDevice(),batch):undefined;
     if(balcony)this.signTextures.push(balcony);
-    for(const group of elevations.map(g=>balcony?g.filter(b=>!b.balcony):g))if(group.length)
-      await batch("cube","buildings","#ffffff",group.map(quayMatrix),group.map(box=>box.tint),true);
+    const mergedElevations=elevations.flatMap(g=>balcony?g.filter(b=>!b.balcony):g);
+    if(hotel?.street.boxes.length)mergedElevations.push(...hotel.street.boxes);
+    if(mergedElevations.length)
+      await batch("cube","buildings","#ffffff",mergedElevations.map(quayMatrix),mergedElevations.map(box=>box.tint),true);
     try{
       const coast=world.region?quayReflectionMesh(world.region,t,surfaces,elevations):undefined;
       this.water=await createIslandWater(scene,waterMesh,world.settings.water,waterShader,coast&&{...coast,ferry:this.reflectedFerry});
@@ -2075,15 +2091,20 @@ export class WorldRenderer {
         await batch("cube","buildings","#ffffff",streetLife.streetBoxes.map(quayMatrix),streetLife.streetBoxes.map(b=>b.tint),true);
       }
       if(streetLife.interiorBoxes.length){
-        await batch("cube","buildings","#ffffff",streetLife.interiorBoxes.map(quayMatrix),streetLife.interiorBoxes.map(b=>b.tint),false);
+        const intMesh=await batch("cube","buildings","#ffffff",streetLife.interiorBoxes.map(quayMatrix),streetLife.interiorBoxes.map(b=>b.tint),false);
+        if(intMesh)this.capeInteriorBatches.push(this.batches.at(-1)!);
       }
       if(streetLife.interiorGlow.length){
         const glowMesh=await batch("cube","buildings","#ffe5b0",streetLife.interiorGlow.map(quayMatrix),undefined,false);
         if(glowMesh){
+          this.capeInteriorBatches.push(this.batches.at(-1)!);
           this.shopInteriorLight=glowMesh.getMaterial() as LampMaterial;
           prepareLampGlow(scene,this.shopInteriorLight,[1,.84,.56]);
           this.shopInteriorLight.setEmissive(this.time==="night"?3.4:this.time==="dusk"?1.9:.45);
         }
+      }
+      if(this.capeInteriorBatches.length){
+        this.capeInteriorCenter=region?.settlements?.find(s=>s.id==="cape")?.center;
       }
       if(streetLife.parkedCars.length){
         const byKind=new Map<VehicleKind,{matrices:Float32Array[];paints:string[]}>();
@@ -2184,6 +2205,7 @@ export class WorldRenderer {
     })});
     report?.({task:"city",detail:"Geometrija fasada, materijali i staklo"});
     if(world.region) {
+      this.urbanOccluder=new UrbanOccluder(world.region);
       const device=this.reflectionDevice=scene.getEngine().getDevice();
       const ground=new ReflectionGround(t,surfaces);
       this.facadeProbe=reflectionUrl?await tryBakedReflection(reflectionUrl,
@@ -2709,6 +2731,9 @@ export class WorldRenderer {
     for(const texture of this.signTextures)texture.destroy();
     this.adSignMaterials=[];
     this.shopInteriorLight=undefined;
+    this.urbanOccluder=undefined;
+    this.capeInteriorBatches=[];
+    this.capeInteriorCenter=undefined;
     this.videoScreens?.destroy();
     this.videoScreens=undefined;
     this.streetLights?.destroy();for(const texture of this.spillMaps) texture.destroy();
