@@ -28,32 +28,77 @@ type Leg = {
 type Loop = {legs:Leg[];length:number;walkers:Walker[];core:boolean};
 type Walker = CapeWalker & {
   loop:Loop;
-  station:number;
   leg:number;
+  /** True 2D world position (x, z) and velocity (vx, vz) — free 2D navigation, NOT a rigid 1D rail! */
+  x:number;
+  z:number;
+  vx:number;
+  vz:number;
   speed:number;
   walkMetres:number;
   moving:boolean;
   actualSpeed:number;
   runner:boolean;
-  /** Preferred lateral offset along sidewalk right-normal (m). */
-  laneOffset:number;
-  /** Current smoothed lateral offset (m). */
-  lateral:number;
-  /** Personal queue setback at red lights so waiting crowds form natural rows instead of stacking. */
-  waitSetback:number;
+  /** Preferred lateral lane across the full usable sidewalk width (m). */
+  goalLat:number;
+  /** Chosen unoccupied waiting spot when stopped at a red crosswalk. */
+  waitSpotX:number;
+  waitSpotZ:number;
+  hasWaitSpot:boolean;
   /** Companion walker walking side-by-side (optional). */
   pairPartner?:Walker;
   pairSide?:number;
-  /** Smoothed speed for foot-locked animation rate. */
   smoothSpeed:number;
 };
 
-const population=520, blocks=36;
-const PERSON_RADIUS=0.40;
-const MIN_PERSON_SEP=0.76;
-const AVOID_LOOKAHEAD=2.85;
+const population=480, blocks=36;
+const PERSON_RADIUS=0.38;
+const PAIR_AVOID_R=0.88;     // Predictive collision radius between two people
+const MIN_PERSON_SEP=0.74;   // Hard minimum separation radius
+const TTC_HORIZON=2.8;       // Seconds to predict ahead (3-4+ meters early avoidance!)
+const SENSOR_RADIUS=4.2;     // Spatial neighbor lookup range
 
-/** Each block has full-width multi-lane sidewalks and marked crossings with deadlock-free 2D steering & separation. */
+// 13 candidate steering choices (angle offset in rad, speed multiplier, rightPassBonus):
+// Covers full ±115° arc so walkers ALWAYS find an open detour around shelters & crowds without ever freezing!
+const CANDIDATES:readonly (readonly [number,number,number])[]=[
+  // [angleRad, speedScale, rightPassBonus]
+  [ 0.00, 1.00,  0.00],
+  [ 0.30, 1.00, -0.22], // +17° right (preferred natural pass)
+  [-0.30, 1.00,  0.00], // -17° left
+  [ 0.62, 1.00, -0.18], // +35° right
+  [-0.62, 1.00,  0.00], // -35° left
+  [ 0.98, 0.94, -0.10], // +56° right
+  [-0.98, 0.94,  0.00], // -56° left
+  [ 1.38, 0.85, -0.05], // +79° crisp right sidestep
+  [-1.38, 0.85,  0.00], // -79° crisp left sidestep
+  [ 1.92, 0.72,  0.00], // +110° wide detour right (around bus shelter / crowd knot)
+  [-1.92, 0.72,  0.00], // -110° wide detour left
+  [ 0.45, 0.58, -0.12], // +26° gentle half-speed pass
+  [-0.45, 0.58,  0.00], // -26° gentle half-speed pass
+];
+const CAND_COS=CANDIDATES.map(([a])=>Math.cos(a));
+const CAND_SIN=CANDIDATES.map(([a])=>Math.sin(a));
+
+/** Exact 2D ray-circle Time-To-Collision (seconds). Returns Infinity if no collision within horizon. */
+function rayCircleTTC(px:number,pz:number,rvx:number,rvz:number,r:number,horizon:number):number{
+  // Relative vector p = other - self, relative velocity rv = v_self - v_other
+  // Collision when |p - rv*t|^2 = r^2  =>  (rv·rv)t^2 - 2(p·rv)t + (p·p - r^2) = 0
+  const c=px*px+pz*pz-r*r;
+  const b=px*rvx+pz*rvz; // >0 means moving closer
+  if(c<=0){
+    // Already overlapping: heavily penalize moving closer, allow moving apart!
+    return b>0 ? 0.0 : Infinity;
+  }
+  if(b<=1e-5)return Infinity; // Moving away or parallel
+  const a=rvx*rvx+rvz*rvz;
+  if(a<1e-6)return Infinity;
+  const disc=b*b-a*c;
+  if(disc<0)return Infinity;
+  const t=(b-Math.sqrt(disc))/a;
+  return t>=0 && t<=horizon ? t : Infinity;
+}
+
+/** True 2D predictive crowd navigation across full-width sidewalks and crosswalks. */
 export function capePedestrians(roads:readonly Road[],crossings:readonly PedestrianCrossing[],seed:string){
   const crossingsByRoad=new Map<string,PedestrianCrossing[]>();
   for(const crossing of crossings){
@@ -84,19 +129,18 @@ export function capePedestrians(roads:readonly Road[],crossings:readonly Pedestr
     const station=(p:V3)=>(p[0]-a[0])*dx+(p[2]-a[2])*dz;
     const ordered=crossings.slice().sort((x,y)=>station(x.landings[0])-station(y.landings[0]));
     const walkW=cityWalkWidth(road);
-    // Center pedestrian promenade in the open zone inward of the curb furniture strip (trees/shelters/citylights),
-    // and span nearly the ENTIRE usable sidewalk width up to the building storefronts!
-    const promenadeCenter=road.width/2+Math.max(1.45,walkW*0.64);
-    const sidewalkHalf=clamp((walkW-1.20)*0.44,0.68,2.25);
+    // Open promenade centered inward of curb furniture, spanning the full sidewalk width up to storefronts!
+    const promenadeCenter=road.width/2+Math.max(1.50,walkW*0.65);
+    const sidewalkHalf=clamp((walkW-1.15)*0.45,0.72,2.30);
     for(const direction of [1,-1]){
       const points=(crossing:PedestrianCrossing,side:number,blockward:number):[V3,V3]=>{
         const [left,right]=crossing.landings;
         const middle=station(left);
         const courtSide=(left[2]-a[2])*dx-(left[0]-a[0])*dz;
         const landing=Math.sign(courtSide)===side?left:right;
-        const setback=.68;
-        const run=middle+blockward*3.2;
-        const zebraOffset=direction*.55;
+        const setback=.72;
+        const run=middle+blockward*3.4;
+        const zebraOffset=direction*.62;
         return [
           [landing[0]-dz*side*setback+dx*zebraOffset,landing[1],landing[2]+dx*side*setback+dz*zebraOffset],
           [a[0]+dx*run-dz*side*promenadeCenter,mix(a[1],b[1],run/length)+.15,a[2]+dz*run+dx*side*promenadeCenter],
@@ -117,7 +161,7 @@ export function capePedestrians(roads:readonly Road[],crossings:readonly Pedestr
           // Right-hand perpendicular in XZ (Y-up): (-fz, +fx) points right when facing (fx, fz)
           const rx=-fz,rz=fx;
           loop.length+=segLen;
-          loop.legs.push({from,to,length:segLen,end:loop.length,fx,fz,rx,rz,halfWidth:crossing?1.25:halfWidth,crossing});
+          loop.legs.push({from,to,length:segLen,end:loop.length,fx,fz,rx,rz,halfWidth:crossing?1.35:halfWidth,crossing});
         }
       };
       if(first===last){
@@ -126,132 +170,118 @@ export function capePedestrians(roads:readonly Road[],crossings:readonly Pedestr
           const v=side*(promenadeCenter+offset);
           return [a[0]+dx*along-dz*v,mix(a[1],b[1],along/length)+.15,a[2]+dz*along+dx*v];
         };
-        path([start,startExit],first,1.25);
-        path([startExit,corner(-1,far,-.45),corner(-1,far,.45),startExit],undefined,sidewalkHalf);
-        path([startExit,start],first,1.25);
-        path([start,corner(1,far,.45),corner(1,far,-.45),start],undefined,sidewalkHalf);
+        path([start,startExit],first,1.35);
+        path([startExit,corner(-1,far,-.5),corner(-1,far,.5),startExit],undefined,sidewalkHalf);
+        path([startExit,start],first,1.35);
+        path([start,corner(1,far,.5),corner(1,far,-.5),start],undefined,sidewalkHalf);
       }else{
-        path([start,startExit],first,1.25);
+        path([start,startExit],first,1.35);
         path([startExit,outbound,approach,finish],undefined,sidewalkHalf);
-        path([finish,finishExit],last,1.25);
+        path([finish,finishExit],last,1.35);
         path([finishExit,returnFrom,inbound,start],undefined,sidewalkHalf);
       }
       if(loop.legs.length)loops.push(loop);
     }
   }
 
-  // Central 14 Cape Core blocks get 2.6x higher pedestrian density so downtown truly bustles!
+  // Central 14 Cape Core blocks get 2.5x denser foot traffic
   const weightedLoops:Loop[]=[];
   for(const loop of loops){
     weightedLoops.push(loop);
     if(loop.core){weightedLoops.push(loop);weightedLoops.push(loop);}
   }
 
-  const writePoseFromState=(walker:Walker)=>{
-    const leg=walker.loop.legs[walker.leg];
-    const frac=clamp(1-(leg.end-walker.station)/leg.length,0,1);
-    walker.lateral=clamp(walker.lateral,-leg.halfWidth,leg.halfWidth);
-    walker.position[0]=mix(leg.from[0],leg.to[0],frac)+leg.rx*walker.lateral;
-    walker.position[1]=mix(leg.from[1],leg.to[1],frac);
-    walker.position[2]=mix(leg.from[2],leg.to[2],frac)+leg.rz*walker.lateral;
-  };
-
-  const rng=random(seedOf(seed,"central city pedestrians v3"));
-  // Stratified 5-band lane distribution across the ENTIRE sidewalk width [-0.90..+0.90]
-  const LANE_BANDS=[-0.82,-0.40,0.02,0.44,0.84];
+  const rng=random(seedOf(seed,"central city pedestrians v4"));
+  const LANE_BANDS=[-0.85,-0.44,0.00,0.44,0.85];
   for(let i=0;i<population;i++){
     const loop=weightedLoops[i%weightedLoops.length];
     let station=rng()*loop.length;
     let legIdx=loop.legs.findIndex(l=>l.end>station);
     if(legIdx<0)legIdx=0;
     if(loop.legs[legIdx].crossing){
-      station=(loop.legs[legIdx].end+1.0)%loop.length;
+      station=(loop.legs[legIdx].end+1.2)%loop.length;
       legIdx=loop.legs.findIndex(l=>l.end>station);
       if(legIdx<0)legIdx=0;
     }
+    const leg=loop.legs[legIdx];
+    const frac=clamp(1-(leg.end-station)/leg.length,0.05,0.95);
     const crossing=loop.legs.slice(legIdx).find(l=>l.crossing)?.crossing??loop.legs[0].crossing!;
     const roll=rng();
-    const isRunner=roll<0.095;
-    const isPair=!isRunner && roll<0.235 && i+1<population;
-    const speed=isRunner ? (2.55+0.50*rng()) : (1.02+0.44*rng());
-    const maxLat=loop.legs[legIdx].halfWidth;
-    // Spread evenly across the full usable sidewalk width (from storefront edge to outer promenade)
-    const band=LANE_BANDS[i%LANE_BANDS.length]+(rng()-0.5)*0.28;
-    const laneOffset=clamp(band*maxLat,-maxLat*0.92,maxLat*0.92);
-    const waitSetback=(i%4)*0.48+(rng()*0.18);
-    const makeWalker=(idx:number,latOff:number,spd:number,run:boolean,wb:number):Walker=>({
-      loop,station,leg:legIdx,crossing,stage:"approach",
-      position:[0,0,0],heading:Math.atan2(loop.legs[legIdx].fx,loop.legs[legIdx].fz),gait:0,
-      speed:spd,variant:seedOf(seed,"civilian "+idx),
-      walkMetres:rng()*1.65,moving:true,actualSpeed:spd,runner:run,
-      laneOffset:latOff,lateral:latOff,waitSetback:wb,smoothSpeed:spd,
-    });
-    const w=makeWalker(i,isPair?clamp(laneOffset-0.44,-maxLat+0.1,maxLat-0.88):laneOffset,speed,isRunner,waitSetback);
-    writePoseFromState(w);
+    const isRunner=roll<0.09;
+    const isPair=!isRunner && roll<0.21 && i+1<population;
+    const speed=isRunner ? (2.55+0.48*rng()) : (1.05+0.42*rng());
+    const band=LANE_BANDS[i%LANE_BANDS.length]+(rng()-0.5)*0.24;
+    const goalLat=clamp(band*leg.halfWidth,-leg.halfWidth*0.90,leg.halfWidth*0.90);
+
+    const makeWalker=(idx:number,lat:number,spd:number,run:boolean):Walker=>{
+      const x=mix(leg.from[0],leg.to[0],frac)+leg.rx*lat;
+      const y=mix(leg.from[1],leg.to[1],frac);
+      const z=mix(leg.from[2],leg.to[2],frac)+leg.rz*lat;
+      return {
+        loop,leg:legIdx,crossing,stage:"approach",
+        x,z,vx:leg.fx*spd,vz:leg.fz*spd,
+        position:[x,y,z],heading:Math.atan2(leg.fx,leg.fz),gait:0,
+        speed:spd,variant:seedOf(seed,"civilian "+idx),
+        walkMetres:rng()*1.65,moving:true,actualSpeed:spd,runner:run,
+        goalLat:lat,waitSpotX:x,waitSpotZ:z,hasWaitSpot:false,smoothSpeed:spd,
+      };
+    };
+    const lat1=isPair?clamp(goalLat-0.44,-leg.halfWidth+0.1,leg.halfWidth-0.9):goalLat;
+    const w=makeWalker(i,lat1,speed,isRunner);
     loop.walkers.push(w);
     walkers.push(w);
     if(isPair){
       i++;
-      const w2=makeWalker(i,clamp(w.laneOffset+0.84,-maxLat,maxLat),speed,false,waitSetback);
+      const w2=makeWalker(i,clamp(lat1+0.86,-leg.halfWidth,leg.halfWidth),speed,false);
       w.pairPartner=w2;w.pairSide=-1;
       w2.pairPartner=w;w2.pairSide=1;
-      writePoseFromState(w2);
       loop.walkers.push(w2);
       walkers.push(w2);
     }
   }
 
-  // Static obstacle spatial hash (populated from streetLife colliders, benches, full bus shelters, citylights, lamps, signals & trees)
+  // Static obstacle spatial hash (4 m cells)
   const OBS_CELL=4.0;
   const obsGrid=new Map<number,SidewalkObstacle[]>();
   const cellHash=(cx:number,cz:number)=>((cx+4096)<<14)|(cz+4096);
 
-  const pushOutOfStaticObstacles=(walker:Walker,leg:Leg)=>{
+  const pushFreeOfStatic=(w:Walker)=>{
     if(obsGrid.size===0)return;
-    const wx=walker.position[0],wz=walker.position[2];
-    const ocx=Math.floor(wx/OBS_CELL),ocz=Math.floor(wz/OBS_CELL);
-    let curX=wx,curZ=wz;
+    const ocx=Math.floor(w.x/OBS_CELL),ocz=Math.floor(w.z/OBS_CELL);
     for(let dz=-1;dz<=1;dz++){
       for(let dx=-1;dx<=1;dx++){
         const list=obsGrid.get(cellHash(ocx+dx,ocz+dz));
         if(!list)continue;
         for(let k=0;k<list.length;k++){
           const o=list[k];
-          const ox=curX-o.x,oz=curZ-o.z;
-          const minR=o.r+PERSON_RADIUS+0.08;
+          const ox=w.x-o.x,oz=w.z-o.z;
+          const minR=o.r+PERSON_RADIUS+0.06;
           const d2=ox*ox+oz*oz;
           if(d2<minR*minR){
-            let latPush:number;
             if(d2>1e-5){
               const d=Math.sqrt(d2);
-              const nx=ox/d,nz=oz/d;
-              const need=minR-d;
-              const dotLat=nx*leg.rx+nz*leg.rz;
-              latPush=Math.abs(dotLat)>0.25 ? Math.sign(dotLat)*need : (walker.lateral>=0?-need:need);
+              const s=minR/d;
+              w.x=o.x+ox*s;
+              w.z=o.z+oz*s;
             }else{
-              latPush=walker.lateral>=0?-minR:minR;
+              const leg=w.loop.legs[w.leg];
+              w.x+=leg.rx*minR;
+              w.z+=leg.rz*minR;
             }
-            const nextLat=clamp(walker.lateral+latPush,-leg.halfWidth,leg.halfWidth);
-            const delta=nextLat-walker.lateral;
-            walker.lateral=nextLat;
-            curX+=leg.rx*delta;
-            curZ+=leg.rz*delta;
           }
         }
       }
     }
-    walker.position[0]=curX;
-    walker.position[2]=curZ;
   };
 
   const setObstacles=(obstacles:readonly SidewalkObstacle[])=>{
     obsGrid.clear();
     for(const o of obstacles){
       if(!Number.isFinite(o.x)||!Number.isFinite(o.z)||o.r<=0.05)continue;
-      const minX=Math.floor((o.x-o.r-1.5)/OBS_CELL);
-      const maxX=Math.floor((o.x+o.r+1.5)/OBS_CELL);
-      const minZ=Math.floor((o.z-o.r-1.5)/OBS_CELL);
-      const maxZ=Math.floor((o.z+o.r+1.5)/OBS_CELL);
+      const minX=Math.floor((o.x-o.r-1.8)/OBS_CELL);
+      const maxX=Math.floor((o.x+o.r+1.8)/OBS_CELL);
+      const minZ=Math.floor((o.z-o.r-1.8)/OBS_CELL);
+      const maxZ=Math.floor((o.z+o.r+1.8)/OBS_CELL);
       for(let cz=minZ;cz<=maxZ;cz++){
         for(let cx=minX;cx<=maxX;cx++){
           const h=cellHash(cx,cz);
@@ -261,15 +291,15 @@ export function capePedestrians(roads:readonly Road[],crossings:readonly Pedestr
         }
       }
     }
-    // Clear any walker that initially spawned inside a newly registered bench/shelter/citylight
     for(let i=0;i<walkers.length;i++){
-      const w=walkers[i];
-      pushOutOfStaticObstacles(w,w.loop.legs[w.leg]);
+      pushFreeOfStatic(walkers[i]);
+      walkers[i].position[0]=walkers[i].x;
+      walkers[i].position[2]=walkers[i].z;
     }
   };
 
-  // Dynamic pedestrian 2D spatial hash (reused zero-alloc buckets)
-  const PED_CELL=3.0;
+  // Dynamic pedestrian spatial hash (4 m cells — covers SENSOR_RADIUS = 4.2 m in 3x3 neighborhood!)
+  const PED_CELL=4.2;
   const pedGrid=new Map<number,Walker[]>();
   const pedPool:Walker[][]=[];
   let pedPoolUsed=0;
@@ -278,9 +308,7 @@ export function capePedestrians(roads:readonly Road[],crossings:readonly Pedestr
     pedPoolUsed=0;
     for(let i=0;i<walkers.length;i++){
       const w=walkers[i];
-      const cx=Math.floor(w.position[0]/PED_CELL);
-      const cz=Math.floor(w.position[2]/PED_CELL);
-      const h=cellHash(cx,cz);
+      const h=cellHash(Math.floor(w.x/PED_CELL),Math.floor(w.z/PED_CELL));
       let bucket=pedGrid.get(h);
       if(!bucket){
         bucket=pedPool[pedPoolUsed++]??(pedPool[pedPoolUsed-1]=[]);
@@ -291,6 +319,11 @@ export function capePedestrians(roads:readonly Road[],crossings:readonly Pedestr
     }
   };
 
+  // Scratch neighbor lists reused per walker (zero GC!)
+  const nearPeds:Walker[]=[];
+  const nearObs:SidewalkObstacle[]=[];
+  const seenObs=new Set<SidewalkObstacle>();
+
   const waiting=new Set<string>(),occupied=new Set<string>();
   let previous:number|undefined;
 
@@ -299,180 +332,267 @@ export function capePedestrians(roads:readonly Road[],crossings:readonly Pedestr
     previous=seconds;
     waiting.clear();
     occupied.clear();
+    if(dt<=0)return;
 
     rebuildPedGrid();
 
-    // 1. Advance each walker with full-width lane keeping, deadlock-free passing & static obstacle steering
+    // 1. Predictive 13-candidate 2D steering for every walker
     for(let i=0;i<walkers.length;i++){
-      const walker=walkers[i];
-      const loop=walker.loop;
-      const leg=loop.legs[walker.leg];
-      const nextIndex=(walker.leg+1)%loop.legs.length;
+      const w=walkers[i];
+      const loop=w.loop;
+      let leg=loop.legs[w.leg];
+      const nextIndex=(w.leg+1)%loop.legs.length;
       const next=loop.legs[nextIndex];
-      const oldX=walker.position[0],oldZ=walker.position[2];
 
-      const maxLat=leg.halfWidth;
-      let targetLat=clamp(walker.laneOffset,-maxLat,maxLat);
-      if(walker.pairPartner && walker.pairPartner.leg===walker.leg){
-        const midLat=clamp((walker.laneOffset+walker.pairPartner.laneOffset)*0.5,-maxLat+0.44,maxLat-0.44);
-        targetLat=clamp(midLat+(walker.pairSide??1)*0.44,-maxLat,maxLat);
+      // Project current 2D position onto active leg
+      let along=(w.x-leg.from[0])*leg.fx+(w.z-leg.from[2])*leg.fz;
+      let lat=(w.x-leg.from[0])*leg.rx+(w.z-leg.from[2])*leg.rz;
+
+      // Advance to next leg smoothly whenever walker reaches end of corridor (without funneling into 1 point!)
+      const nextIsRed=!!next.crossing && color(next.crossing,seconds)!=="walk";
+      if(!nextIsRed && along>=leg.length-0.55){
+        w.leg=nextIndex;
+        w.hasWaitSpot=false;
+        leg=next;
+        along=(w.x-leg.from[0])*leg.fx+(w.z-leg.from[2])*leg.fz;
+        lat=(w.x-leg.from[0])*leg.rx+(w.z-leg.from[2])*leg.rz;
+        // Clamp preferred lane smoothly to new corridor width
+        w.goalLat=clamp(w.goalLat,-leg.halfWidth*0.88,leg.halfWidth*0.88);
       }
 
-      let speedFactor=1.0;
-
-      // 1a. Pedestrian-to-pedestrian social force & deterministic deadlock-free passing
-      const pcx=Math.floor(oldX/PED_CELL),pcz=Math.floor(oldZ/PED_CELL);
-      for(let dz=-1;dz<=1;dz++){
-        for(let dx=-1;dx<=1;dx++){
-          const bucket=pedGrid.get(cellHash(pcx+dx,pcz+dz));
-          if(!bucket)continue;
-          for(let k=0;k<bucket.length;k++){
-            const other=bucket[k];
-            if(other===walker)continue;
-            const ox=other.position[0]-oldX,oz=other.position[2]-oldZ;
-            const d2=ox*ox+oz*oz;
-            if(d2>AVOID_LOOKAHEAD*AVOID_LOOKAHEAD)continue;
-            const isPartner=other===walker.pairPartner;
-            const dist=Math.sqrt(d2);
-            const fwd=ox*leg.fx+oz*leg.fz;
-            const lat=ox*leg.rx+oz*leg.rz;
-            if(isPartner){
-              if(dist<0.68 && dist>1e-3){
-                targetLat+=(lat>=0?-1:1)*(0.68-dist)*0.8;
-              }
-              continue;
-            }
-            if(fwd>-0.25 && fwd<AVOID_LOOKAHEAD && Math.abs(lat)<MIN_PERSON_SEP+0.36){
-              const otherLeg=other.loop.legs[other.leg];
-              const dirDot=otherLeg.fx*leg.fx+otherLeg.fz*leg.fz;
-              const urgency=1-Math.max(0,fwd)/AVOID_LOOKAHEAD;
-              const needed=MIN_PERSON_SEP+0.32-Math.abs(lat);
-              if(dirDot<-0.25){
-                // HEAD-ON PASSING: deterministic right-hand rule (+1 along own rx) — ZERO deadlock/oscillation!
-                const preferRight=walker.lateral+needed<=maxLat-0.08;
-                const steerDir=preferRight?1:-1;
-                targetLat+=steerDir*Math.max(0.45,needed)*(0.85+0.55*urgency);
-                // Keep moving cleanly past each other (never freeze nose-to-nose!)
-                speedFactor=Math.min(speedFactor,0.72);
-              }else{
-                // SAME-DIRECTION OVERTAKING: pass smoothly on whichever side has more room
-                const roomRight=maxLat-walker.lateral;
-                const roomLeft=walker.lateral+maxLat;
-                const steerDir=lat>0.12?-1:lat<-0.12?1:(roomRight>=roomLeft?1:-1);
-                targetLat+=steerDir*Math.max(0.35,needed)*(0.70+0.60*urgency);
-                // Only yield speed if directly blocked from behind and slower walker is right ahead
-                if(fwd>0 && fwd<1.05 && Math.abs(lat)<0.55 && other.actualSpeed<walker.speed){
-                  speedFactor=Math.min(speedFactor,clamp((fwd-0.45)/0.60,0.28,1));
+      if(leg.crossing){
+        w.stage="crossing";
+        w.hasWaitSpot=false;
+      }else if(nextIsRed && along>=leg.length-3.2){
+        // Approaching a red crosswalk: claim an unoccupied waiting spot in the wide curb area!
+        w.stage="waiting";
+        w.crossing=next.crossing!;
+        waiting.add(next.crossing!.junction);
+        if(!w.hasWaitSpot){
+          // Search a 4x5 grid of waiting slots along the curb landing for a free spot
+          let bestX=leg.to[0]+leg.rx*clamp(lat,-1.5,1.5)-leg.fx*0.6;
+          let bestZ=leg.to[2]+leg.rz*clamp(lat,-1.5,1.5)-leg.fz*0.6;
+          let bestScore=Infinity;
+          const pcx=Math.floor(leg.to[0]/PED_CELL),pcz=Math.floor(leg.to[2]/PED_CELL);
+          for(let row=0;row<4;row++){
+            const depth=0.55+row*0.62;
+            for(let col=-2;col<=2;col++){
+              const cLat=clamp(col*0.68,-leg.halfWidth*0.90,leg.halfWidth*0.90);
+              const sx=leg.to[0]-leg.fx*depth+leg.rx*cLat;
+              const sz=leg.to[2]-leg.fz*depth+leg.rz*cLat;
+              let occ=false;
+              for(let dz=-1;dz<=1&&!occ;dz++){
+                for(let dx=-1;dx<=1&&!occ;dx++){
+                  const b=pedGrid.get(cellHash(pcx+dx,pcz+dz));
+                  if(!b)continue;
+                  for(let k=0;k<b.length;k++){
+                    const o=b[k];
+                    if(o===w)continue;
+                    const ddx=o.x-sx,ddz=o.z-sz;
+                    if(ddx*ddx+ddz*ddz<0.85*0.85){occ=true;break;}
+                  }
                 }
               }
-            }else if(dist<MIN_PERSON_SEP && dist>1e-3){
-              targetLat+=(lat>=0?-1:1)*(MIN_PERSON_SEP-dist)*1.1;
+              const score=(occ?100:0)+Math.hypot(sx-w.x,sz-w.z)+depth*0.35;
+              if(score<bestScore){bestScore=score;bestX=sx;bestZ=sz;}
             }
+          }
+          w.waitSpotX=bestX;w.waitSpotZ=bestZ;w.hasWaitSpot=true;
+        }
+        const dxW=w.waitSpotX-w.x,dzW=w.waitSpotZ-w.z;
+        const distW=Math.hypot(dxW,dzW);
+        if(distW<0.28){
+          // Arrived cleanly at waiting spot — stand still and face the crosswalk!
+          w.vx*=Math.max(0,1-dt*10);
+          w.vz*=Math.max(0,1-dt*10);
+          w.x+=w.vx*dt;w.z+=w.vz*dt;
+          w.smoothSpeed=mix(w.smoothSpeed,0,Math.min(1,dt*10));
+          w.actualSpeed=w.smoothSpeed;
+          w.moving=false;
+          const waitHead=Math.atan2(next.fx,next.fz);
+          const turn=Math.atan2(Math.sin(waitHead-w.heading),Math.cos(waitHead-w.heading));
+          w.heading+=clamp(turn,-dt*6.5,dt*6.5);
+          w.position[0]=w.x;
+          w.position[1]=mix(leg.from[1],leg.to[1],clamp(along/leg.length,0,1));
+          w.position[2]=w.z;
+          continue;
+        }
+        // Still walking gently to the open waiting spot
+      }else{
+        w.hasWaitSpot=false;
+        if(w.stage==="waiting")w.stage="approach";
+      }
+
+      // Compute lookahead carrot goal (4.2 m ahead along corridor at preferred lane, OR waiting spot!)
+      let goalX:number,goalZ:number,desiredSpeed=w.speed;
+      if(w.stage==="waiting" && w.hasWaitSpot){
+        goalX=w.waitSpotX;goalZ=w.waitSpotZ;
+        desiredSpeed=Math.min(w.speed,Math.hypot(goalX-w.x,goalZ-w.z)*1.6);
+      }else{
+        let targetLat=clamp(w.goalLat,-leg.halfWidth*0.90,leg.halfWidth*0.90);
+        if(w.pairPartner && w.pairPartner.leg===w.leg){
+          const pLat=(w.pairPartner.x-leg.from[0])*leg.rx+(w.pairPartner.z-leg.from[2])*leg.rz;
+          targetLat=clamp(pLat+(w.pairSide??1)*0.86,-leg.halfWidth*0.90,leg.halfWidth*0.90);
+        }
+        const lookAlong=Math.min(leg.length,Math.max(0,along)+4.2);
+        const fLook=lookAlong/leg.length;
+        goalX=mix(leg.from[0],leg.to[0],fLook)+leg.rx*targetLat;
+        goalZ=mix(leg.from[2],leg.to[2],fLook)+leg.rz*targetLat;
+      }
+
+      let gx=goalX-w.x,gz=goalZ-w.z;
+      const gLen=Math.hypot(gx,gz);
+      if(gLen>1e-4){gx/=gLen;gz/=gLen;}else{gx=leg.fx;gz=leg.fz;}
+
+      // Gather nearby pedestrians within SENSOR_RADIUS
+      nearPeds.length=0;
+      const pcx=Math.floor(w.x/PED_CELL),pcz=Math.floor(w.z/PED_CELL);
+      for(let dz=-1;dz<=1;dz++){
+        for(let dx=-1;dx<=1;dx++){
+          const b=pedGrid.get(cellHash(pcx+dx,pcz+dz));
+          if(!b)continue;
+          for(let k=0;k<b.length;k++){
+            const o=b[k];
+            if(o===w)continue;
+            const ddx=o.x-w.x,ddz=o.z-w.z;
+            if(ddx*ddx+ddz*ddz<=SENSOR_RADIUS*SENSOR_RADIUS)nearPeds.push(o);
           }
         }
       }
 
-      // 1b. Static obstacle steering (bus shelters, ART GALLERY citylights, benches, trees, café patios, lamps)
+      // Gather nearby static obstacles within SENSOR_RADIUS (deduplicated)
+      nearObs.length=0;
       if(obsGrid.size>0){
-        const ocx=Math.floor(oldX/OBS_CELL),ocz=Math.floor(oldZ/OBS_CELL);
+        seenObs.clear();
+        const ocx=Math.floor(w.x/OBS_CELL),ocz=Math.floor(w.z/OBS_CELL);
         for(let dz=-1;dz<=1;dz++){
           for(let dx=-1;dx<=1;dx++){
             const list=obsGrid.get(cellHash(ocx+dx,ocz+dz));
             if(!list)continue;
             for(let k=0;k<list.length;k++){
               const o=list[k];
-              const ox=o.x-oldX,oz=o.z-oldZ;
-              const clearR=o.r+PERSON_RADIUS+0.34;
-              const lookR=clearR+2.35;
-              if(ox*ox+oz*oz>lookR*lookR)continue;
-              const fwd=ox*leg.fx+oz*leg.fz;
-              const lat=ox*leg.rx+oz*leg.rz;
-              if(fwd>-clearR*0.7 && fwd<lookR && Math.abs(lat)<clearR+0.25){
-                const passRight=walker.lateral+(lat+clearR);
-                const passLeft=walker.lateral+(lat-clearR);
-                const rightOk=passRight<=maxLat+0.05;
-                const leftOk=passLeft>=-maxLat-0.05;
-                let desired:number;
-                if(rightOk && leftOk){
-                  // Prefer whichever side clears the obstacle with the largest margin inside the sidewalk
-                  const marginR=maxLat-Math.abs(passRight);
-                  const marginL=maxLat-Math.abs(passLeft);
-                  desired=marginR>=marginL?passRight:passLeft;
-                }else if(rightOk){
-                  desired=passRight;
-                }else if(leftOk){
-                  desired=passLeft;
-                }else{
-                  desired=lat>=0?-maxLat:maxLat;
-                }
-                const wObs=clamp(1-Math.max(0,fwd)/lookR,0.35,1);
-                targetLat=mix(targetLat,clamp(desired,-maxLat,maxLat),wObs);
+              if(seenObs.has(o))continue;
+              const reach=SENSOR_RADIUS+o.r;
+              const ddx=o.x-w.x,ddz=o.z-w.z;
+              if(ddx*ddx+ddz*ddz<=reach*reach){
+                seenObs.add(o);
+                nearObs.push(o);
               }
             }
           }
         }
       }
 
-      targetLat=clamp(targetLat,-maxLat,maxLat);
-      // Responsive lateral glide (2.3 m/s) so passing & obstacle avoidance feel crisp and never lag/deadlock
-      const latStep=dt>0?clamp(targetLat-walker.lateral,-dt*2.30,dt*2.30):0;
-      walker.lateral=clamp(walker.lateral+latStep,-maxLat,maxLat);
+      // Evaluate all 13 candidate steering velocities and pick the cleanest collision-free path!
+      let bestVx=gx*desiredSpeed,bestVz=gz*desiredSpeed;
+      if(nearPeds.length>0 || nearObs.length>0){
+        let bestCost=Infinity;
+        for(let ci=0;ci<CANDIDATES.length;ci++){
+          const [ang,spdMul,rightBonus]=CANDIDATES[ci];
+          const cA=CAND_COS[ci],sA=CAND_SIN[ci];
+          // Rotate goal dir (gx, gz) clockwise by ang (positive ang = turn RIGHT in Y-up XZ!)
+          const cdx=gx*cA-gz*sA;
+          const cdz=gx*sA+gz*cA;
+          const cvx=cdx*desiredSpeed*spdMul;
+          const cvz=cdz*desiredSpeed*spdMul;
 
-      // 1c. Advance along leg with red-light queueing setback
-      let travel=dt*walker.speed*speedFactor;
-      const stopBeforeEnd=(next.crossing && color(next.crossing,seconds)!=="walk")
-        ? Math.min(walker.waitSetback,Math.max(0,leg.length-1.2))
-        : 0;
-      const remaining=Math.max(0,(leg.end-stopBeforeEnd)-walker.station);
-      if(leg.crossing)walker.stage="crossing";
-      else if(walker.stage!=="depart")walker.stage="approach";
+          // Base preference cost: stay near goal direction, maintain speed, keep smooth velocity continuity
+          let cost=Math.abs(ang)*1.35+(1-spdMul)*2.4+rightBonus;
+          const dvx=cvx-w.vx,dvz=cvz-w.vz;
+          cost+=Math.hypot(dvx,dvz)*0.32;
 
-      if(travel>=remaining){
-        if(next.crossing && color(next.crossing,seconds)!=="walk"){
-          walker.stage="waiting";
-          walker.crossing=next.crossing;
-          waiting.add(next.crossing.junction);
-          travel=remaining;
-        }else if(walker.station+travel>=leg.end){
-          walker.leg=nextIndex;
-          if(next.crossing){
-            walker.stage="crossing";
-            walker.crossing=next.crossing;
-          }else walker.stage=leg.crossing?"depart":"approach";
+          // Check predicted corridor bounds at t = 0.65 s and t = 1.35 s
+          const px1=w.x+cvx*0.65,pz1=w.z+cvz*0.65;
+          const lat1=(px1-leg.from[0])*leg.rx+(pz1-leg.from[2])*leg.rz;
+          const over1=Math.abs(lat1)-leg.halfWidth;
+          if(over1>0)cost+=over1*18+4;
+          const px2=w.x+cvx*1.35,pz2=w.z+cvz*1.35;
+          const lat2=(px2-leg.from[0])*leg.rx+(pz2-leg.from[2])*leg.rz;
+          const over2=Math.abs(lat2)-leg.halfWidth;
+          if(over2>0)cost+=over2*8;
+
+          // Predictive TTC against all nearby pedestrians!
+          let minPedTtc=Infinity;
+          for(let k=0;k<nearPeds.length;k++){
+            const o=nearPeds[k];
+            const rad=o===w.pairPartner ? 0.58 : PAIR_AVOID_R;
+            const ttc=rayCircleTTC(o.x-w.x,o.z-w.z,cvx-o.vx,cvz-o.vz,rad,TTC_HORIZON);
+            if(ttc<minPedTtc)minPedTtc=ttc;
+          }
+          if(minPedTtc<TTC_HORIZON){
+            cost+=18/(minPedTtc+0.18);
+          }
+
+          // Predictive TTC against all nearby static obstacles (bus shelters, citylights, benches, trees, poles)!
+          let minObsTtc=Infinity;
+          for(let k=0;k<nearObs.length;k++){
+            const o=nearObs[k];
+            const ttc=rayCircleTTC(o.x-w.x,o.z-w.z,cvx,cvz,o.r+PERSON_RADIUS+0.08,TTC_HORIZON);
+            if(ttc<minObsTtc)minObsTtc=ttc;
+          }
+          if(minObsTtc<TTC_HORIZON){
+            cost+=22/(minObsTtc+0.15);
+          }
+
+          if(cost<bestCost){
+            bestCost=cost;
+            bestVx=cvx;
+            bestVz=cvz;
+          }
         }
       }
-      walker.station+=travel;
-      if(walker.leg===0 && walker.station>=loop.length)walker.station-=loop.length;
-      walker.walkMetres+=travel;
 
-      writePoseFromState(walker);
-      pushOutOfStaticObstacles(walker,loop.legs[walker.leg]);
+      // Smooth human acceleration toward chosen velocity
+      const blend=Math.min(1,dt*6.2);
+      w.vx=mix(w.vx,bestVx,blend);
+      w.vz=mix(w.vz,bestVz,blend);
 
-      const moveX=walker.position[0]-oldX,moveZ=walker.position[2]-oldZ;
-      const stepDist=Math.hypot(moveX,moveZ);
-      const instSpeed=dt>1e-4?stepDist/dt:0;
-      walker.smoothSpeed=dt>0?mix(walker.smoothSpeed,instSpeed,Math.min(1,dt*8)):walker.speed;
-      walker.actualSpeed=walker.smoothSpeed;
-      walker.moving=walker.stage!=="waiting" && walker.smoothSpeed>0.18;
-      walker.gait=walker.walkMetres*2*Math.PI/1.65;
+      const oldX=w.x,oldZ=w.z;
+      w.x+=w.vx*dt;
+      w.z+=w.vz*dt;
 
-      const curLeg=loop.legs[walker.leg];
-      const targetHeading=walker.stage==="waiting"
-        ? Math.atan2(loop.legs[(walker.leg+1)%loop.legs.length].fx,loop.legs[(walker.leg+1)%loop.legs.length].fz)
-        : (stepDist>0.008 ? Math.atan2(moveX,moveZ) : Math.atan2(curLeg.fx,curLeg.fz));
-      const turn=Math.atan2(Math.sin(targetHeading-walker.heading),Math.cos(targetHeading-walker.heading));
-      walker.heading=dt>0?walker.heading+clamp(turn,-dt*7.5,dt*7.5):targetHeading;
+      // Softly keep inside sidewalk/crosswalk corridor width so nobody ever wanders into traffic or buildings
+      const newAlong=(w.x-leg.from[0])*leg.fx+(w.z-leg.from[2])*leg.fz;
+      const newLat=(w.x-leg.from[0])*leg.rx+(w.z-leg.from[2])*leg.rz;
+      if(Math.abs(newLat)>leg.halfWidth){
+        const clampedLat=clamp(newLat,-leg.halfWidth,leg.halfWidth);
+        const corr=clampedLat-newLat;
+        w.x+=leg.rx*corr;
+        w.z+=leg.rz*corr;
+      }
+      pushFreeOfStatic(w);
 
-      if(walker.stage==="crossing")occupied.add(walker.crossing.junction);
+      // Update vertical elevation + actual speed + natural velocity-aligned heading
+      const yFrac=clamp(newAlong/leg.length,0,1);
+      w.position[0]=w.x;
+      w.position[1]=mix(leg.from[1],leg.to[1],yFrac);
+      w.position[2]=w.z;
+
+      const stepX=w.x-oldX,stepZ=w.z-oldZ;
+      const stepDist=Math.hypot(stepX,stepZ);
+      const instSpeed=stepDist/dt;
+      w.walkMetres+=stepDist;
+      w.smoothSpeed=mix(w.smoothSpeed,instSpeed,Math.min(1,dt*7.5));
+      w.actualSpeed=w.smoothSpeed;
+      w.moving=w.smoothSpeed>0.18;
+      w.gait=w.walkMetres*2*Math.PI/1.65;
+
+      if(stepDist>0.01){
+        const targetHead=Math.atan2(stepX,stepZ);
+        const turn=Math.atan2(Math.sin(targetHead-w.heading),Math.cos(targetHead-w.heading));
+        w.heading+=clamp(turn,-dt*7.0,dt*7.0);
+      }
+
+      if(w.stage==="crossing")occupied.add(w.crossing.junction);
     }
 
-    // 2. Hard 2D Pedestrian-to-Pedestrian Separation Pass (2 fast iterations -> ZERO model-in-model overlap on crosswalks or sidewalks!)
+    // 2. Hard 2D Safety Separation Pass (2 fast iterations -> guarantees ZERO body overlap anywhere!)
     for(let iter=0;iter<2;iter++){
       rebuildPedGrid();
       for(let i=0;i<walkers.length;i++){
         const a=walkers[i];
         const legA=a.loop.legs[a.leg];
-        const pcx=Math.floor(a.position[0]/PED_CELL),pcz=Math.floor(a.position[2]/PED_CELL);
+        const pcx=Math.floor(a.x/PED_CELL),pcz=Math.floor(a.z/PED_CELL);
         for(let dz=-1;dz<=1;dz++){
           for(let dx=-1;dx<=1;dx++){
             const bucket=pedGrid.get(cellHash(pcx+dx,pcz+dz));
@@ -480,32 +600,28 @@ export function capePedestrians(roads:readonly Road[],crossings:readonly Pedestr
             for(let k=0;k<bucket.length;k++){
               const b=bucket[k];
               if(b===a)continue;
-              // Process each unordered pair once by deterministic variant/order tie-break
-              if(b.position[0]<a.position[0] || (b.position[0]===a.position[0] && b.variant<=a.variant))continue;
+              if(b.x<a.x || (b.x===a.x && b.variant<=a.variant))continue;
               const minSep=b===a.pairPartner ? 0.62 : MIN_PERSON_SEP;
-              let rx=a.position[0]-b.position[0],rz=a.position[2]-b.position[2];
+              let rx=a.x-b.x,rz=a.z-b.z;
               const d2=rx*rx+rz*rz;
               if(d2>=minSep*minSep)continue;
               const d=d2>1e-6?Math.sqrt(d2):0;
               if(d>1e-4){rx/=d;rz/=d;}else{rx=legA.rx;rz=legA.rz;}
               const push=(minSep-d)*0.52;
-              const legB=b.loop.legs[b.leg];
-              // Project separation smoothly onto each walker's lateral lane + slight longitudinal cushion
-              const latA=clamp(a.lateral+(rx*legA.rx+rz*legA.rz)*push,-legA.halfWidth,legA.halfWidth);
-              const latB=clamp(b.lateral-(rx*legB.rx+rz*legB.rz)*push,-legB.halfWidth,legB.halfWidth);
-              a.lateral=latA;
-              b.lateral=latB;
-              // Longitudinal micro-push (keeps crosswalk walkers from stacking in the exact same station!)
-              const fwdA=(rx*legA.fx+rz*legA.fz)*push*0.55;
-              const fwdB=-(rx*legB.fx+rz*legB.fz)*push*0.55;
-              const legAStart=legA.end-legA.length;
-              const legBStart=legB.end-legB.length;
-              a.station=clamp(a.station+fwdA,legAStart+0.05,legA.end-0.05);
-              b.station=clamp(b.station+fwdB,legBStart+0.05,legB.end-0.05);
-              writePoseFromState(a);
-              writePoseFromState(b);
-              pushOutOfStaticObstacles(a,legA);
-              pushOutOfStaticObstacles(b,legB);
+              a.x+=rx*push;a.z+=rz*push;
+              b.x-=rx*push;b.z-=rz*push;
+              // Re-clamp corridor & static obstacles
+              for(const p of [a,b]){
+                const pLeg=p.loop.legs[p.leg];
+                const pLat=(p.x-pLeg.from[0])*pLeg.rx+(p.z-pLeg.from[2])*pLeg.rz;
+                if(Math.abs(pLat)>pLeg.halfWidth){
+                  const corr=clamp(pLat,-pLeg.halfWidth,pLeg.halfWidth)-pLat;
+                  p.x+=pLeg.rx*corr;p.z+=pLeg.rz*corr;
+                }
+                pushFreeOfStatic(p);
+                p.position[0]=p.x;
+                p.position[2]=p.z;
+              }
             }
           }
         }

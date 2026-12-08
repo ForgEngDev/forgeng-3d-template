@@ -2,6 +2,7 @@ import type {Scene} from "forgeng";
 import type {OutsideSphere} from "./cameraFrustum.ts";
 import type {CapeWalker} from "./capeCrossingWalkers.ts";
 import type {BenchSpot} from "./cityStreetLife.ts";
+import type {Stop} from "./cityStreetFixtures.ts";
 import type {V3} from "./contracts.ts";
 import {daylight, type SolarState} from "./sunlight.ts";
 import type {TimeOfDay} from "./streetLighting.ts";
@@ -109,6 +110,8 @@ export interface VehicleDriverSample {
   matrix: Float32Array;
   curvature: number;
   distSq: number;
+  /** Non-zero while a city bus is dwelling at a bus stop to board/alight passengers (s). */
+  dwell?: number;
 }
 
 export interface HumansV3Controller {
@@ -891,12 +894,39 @@ interface SocialPair {
   bBones?: Float32Array;
 }
 
+interface BusSeatRider {
+  ctrl: AnimController;
+  style: CharacterStyle;
+  seatVoz: readonly [number, number, number];
+  seatY: number;
+}
+
 interface DriverActor {
   ctrl: AnimController;
   style: CharacterStyle;
   passengerCtrl?: AnimController;
   passengerStyle?: CharacterStyle;
+  busRiders?: BusSeatRider[];
+  lastDwellStopId?: number;
   lastSeen: number;
+}
+
+interface BusStopCommuter {
+  stopIdx: number;
+  stopPos: V3;
+  waitPos: V3;
+  waitYaw: number;
+  seated: boolean;
+  pos: [number, number, number];
+  yaw: number;
+  ctrl: AnimController;
+  style: CharacterStyle;
+  state: "waiting" | "boarding" | "onboard" | "alighting" | "respawning";
+  busId: number;
+  timer: number;
+  targetPos: [number, number, number];
+  accDt: number;
+  bones?: Float32Array;
 }
 
 function makeCharTransformInto(out: Float32Array, offset: number, tx: number, ty: number, tz: number, yawRad: number) {
@@ -929,6 +959,7 @@ function makeVehicleSeatTransformInto(
 export async function createHumansV3Renderer(
   scene: Scene,
   benches: readonly BenchSpot[],
+  stops: readonly Stop[],
   qualityTier: QualityTier,
   active: () => boolean,
 ): Promise<HumansV3Controller | undefined> {
@@ -1375,6 +1406,51 @@ export async function createHumansV3Renderer(
     }
   }
 
+  // Populate waiting commuters at EVERY bus shelter (including Cape Core stops at end of stops array!)
+  // Only nearby frustum-visible commuters are rendered each frame (within busStopBudget).
+  const busCommuters: BusStopCommuter[] = [];
+  for (let sIdx = 0; sIdx < stops.length; sIdx++) {
+    const stop = stops[sIdx];
+    const sc = Math.cos(stop.yaw), ss = Math.sin(stop.yaw);
+    // Exact fixtureCollision basis: world = origin + (lx*c - lz*s, 0, lx*s + lz*c)
+    // Shelter bench faces -Z_local toward the street -> world forward = (+s, 0, -c)
+    const faceStreetYaw = Math.atan2(ss, -sc);
+    const localPt = (lx: number, lz: number): V3 => [
+      stop.origin[0] + lx * sc - lz * ss,
+      stop.origin[1],
+      stop.origin[2] + lx * ss + lz * sc,
+    ];
+    const slots: readonly {lx: number; lz: number; seated: boolean}[] = [
+      {lx: 0.25, lz: 0.26, seated: true},   // Seated cleanly on shelter wooden bench
+      {lx: -1.35, lz: -0.25, seated: false}, // Standing under shelter curb-side
+      ...(sIdx % 2 === 0 ? [{lx: 1.55, lz: -0.22, seated: false}] : []),
+    ];
+    for (let k = 0; k < slots.length; k++) {
+      const sl = slots[k];
+      const seed = 14001 + sIdx * 71 + k * 29;
+      const style = pickStyle(seed);
+      const wp = localPt(sl.lx, sl.lz);
+      const startClip = sl.seated ? (k % 2 === 0 ? "sit_idle" : "sit_phone") : style.idleClip;
+      const ctrl = api.createHumanAnimController(animLib, style.kind, startClip);
+      busCommuters.push({
+        stopIdx: sIdx,
+        stopPos: stop.origin,
+        waitPos: wp,
+        waitYaw: faceStreetYaw,
+        seated: sl.seated,
+        pos: [wp[0], wp[1], wp[2]],
+        yaw: faceStreetYaw,
+        ctrl,
+        style,
+        state: "waiting",
+        busId: -1,
+        timer: 4 + (hashU32(seed, 5) % 8),
+        targetPos: [wp[0], wp[1], wp[2]],
+        accDt: 0,
+      });
+    }
+  }
+
   const walkerActors = new WeakMap<CapeWalker, ManagedNpc>();
   const driverActors = new Map<number, DriverActor>();
   const rigCache = new Map<string, VozilaRig>();
@@ -1731,11 +1807,12 @@ export async function createHumansV3Renderer(
       }
       walkerCands.sort((a, b) => a.d2 - b.d2);
 
-      // Reserve slots for nearby drivers + benches + social pairs while giving walkers a big bustling share
-      const driverBudget = Math.min(20, Math.floor(maxChars * 0.16));
-      const benchBudget = Math.min(18, Math.floor(maxChars * 0.14));
-      const socialBudget = Math.min(20, Math.floor(maxChars * 0.16));
-      const walkerLimit = Math.max(20, maxChars - driverBudget - benchBudget - socialBudget);
+      // Reserve dedicated slots for drivers, bus stop commuters, benches & social pairs so every city layer is always alive!
+      const driverBudget = Math.min(24, Math.floor(maxChars * 0.18));
+      const busStopBudget = Math.min(18, Math.floor(maxChars * 0.14));
+      const benchBudget = Math.min(16, Math.floor(maxChars * 0.12));
+      const socialBudget = Math.min(16, Math.floor(maxChars * 0.12));
+      const walkerLimit = Math.max(20, maxChars - driverBudget - busStopBudget - benchBudget - socialBudget);
 
       for (let i = 0; i < walkerCands.length && activeCharCount < walkerLimit; i++) {
         const {w, floor, d2} = walkerCands[i];
@@ -1908,7 +1985,9 @@ export async function createHumansV3Renderer(
         }
       }
 
-      // 4) Vehicle Drivers & Passengers via 1:1 `getVozilaVehicleRig` + live `steeringIK`
+      // 4) Vehicle Drivers, Bus Passengers & Live Bus Stop Boarding/Alighting
+      // Track currently dwelling buses so waiting shelter commuters can board/alight cleanly!
+      const dwellingBuses: {id: number; matrix: Float32Array; doorPos: [number, number, number]; rearDoorPos: [number, number, number]; dwell: number}[] = [];
       for (let i = 0; i < drivers.length && activeCharCount < maxChars; i++) {
         const drv = drivers[i];
         if (drv.distSq > maxDriverDistSq) continue;
@@ -1918,57 +1997,91 @@ export async function createHumansV3Renderer(
           const forcedArch: OutfitPreset["archetype"] | undefined =
             drv.kind === "police" ? "police" :
             drv.kind === "boxTruck" || drv.kind === "van" || drv.kind === "tractor" || drv.kind === "fireEngine" ? "worker" :
+            drv.kind === "bus" ? "business" :
             undefined;
           const style = pickStyle(5003 + drv.id * 41, forcedArch);
           const ctrl = api.createHumanAnimController(animLib, style.kind, rig.clips.sitOrDrive);
           let passengerCtrl: AnimController | undefined;
           let passengerStyle: CharacterStyle | undefined;
-          const supportsPassenger = drv.kind !== "scooter" && drv.kind !== "tractor" && (hashU32(drv.id, 33) % 100) < 35;
-          if (supportsPassenger) {
-            const pRig = getRig(drv.kind, "front_right");
-            passengerStyle = pickStyle(5003 + drv.id * 41 + 19, drv.kind === "police" ? "police" : undefined);
-            passengerCtrl = api.createHumanAnimController(animLib, passengerStyle.kind, pRig.clips.sitOrDrive);
+          let busRiders: BusSeatRider[] | undefined;
+          if (drv.kind === "bus") {
+            // Seed 3-4 seated commuters inside every city bus so windows show lively passengers!
+            const busSeats: readonly (readonly [number, number, number])[] = [
+              [1.95, 0,  0.80],
+              [0.35, 0, -0.80],
+              [0.35, 0,  0.80],
+              [-1.20, 0, -0.80],
+              [-1.20, 0,  0.80],
+            ];
+            const initialRiders = 2 + (hashU32(drv.id, 47) % 3);
+            busRiders = [];
+            for (let r = 0; r < initialRiders; r++) {
+              const rStyle = pickStyle(6101 + drv.id * 59 + r * 31);
+              const rCtrl = api.createHumanAnimController(animLib, rStyle.kind, "car_passenger_sit");
+              busRiders.push({ctrl: rCtrl, style: rStyle, seatVoz: busSeats[r % busSeats.length], seatY: 0.42});
+            }
+          } else {
+            const supportsPassenger = drv.kind !== "scooter" && drv.kind !== "tractor" && (hashU32(drv.id, 33) % 100) < 35;
+            if (supportsPassenger) {
+              const pRig = getRig(drv.kind, "front_right");
+              passengerStyle = pickStyle(5003 + drv.id * 41 + 19, drv.kind === "police" ? "police" : undefined);
+              passengerCtrl = api.createHumanAnimController(animLib, passengerStyle.kind, pRig.clips.sitOrDrive);
+            }
           }
-          actor = {ctrl, style, passengerCtrl, passengerStyle, lastSeen: nowSec};
+          actor = {ctrl, style, passengerCtrl, passengerStyle, busRiders, lastSeen: nowSec};
           driverActors.set(drv.id, actor);
         }
         actor.lastSeen = nowSec;
         const [rawSx, , sz] = rig.seatOriginInVozila;
-        // Fine seat fore/aft calibration so bus drivers clear the instrument cluster and van/ambulance occupants clear seatbacks
-        const sx = rawSx + (drv.kind === "bus" ? -0.24 : (drv.kind === "van" || drv.kind === "ambulance") ? 0.08 : 0);
-        const sy = rig.seatHeightOffsetY || 0;
+        // Exact cabin seat calibration for Obala's vozila fleet so truck & bus drivers sit tall behind the wheel!
+        const seatAdjustX =
+          drv.kind === "bus" ? -0.32 :
+          drv.kind === "boxTruck" || drv.kind === "fireEngine" ? 0.08 :
+          drv.kind === "van" || drv.kind === "ambulance" ? 0.08 : 0;
+        const seatAdjustY =
+          drv.kind === "bus" ? 0.30 :
+          drv.kind === "boxTruck" || drv.kind === "fireEngine" ? 0.34 :
+          drv.kind === "tractor" ? 0.26 :
+          drv.kind === "van" || drv.kind === "ambulance" ? 0.14 : 0;
+        const sx = rawSx + seatAdjustX;
+        const sy = (rig.seatHeightOffsetY || 0) + seatAdjustY;
         makeVehicleSeatTransformInto(charMatScratch, 0, drv.matrix, sx, sy, sz);
-        const steerAngle = Math.max(-1.1, Math.min(1.1, drv.curvature * 9.5));
+        const steerAngle = Math.max(-1.05, Math.min(1.05, drv.curvature * 9.0));
         const charYaw = Math.atan2(charMatScratch[8], charMatScratch[10]);
         const seatWorld: readonly [number, number, number] = [charMatScratch[12], charMatScratch[13], charMatScratch[14]];
-        // CRITICAL: `computeSteeringWheelGrips` adds `rot(charYaw)*rim` onto `wheelCenter` in WORLD space,
-        // and `solveRuntimeHandIK` subtracts `charPos`! Transform local `wheelCenter` -> world space so hands
-        // grip the steering wheel directly in front of the driver (never reaching sideways toward world origin!).
+
+        // Keep steering wheel center within natural bent-elbow chest reach (never over-stretching arms/wrists!)
         let steerIK: Record<string, unknown> | null = null;
         let ikCharPos: readonly [number, number, number] = seatWorld;
         let ikCharYaw = charYaw;
         if (rig.steering) {
           if (drv.kind === "scooter") {
-            // Handlebar mode rotates local grips by charYaw without adding charPos — evaluate at local origin!
             ikCharPos = [0, 0, 0];
             ikCharYaw = 0;
             steerIK = {...rig.steering, steerAngle, weight: 1.0, handlebarGain: 0.08};
           } else {
-            const wc = (rig.steering.wheelCenter as readonly [number, number, number] | undefined) ?? [0, 0.91, 0.48];
+            const wc = (rig.steering.wheelCenter as readonly [number, number, number] | undefined) ?? [0, 0.91, 0.42];
+            const isCommercial = drv.kind === "bus" || drv.kind === "boxTruck" || drv.kind === "fireEngine" || drv.kind === "tractor" || drv.kind === "van" || drv.kind === "ambulance";
+            const lx = 0;
+            const ly = isCommercial ? 1.24 : Math.max(0.84, Math.min(0.98, wc[1]));
+            const lz = isCommercial ? 0.37 : Math.max(0.35, Math.min(0.43, wc[2]));
             const cy = Math.cos(charYaw), syaw = Math.sin(charYaw);
-            // Compensate wheel Z slightly if we adjusted bus/van seat fore/aft
-            const seatShiftZ = rawSx - sx;
-            const lx = wc[0], ly = wc[1], lz = wc[2] + seatShiftZ;
             const worldWheelCenter: [number, number, number] = [
               seatWorld[0] + cy * lx + syaw * lz,
               seatWorld[1] + ly,
               seatWorld[2] - syaw * lx + cy * lz,
             ];
-            steerIK = {...rig.steering, wheelCenter: worldWheelCenter, steerAngle, weight: 1.0};
+            steerIK = {
+              ...rig.steering,
+              wheelCenter: worldWheelCenter,
+              wheelRadius: isCommercial ? 0.175 : (rig.steering.wheelRadius ?? 0.155),
+              steerAngle,
+              weight: 1.0,
+            };
           }
         }
         if (drv.distSq < 18 * 18 && drv.kind !== "scooter") {
-          actor.ctrl.setLookTarget(eyeTuple, {weight: 0.40, bodyFollow: 0.12});
+          actor.ctrl.setLookTarget(eyeTuple, {weight: 0.35, bodyFollow: 0.10});
         } else {
           actor.ctrl.clearLookTarget();
         }
@@ -1977,17 +2090,176 @@ export async function createHumansV3Renderer(
           skipLowerLegs: drv.kind !== "scooter",
         });
 
-        if (actor.passengerCtrl && actor.passengerStyle && activeCharCount < maxChars) {
+        // Track stopped buses at shelters for live commuter boarding/alighting!
+        if (drv.kind === "bus" && (drv.dwell ?? 0) > 0.35) {
+          const vm = drv.matrix;
+          // Bus right-side doors in vozila local: front door (+3.6, 0, +1.55), rear door (+0.9, 0, +1.55)
+          const doorPos: [number, number, number] = [
+            vm[12] + vm[0] * 3.6 + vm[8] * 1.55,
+            vm[13],
+            vm[14] + vm[2] * 3.6 + vm[10] * 1.55,
+          ];
+          const rearDoorPos: [number, number, number] = [
+            vm[12] + vm[0] * 0.9 + vm[8] * 1.55,
+            vm[13],
+            vm[14] + vm[2] * 0.9 + vm[10] * 1.55,
+          ];
+          dwellingBuses.push({id: drv.id, matrix: vm, doorPos, rearDoorPos, dwell: drv.dwell!});
+        }
+
+        // Render seated bus passengers visible through the bus windows!
+        if (actor.busRiders && drv.distSq < 58 * 58) {
+          for (let r = 0; r < actor.busRiders.length && activeCharCount < maxChars; r++) {
+            const rider = actor.busRiders[r];
+            makeVehicleSeatTransformInto(charMatScratch, 0, drv.matrix, rider.seatVoz[0], rider.seatY, rider.seatVoz[2]);
+            const rWorld: readonly [number, number, number] = [charMatScratch[12], charMatScratch[13], charMatScratch[14]];
+            pushCharacter(rider.style, rider.ctrl, dt, rWorld, charYaw, charMatScratch, 0, {
+              skipLowerLegs: true,
+              farLod: drv.distSq > 36 * 36,
+            });
+          }
+        } else if (actor.passengerCtrl && actor.passengerStyle && activeCharCount < maxChars) {
           const pRig = getRig(drv.kind, "front_right");
           const [rawPx, , pz] = pRig.seatOriginInVozila;
           const px = rawPx + ((drv.kind === "van" || drv.kind === "ambulance") ? 0.10 : 0);
-          const py = pRig.seatHeightOffsetY || 0;
+          const py = (pRig.seatHeightOffsetY || 0) + ((drv.kind === "van" || drv.kind === "ambulance") ? 0.14 : 0);
           makeVehicleSeatTransformInto(charMatScratch, 0, drv.matrix, px, py, pz);
           const pWorld: readonly [number, number, number] = [charMatScratch[12], charMatScratch[13], charMatScratch[14]];
           pushCharacter(actor.passengerStyle, actor.passengerCtrl, dt, pWorld, charYaw, charMatScratch, 0, {
             skipLowerLegs: true,
           });
         }
+      }
+
+      // 5) Bus Shelter Commuters — Waiting, Boarding Stopped Buses, and Alighting!
+      const extraBusSeats: readonly (readonly [number, number, number])[] = [
+        [1.95, 0, 0.80], [0.35, 0, -0.80], [0.35, 0, 0.80], [-1.20, 0, -0.80], [-1.20, 0, 0.80],
+      ];
+      for (let i = 0; i < busCommuters.length && activeCharCount < maxChars; i++) {
+        const bc = busCommuters[i];
+        const d2 = (bc.pos[0] - eye[0]) ** 2 + (bc.pos[1] - eye[1]) ** 2 + (bc.pos[2] - eye[2]) ** 2;
+
+        // Check if a dwelling bus is stopped right at this commuter's shelter!
+        let nearBus: typeof dwellingBuses[number] | undefined;
+        for (let b = 0; b < dwellingBuses.length; b++) {
+          const db = dwellingBuses[b];
+          const bdx = db.doorPos[0] - bc.stopPos[0], bdz = db.doorPos[2] - bc.stopPos[2];
+          if (bdx * bdx + bdz * bdz < 9.5 * 9.5) {
+            nearBus = db;
+            break;
+          }
+        }
+
+        if (bc.state === "waiting") {
+          if (nearBus && nearBus.dwell > 1.2) {
+            // Bus has arrived & opened doors — stand up and walk briskly to the front bus door to board!
+            bc.state = "boarding";
+            bc.busId = nearBus.id;
+            bc.targetPos[0] = nearBus.doorPos[0];
+            bc.targetPos[1] = floorAt(nearBus.doorPos[0], nearBus.doorPos[2], bc.stopPos[1]);
+            bc.targetPos[2] = nearBus.doorPos[2];
+            bc.ctrl.transitionTo(bc.style.walkClip, {autoGenderWalk: true});
+          } else {
+            bc.timer -= dt;
+            if (bc.timer <= 0) {
+              bc.timer = 6 + (hashU32(i, Math.floor(nowSec)) % 8);
+              const nextClip = bc.seated
+                ? (hashU32(i + 3, Math.floor(nowSec)) % 2 === 0 ? "sit_idle" : "sit_phone")
+                : URBAN_IDLES[hashU32(i + 5, Math.floor(nowSec)) % URBAN_IDLES.length];
+              bc.ctrl.transitionTo(nextClip);
+            }
+          }
+        } else if (bc.state === "boarding") {
+          const busNow = dwellingBuses.find(b => b.id === bc.busId);
+          if (!busNow) {
+            // Bus departed before we reached the door — return smoothly to waiting spot!
+            bc.state = "alighting";
+            bc.targetPos[0] = bc.waitPos[0];
+            bc.targetPos[1] = bc.waitPos[1];
+            bc.targetPos[2] = bc.waitPos[2];
+          } else {
+            const dx = busNow.doorPos[0] - bc.pos[0], dz = busNow.doorPos[2] - bc.pos[2];
+            const dist = Math.hypot(dx, dz);
+            const spd = 1.38;
+            if (dist < 0.75) {
+              // Stepped inside the bus! Add commuter to the bus's visible seated passengers!
+              bc.state = "onboard";
+              bc.timer = 14 + (i % 8);
+              const busAct = driverActors.get(bc.busId);
+              if (busAct && busAct.busRiders && busAct.busRiders.length < 5) {
+                const seatVoz = extraBusSeats[busAct.busRiders.length % extraBusSeats.length];
+                const rCtrl = api.createHumanAnimController(animLib, bc.style.kind, "car_passenger_sit");
+                busAct.busRiders.push({ctrl: rCtrl, style: bc.style, seatVoz, seatY: 0.42});
+              }
+              continue;
+            }
+            const step = Math.min(dist, spd * dt);
+            bc.pos[0] += (dx / dist) * step;
+            bc.pos[2] += (dz / dist) * step;
+            bc.pos[1] = floorAt(bc.pos[0], bc.pos[2], bc.stopPos[1]);
+            bc.yaw = Math.atan2(dx, dz);
+          }
+        } else if (bc.state === "onboard") {
+          // Wait while bus drives away, then alight when another bus stops OR respawn a fresh commuter at shelter!
+          bc.timer -= dt;
+          if (nearBus && nearBus.id !== bc.busId && nearBus.dwell > 2.5) {
+            // Alight from the newly arrived bus's rear door onto the sidewalk!
+            bc.pos[0] = nearBus.rearDoorPos[0];
+            bc.pos[2] = nearBus.rearDoorPos[2];
+            bc.pos[1] = floorAt(bc.pos[0], bc.pos[2], bc.stopPos[1]);
+            bc.targetPos[0] = bc.waitPos[0];
+            bc.targetPos[1] = bc.waitPos[1];
+            bc.targetPos[2] = bc.waitPos[2];
+            bc.state = "alighting";
+            bc.ctrl.transitionTo(bc.style.walkClip, {autoGenderWalk: true});
+          } else if (bc.timer <= 0 && !nearBus) {
+            // Fresh commuter walks into the shelter to wait for the next bus
+            bc.pos[0] = bc.waitPos[0] + Math.cos(bc.waitYaw) * 2.4;
+            bc.pos[2] = bc.waitPos[2] - Math.sin(bc.waitYaw) * 2.4;
+            bc.pos[1] = floorAt(bc.pos[0], bc.pos[2], bc.stopPos[1]);
+            bc.targetPos[0] = bc.waitPos[0];
+            bc.targetPos[1] = bc.waitPos[1];
+            bc.targetPos[2] = bc.waitPos[2];
+            bc.state = "alighting";
+            bc.ctrl.transitionTo(bc.style.walkClip, {autoGenderWalk: true});
+          }
+          continue;
+        } else if (bc.state === "alighting") {
+          const dx = bc.targetPos[0] - bc.pos[0], dz = bc.targetPos[2] - bc.pos[2];
+          const dist = Math.hypot(dx, dz);
+          if (dist < 0.28) {
+            bc.pos[0] = bc.waitPos[0];
+            bc.pos[1] = bc.waitPos[1];
+            bc.pos[2] = bc.waitPos[2];
+            bc.yaw = bc.waitYaw;
+            bc.state = "waiting";
+            bc.ctrl.transitionTo(bc.seated ? "sit_idle" : bc.style.idleClip);
+          } else {
+            const step = Math.min(dist, 1.25 * dt);
+            bc.pos[0] += (dx / dist) * step;
+            bc.pos[2] += (dz / dist) * step;
+            bc.pos[1] = floorAt(bc.pos[0], bc.pos[2], bc.stopPos[1]);
+            bc.yaw = Math.atan2(dx, dz);
+          }
+        }
+
+        if (d2 > maxBenchDistSq || outside(bc.pos[0], bc.pos[1] + 0.9, bc.pos[2], 1.6)) continue;
+        if (d2 > 32 * 32 && occ && occ(bc.pos[0], bc.pos[1] + 1.8, bc.pos[2], 1.3)) continue;
+        if (d2 < 16 * 16) {
+          bc.ctrl.setLookTarget(eyeTuple, {weight: 0.75, bodyFollow: 0.35});
+        } else {
+          bc.ctrl.clearLookTarget();
+        }
+        const movingBc = bc.state === "boarding" || bc.state === "alighting";
+        const nativeSpd = CLIP_NATIVE_SPEED[bc.style.walkClip] ?? 1.15;
+        const rate = movingBc ? Math.max(0.75, Math.min(1.3, (bc.state === "boarding" ? 1.38 : 1.25) / nativeSpd)) : 1.0;
+        const seatLift = bc.seated && bc.state === "waiting" ? 0.05 : 0;
+        const py = bc.pos[1] + seatLift;
+        makeCharTransformInto(charMatScratch, 0, bc.pos[0], py, bc.pos[2], bc.yaw);
+        pushCharacter(bc.style, bc.ctrl, dt, [bc.pos[0], py, bc.pos[2]], bc.yaw, charMatScratch, movingBc ? 0.6 : 0, {
+          playbackRate: rate,
+          farLod: d2 > 68 * 68,
+        });
       }
 
       // Periodically evict stale driver controllers to keep RAM tidy

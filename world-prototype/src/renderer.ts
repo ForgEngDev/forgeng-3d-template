@@ -1366,8 +1366,8 @@ export class WorldRenderer {
                   if(useV3){
                     let sample=this.driverPool[driverCount];
                     const driverId=sIdx*1000+i;
-                    if(!sample){sample={id:driverId,kind:s.kind,matrix:pose,curvature:motion.curvature,distSq};this.driverPool[driverCount]=sample;}
-                    else{sample.id=driverId;sample.kind=s.kind;sample.matrix=pose;sample.curvature=motion.curvature;sample.distSq=distSq;}
+                    if(!sample){sample={id:driverId,kind:s.kind,matrix:pose,curvature:motion.curvature,distSq,dwell:car.dwell};this.driverPool[driverCount]=sample;}
+                    else{sample.id=driverId;sample.kind=s.kind;sample.matrix=pose;sample.curvature=motion.curvature;sample.distSq=distSq;sample.dwell=car.dwell;}
                     this.driverSamples[driverCount++]=sample;
                   }
                 }else{
@@ -2215,10 +2215,10 @@ export class WorldRenderer {
         if(!l.spillOnly)pedObstacles.push({x:l.base[0],z:l.base[2],r:0.42});
       }
       for(const stop of region?.streetFixtures?.stops??[]){
-        // Full 5.42 m x 1.78 m bus shelter roof + bench + sign footprint (exact fixtureCollision basis: x+u*c, z+u*s)
+        // Exact 5.42 m x 1.78 m bus shelter footprint (radius 0.85 m leaves wide open sidewalk promenade behind shelter!)
         const sc=Math.cos(stop.yaw),ss=Math.sin(stop.yaw);
         for(const du of [-2.05,-0.70,0.70,2.05]){
-          pedObstacles.push({x:stop.origin[0]+sc*du,z:stop.origin[2]+ss*du,r:1.15});
+          pedObstacles.push({x:stop.origin[0]+sc*du,z:stop.origin[2]+ss*du,r:0.85});
         }
       }
       for(const sig of region?.streetFixtures?.signals??[]){
@@ -2235,7 +2235,8 @@ export class WorldRenderer {
       }
       this.capeTraffic?.setPedestrianObstacles(pedObstacles);
       // Start Humans API v3.0 immediately in parallel (non-blocking, same pattern as wildlife)
-      void createHumansV3Renderer(scene,benchesForHumans,this.quality.tier,()=>current()&&!this.disposed)
+      const stopsForHumans=region?.streetFixtures?.stops??[];
+      void createHumansV3Renderer(scene,benchesForHumans,stopsForHumans,this.quality.tier,()=>current()&&!this.disposed)
         .then(ctrl=>{
           if(ctrl&&current()&&!this.disposed){
             this.humansV3=ctrl;
