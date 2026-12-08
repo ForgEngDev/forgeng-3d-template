@@ -38,44 +38,8 @@ function mergeDoorGeometries(list:GeometryData[]):GeometryData{
   return colors?{positions,normals,uvs,colors,indices}:{positions,normals,uvs,indices};
 }
 
-/** Compact-filter triangles whose vertical centroid falls within [minY, maxY]. */
-function filterGeometryByY(g:GeometryData,minY:number,maxY:number):GeometryData{
-  const srcIdx=g.indices,pos=g.positions,nrm=g.normals,uvs=g.uvs,col=g.colors;
-  if(!srcIdx?.length)return {positions:new Float32Array(0),normals:new Float32Array(0),uvs:new Float32Array(0),indices:new Uint32Array(0)};
-  const kept:number[]=[];
-  for(let i=0;i+2<srcIdx.length;i+=3){
-    const a=srcIdx[i],b=srcIdx[i+1],c=srcIdx[i+2];
-    const cy=(pos[a*3+1]+pos[b*3+1]+pos[c*3+1])/3;
-    if(cy>=minY && cy<=maxY)kept.push(a,b,c);
-  }
-  if(!kept.length)return {positions:new Float32Array(0),normals:new Float32Array(0),uvs:new Float32Array(0),indices:new Uint32Array(0)};
-  const vertCount=pos.length/3;
-  const remap=new Int32Array(vertCount).fill(-1);
-  let next=0;
-  for(let i=0;i<kept.length;i++){
-    const v=kept[i];
-    if(remap[v]<0)remap[v]=next++;
-  }
-  const outPos=new Float32Array(next*3);
-  const outNrm=nrm?new Float32Array(next*3):new Float32Array(0);
-  const outUvs=uvs?new Float32Array(next*2):new Float32Array(0);
-  const outCol=col?.length?new Float32Array(next*4):undefined;
-  const outIdx=new Uint32Array(kept.length);
-  for(let v=0;v<vertCount;v++){
-    const dst=remap[v];
-    if(dst<0)continue;
-    outPos[dst*3]=pos[v*3];outPos[dst*3+1]=pos[v*3+1];outPos[dst*3+2]=pos[v*3+2];
-    if(nrm){outNrm[dst*3]=nrm[v*3];outNrm[dst*3+1]=nrm[v*3+1];outNrm[dst*3+2]=nrm[v*3+2];}
-    if(uvs){outUvs[dst*2]=uvs[v*2];outUvs[dst*2+1]=uvs[v*2+1];}
-    if(outCol && col){outCol[dst*4]=col[v*4];outCol[dst*4+1]=col[v*4+1];outCol[dst*4+2]=col[v*4+2];outCol[dst*4+3]=col[v*4+3];}
-  }
-  for(let i=0;i<kept.length;i++)outIdx[i]=remap[kept[i]];
-  return outCol?{positions:outPos,normals:outNrm,uvs:outUvs,colors:outCol,indices:outIdx}
-    :{positions:outPos,normals:outNrm,uvs:outUvs,indices:outIdx};
-}
-
-/** Strictly internal structural skeleton IDs (never exterior balconies/corbels/balusters). */
-const INTERIOR_STRUCT_RE=/^(?:deck|L-?\d+:(?:W\d+:)?(?:column|stair|landing|deck:|seat:))/;
+/** Strictly internal structural/core skeleton IDs (never exterior roof decks, ground floor slabs, or balconies). */
+const INTERIOR_STRUCT_RE=/^(?:deck|L-?\d+:(?:W\d+:)?(?:column|stair|landing|deck:|seat:|lift\d+:))/;
 
 /** Join complete roof bays and parapet runs on their original horizontal planes. */
 export function skylineRoofParts(parts:TownPart[]):TownPart[]{
@@ -145,9 +109,21 @@ export async function townRenderer<T extends TownBatch>(region:Region,
       const pos=entry.glass.positions;
       for(let k=1;k<pos.length;k+=3)if(pos[k]>maxClearY)maxClearY=pos[k];
     }
-    // Outside (`near`), interior structural/lining geometry is only visible through clear
-    // entry/lobby glazing. Above that height, upper windows are opaque until the player enters.
-    const lobbyCutoff=m.opaqueStreetGlazing || maxClearY<=0 ? -1 : maxClearY+1.0;
+    // Collect every interior partition wall ID so interior door frames (`openingId`)
+    // and interior joinery stops are also hidden when viewing the building from outside.
+    const indoorWalls=new Set<string>();
+    for(const p of m.near){
+      if(p.indoor && p.wallId)indoorWalls.add(p.wallId);
+    }
+    const isIndoorOpening=(openingId?:string)=>{
+      if(!openingId)return false;
+      const cut=openingId.indexOf(":opening");
+      if(cut>0 && indoorWalls.has(openingId.slice(0,cut)))return true;
+      return false;
+    };
+    // Outside (`near`), keep ground-floor slab + lobby interior visible through open doors/clear glazing.
+    const groundLevel=m.entryHeight??0;
+    const lobbyCutoff=Math.max(groundLevel+3.6, maxClearY>0 ? maxClearY+1.0 : groundLevel+3.6);
     for(const group of m.skins??[]){
       const meshKey="elevation-"+index+"-"+group.finish;
       skins.set(meshKey,group.geometry);
@@ -160,29 +136,9 @@ export async function townRenderer<T extends TownBatch>(region:Region,
       }
       if(group.geometry.indices.length){
         shell.push(p);
-        if(group.finish==="interior-lining"){
-          if(lobbyCutoff>0){
-            const lobbyLining=filterGeometryByY(group.geometry,-0.5,lobbyCutoff);
-            if(lobbyLining.indices?.length){
-              const lobbyKey=meshKey+"-lobby";
-              skins.set(lobbyKey,lobbyLining);
-              nearShell.push({...p,id:lobbyKey,meshKey:lobbyKey});
-            }
-          }
-        }else if(group.finish==="window-sashes" && group.middle?.indices.length && group.geometry.indices.length>36000){
-          // Street-level floors (y <= 11.5 m) keep full 3D extruded sashes; upper tower
-          // floors use the 25x lighter pre-baked middle sash frames when viewed from outside.
-          const lower=filterGeometryByY(group.geometry,-2,11.5);
-          const upper=filterGeometryByY(group.middle,11.5,1e6);
-          const hybrid=mergeDoorGeometries([lower,upper]);
-          if(hybrid.indices?.length){
-            const hybridKey=meshKey+"-near-lod";
-            skins.set(hybridKey,hybrid);
-            nearShell.push({...p,id:hybridKey,meshKey:hybridKey});
-          }else nearShell.push(p);
-        }else{
-          nearShell.push(p);
-        }
+        // Keep full 3D window sashes/mullions and window reveal wall linings on all floors in `near` tier
+        // so upper-floor windows never lose their frames, mullions, or deep reveals.
+        nearShell.push(p);
       }
       let skylinePart:RenderPart|undefined;
       if(group.distant===group.geometry)skylinePart=p;
@@ -226,11 +182,16 @@ export async function townRenderer<T extends TownBatch>(region:Region,
         if(p.id.startsWith("urban-rain:")&&(dropAllRain||!keepLowRiseRain))continue;
         if(dropAllRain&&p.id.startsWith("rain:"))continue;
         if(outsideOnly){
-          // Drop 3 mm window gaskets, underground basement floors, and interior structural
-          // cubes behind opaque upper-floor glazing; all stay intact in `inside` (tier 3).
-          if(p.id.startsWith("joinery-stop:"))continue;
-          if(p.center[1]+p.size[1]/2<-0.05 && p.kind!=="foundation" && !p.id.startsWith("plinth"))continue;
-          if(INTERIOR_STRUCT_RE.test(p.id) && p.center[1]-p.size[1]/2>lobbyCutoff)continue;
+          // Hide interior partition door frames/casings & interior lift shafts when outside the building,
+          // while ALWAYS preserving exterior window/door frames, roof/terrace slabs, and ground-floor slabs!
+          if(isIndoorOpening(p.openingId))continue;
+          if(p.id.startsWith("joinery-stop:") && isIndoorOpening(p.openingId))continue;
+          const isRoofOrTerrace=p.group==="roof" || p.group==="terrace" || p.kind==="roofing" || p.id.startsWith("weather-roof:");
+          const isGroundFloor=p.group==="ground" || p.level===0 || (p.center[1]>=groundLevel-0.6 && p.center[1]<=groundLevel+0.5);
+          if(!isRoofOrTerrace && !isGroundFloor){
+            if(p.center[1]+p.size[1]/2<groundLevel-0.45 && p.kind!=="foundation" && !p.id.startsWith("plinth"))continue;
+            if(INTERIOR_STRUCT_RE.test(p.id) && p.center[1]-p.size[1]/2>lobbyCutoff)continue;
+          }
         }
         const mask=contactIndex===undefined?undefined:p.contactMasks?.[contactIndex];
         if(mask===0)continue;
@@ -244,8 +205,10 @@ export async function townRenderer<T extends TownBatch>(region:Region,
     };
     const insideGlassFinishes=new Set(["street-glazing","glass","villa-glazing","filtered-curtain","landmark","door-glazing"]);
     const insideShell=shell.filter(p=>!insideGlassFinishes.has(p.finish??""));
+    // Keep entrance canopies/awnings present in skyline too so storefront canopies never pop in abruptly on LOD change.
+    const skylineCanopies=m.far.filter(p=>p.id.startsWith("entrance-canopy-") && !m.skyline.some(s=>s.id===p.id));
     return {near:pack(m.near.filter(p=>!p.indoor),nearShell,0,false,true),inside:pack(m.near,insideShell,1),
-      far:pack(m.far,middle,undefined,true),skyline:pack(skylineRoofParts(m.skyline),sky,undefined,true)};
+      far:pack(m.far,middle,undefined,true),skyline:pack(skylineRoofParts([...m.skyline,...skylineCanopies]),sky,undefined,true)};
   });
   const finishes=sites.map(site=>{
     const finish=townFinish(models[site.model],site);
@@ -298,8 +261,8 @@ export async function townRenderer<T extends TownBatch>(region:Region,
     return {low,top,midY,halfX,halfZ,radius,sphere:Math.hypot((top-low)/2,radius)};
   });
   const cellSize=160;
-  const nearFadeStart=lod?.nearFadeStart??38,nearFadeEnd=lod?.nearFadeEnd??52;
-  const middleFadeStart=lod?.middleFadeStart??115,middleFadeEnd=lod?.middleFadeEnd??140;
+  const nearFadeStart=lod?.nearFadeStart??78,nearFadeEnd=lod?.nearFadeEnd??110;
+  const middleFadeStart=lod?.middleFadeStart??185,middleFadeEnd=lod?.middleFadeEnd??240;
   const shadowReachMax=lod?.shadowFar??460,shadowReachMaxSq=shadowReachMax*shadowReachMax;
   const nearExit=nearFadeEnd+4,middleExit=middleFadeEnd+6;
   function neighbourhood(radius:number){

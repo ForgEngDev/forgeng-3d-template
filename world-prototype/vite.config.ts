@@ -115,7 +115,7 @@ export default defineConfig({
       name:"published-island-plan",
       apply:"build",
       writeBundle({dir}){
-        execFileSync(process.execPath,[path.join(import.meta.dirname,"tools/bake-island-plan.mjs"),path.resolve(dir!)],{stdio:"inherit"});
+        execFileSync(process.execPath,["--max-old-space-size=8192",path.join(import.meta.dirname,"tools/bake-island-plan.mjs"),path.resolve(dir!)],{stdio:"inherit"});
       },
     },
     {

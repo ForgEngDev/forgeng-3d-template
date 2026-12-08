@@ -2194,6 +2194,29 @@ export class WorldRenderer {
     if(streetLife){
       this.streetLifeColliders=streetLife.colliders;
       const benchesForHumans=streetLife.benches;
+      // Feed all street furniture, benches, lamps, bus shelters, signals & trees to pedestrian 2D avoidance!
+      if(this.capeTraffic){
+        const pedObstacles:{x:number;z:number;r:number}[]=[];
+        for(const c of streetLife.colliders){
+          pedObstacles.push({x:c.center[0],z:c.center[2],r:Math.max(0.45,Math.hypot(c.size[0],c.size[2])*0.46)});
+        }
+        for(const b of streetLife.benches){
+          pedObstacles.push({x:b.position[0],z:b.position[2],r:1.05});
+        }
+        for(const l of lamps){
+          if(!l.spillOnly)pedObstacles.push({x:l.base[0],z:l.base[2],r:0.35});
+        }
+        for(const stop of region?.streetFixtures?.stops??[]){
+          pedObstacles.push({x:stop.origin[0],z:stop.origin[2],r:1.65});
+        }
+        for(const sig of region?.streetFixtures?.signals??[]){
+          pedObstacles.push({x:sig.origin[0],z:sig.origin[2],r:0.38});
+        }
+        for(const [tx,tz] of region?.trees??[]){
+          pedObstacles.push({x:tx,z:tz,r:0.55});
+        }
+        this.capeTraffic.setPedestrianObstacles(pedObstacles);
+      }
       // Start Humans API v3.0 immediately in parallel (non-blocking, same pattern as wildlife)
       void createHumansV3Renderer(scene,benchesForHumans,this.quality.tier,()=>current()&&!this.disposed)
         .then(ctrl=>{

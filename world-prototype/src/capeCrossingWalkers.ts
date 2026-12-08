@@ -15,6 +15,10 @@ export interface CapeWalker {
   variant:number;
   walkMetres?:number;
   moving?:boolean;
+  /** Actual ground movement speed (m/s) including lateral avoidance steering. */
+  actualSpeed?:number;
+  /** True when this pedestrian is a jogger moving at running speed (~2.5-3.0 m/s). */
+  runner?:boolean;
 }
 
 const sidewalkRun=4.5,curbSetback=.8;

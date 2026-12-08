@@ -894,5 +894,10 @@ export function capeTrafficService(region:Region,roadSurface:(x:number,z:number)
   const junctionOccupied=(junction:string)=>Boolean(reserved.get(junction)?.size)||cars.some(car=>
     !car.turning&&car.lane.from===junction&&car.d+capeStopBeforeCrossing<lengthOf(car.kind)/2+zebraHalfDepth);
   return {cars,routes,tick,matrix,wheelMotion,turnSignal,junctionOccupied,vehiclesOnLane,signals,
-    get pedestrians(){return pedestrians;},disablePedestrians(){pedestrians=undefined;}};
+    get pedestrians(){return pedestrians;},
+    setPedestrianObstacles(obstacles:readonly {x:number;z:number;r:number}[]){
+      const p=pedestrians as {setObstacles?:(o:readonly {x:number;z:number;r:number}[])=>void}|undefined;
+      p?.setObstacles?.(obstacles);
+    },
+    disablePedestrians(){pedestrians=undefined;}};
 }

@@ -98,6 +98,7 @@ export function compileTownModel(model:SiteModel,facade:string,{includeFoundatio
     const walls=model.walls.filter(w=>w.exterior);
     const exterior=new Set(walls.map(w=>w.id));
     const partitions=new Set(model.walls.filter(w=>!w.exterior).map(w=>w.id));
+    const indoorOpenings=new Set(model.openings.filter(o=>partitions.has(o.wallId)).map(o=>o.id));
     const roofId=exteriorMaterials(model.seed).roof;
     const near:TownPart[]=[], far:TownPart[]=[];
     const both=(p:TownPart)=>{near.push(p);far.push(p);};
@@ -113,7 +114,9 @@ export function compileTownModel(model:SiteModel,facade:string,{includeFoundatio
       const skin=textureRole(part,exterior)==="facade";
       const roof=part.kind==="roofing" && part.group==="roof" && !part.roofFinish && !part.shape;
       const p:TownPart={...part};
-      if((p.kind==="wall"||p.kind==="frame")&&p.wallId&&partitions.has(p.wallId))p.indoor=true;
+      if(((p.kind==="wall"||p.kind==="frame")&&p.wallId&&partitions.has(p.wallId)) ||
+        (p.openingId&&indoorOpenings.has(p.openingId)) ||
+        /^L-?\d+:lift\d+:/.test(p.id))p.indoor=true;
       if(roof && domesticRoof){p.finish="roof:"+roofId;p.tint="#ffffff";}
       if(skin){
         p.finish=facade;
@@ -203,7 +206,7 @@ export function compileTownModel(model:SiteModel,facade:string,{includeFoundatio
       (p.kind==="roofing" || p.kind==="wall" || p.kind==="column");
     if(family==="supertall")skyline.push(...far.filter(p=>p.face || roofSilhouette(p)));
     else {
-      skyline.push(...coarse,...far.filter(p=>(roofSilhouette(p) && !(flatDeck && p.kind==="roofing" && p.id.startsWith("deck"))) || p.id.startsWith("weather-roof:") || p.id==="roof-services" || p.id.includes(":balcony")&&p.kind==="floor"));
+      skyline.push(...coarse,...far.filter(p=>(roofSilhouette(p) && !(flatDeck && p.kind==="roofing" && p.id.startsWith("deck"))) || p.id.startsWith("weather-roof:") || p.id.startsWith("entrance-canopy-") || p.id==="roof-services" || p.id.includes(":balcony")&&p.kind==="floor"));
       if(!elevations.length)skyline.push(...near.filter(p=>p.kind==="wall" && p.wallId && exterior.has(p.wallId)));
     }
     if(family==="tower"&&floors>=30){

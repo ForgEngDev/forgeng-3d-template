@@ -294,8 +294,14 @@ const FEMALE_PRESETS: readonly OutfitPreset[] = [
   {archetype: "police", top: "police_shirt_short", topTex: "arch-police_shirt", bot: "police_pants_belt", botTex: "arch-police_pants", packs: ["police"], arms: true, neutralTop: false, topCol: "orig", botCol: "orig", shoe: "combat-black", hg: "police_cap:orig", eye: "none", hair: "ponytail"},
 ];
 
-const URBAN_IDLES = ["idle", "idle_phone_text", "idle_arms_crossed", "idle_hands_hips", "look_wait", "phone_talk"] as const;
+const URBAN_IDLES = ["idle", "idle", "idle", "idle_phone_text", "idle_arms_crossed", "idle_hands_hips", "phone_talk"] as const;
 const SOCIAL_CLIPS = ["talk_gesture", "listen_nod", "laugh_chat", "wave_greet"] as const;
+const CLIP_NATIVE_SPEED: Record<string, number> = {
+  walk: 1.183,        // Kimodo Walk: 1.42 m / 1.200 s
+  walk_female: 1.071, // Kimodo Walk Female: 1.32 m / 1.233 s
+  walk_phone: 0.985,  // Walk Phone: 1.15 m / 1.167 s
+  jog: 3.15,          // Kimodo Jog: 2.25 m / 0.667 s (tuned for crisp foot-lock)
+};
 const BODY_TYPES: readonly BodyType[] = ["average", "average", "average", "slim", "slim", "muscular", "heavy"];
 const AGE_GROUPS: readonly AgeGroup[] = ["young", "young", "middle", "middle", "old"];
 const SKIN_TONES: readonly (keyof typeof MPFB_SKIN_GRADE)[] = ["light", "warm", "warm", "tan", "brown", "deep"];
@@ -310,7 +316,7 @@ function hashU32(seed: number, salt: number): number {
   return x >>> 0;
 }
 
-function pickStyle(seed: number, forcedArchetype?: OutfitPreset["archetype"]): CharacterStyle {
+function pickStyle(seed: number, forcedArchetype?: OutfitPreset["archetype"], allowRunner = false): CharacterStyle {
   const isFemale = (hashU32(seed, 1) % 100) < 48;
   const kind: HumanKind = isFemale ? "adult-female" : "adult-male";
   const all = isFemale ? FEMALE_PRESETS : MALE_PRESETS;
@@ -322,12 +328,12 @@ function pickStyle(seed: number, forcedArchetype?: OutfitPreset["archetype"]): C
     // Weighted city crowd distribution: mostly casual/business/street/sport, occasional worker/police/rare soldier
     const roll = hashU32(seed, 2) % 100;
     const targetArch: OutfitPreset["archetype"] =
-      roll < 40 ? "casual" :
-      roll < 64 ? "business" :
-      roll < 78 ? "street" :
-      roll < 86 ? "sport" :
-      roll < 91 ? "runner" :
-      roll < 95 ? "worker" :
+      roll < 42 ? "casual" :
+      roll < 66 ? "business" :
+      roll < 80 ? "street" :
+      roll < 89 ? "sport" :
+      roll < 92 && allowRunner ? "runner" :
+      roll < 96 ? "worker" :
       roll < 99 ? "police" :
       (isFemale ? "police" : "soldier");
     const matching = all.filter(p => p.archetype === targetArch);
@@ -352,12 +358,11 @@ function pickStyle(seed: number, forcedArchetype?: OutfitPreset["archetype"]): C
   const hair = preset.hair;
   const facial = isFemale ? "none" : (preset.facial ?? "none");
   const idleClip = URBAN_IDLES[hashU32(seed, 10) % URBAN_IDLES.length];
-  const isRunner = preset.archetype === "runner";
+  const isRunner = forcedArchetype === "runner" || (allowRunner && preset.archetype === "runner");
+  // Strictly use fluid Kimodo locomotion clips (walk / walk_female / jog) + occasional walk_phone!
   const walkRoll = hashU32(seed, 11) % 10;
   const walkClip = isRunner ? "jog" :
-    walkRoll < 5 ? (isFemale ? "walk_female" : "walk") :
-    walkRoll < 7 ? "steady_walk" :
-    walkRoll < 9 ? "brisk_walk" : "walk_phone";
+    walkRoll < 8 ? (isFemale ? "walk_female" : "walk") : "walk_phone";
   return {
     kind,
     preset,
@@ -854,15 +859,20 @@ interface ManagedNpc {
   lastClip: string;
   idleTimer: number;
   lastSeen: number;
+  accDt: number;
+  bones?: Float32Array;
 }
 
 interface BenchNpc {
   bench: BenchSpot;
+  seatPos: V3;
   ctrl: AnimController;
   style: CharacterStyle;
-  stage: "sit_idle" | "sit_phone" | "stand_up" | "look_wait" | "sit_down";
+  stage: "sit_idle" | "sit_phone" | "stand_up" | "idle" | "sit_down";
   timer: number;
   standBlend: number;
+  accDt: number;
+  bones?: Float32Array;
 }
 
 interface SocialPair {
@@ -876,6 +886,9 @@ interface SocialPair {
   bStyle: CharacterStyle;
   timer: number;
   speaker: 0 | 1;
+  accDt: number;
+  aBones?: Float32Array;
+  bBones?: Float32Array;
 }
 
 interface DriverActor {
@@ -935,7 +948,7 @@ export async function createHumansV3Renderer(
 
   const engine = scene.getEngine() as ForgeEngineExt;
   const device = engine.getDevice();
-  const maxChars = qualityTier === "low" ? 28 : qualityTier === "medium" ? 48 : 72;
+  const maxChars = qualityTier === "low" ? 44 : qualityTier === "medium" ? 84 : 136;
   const maxDraws = maxChars * 10;
 
   const allocatedBuffers: GPUBuffer[] = [];
@@ -1306,33 +1319,42 @@ export async function createHumansV3Renderer(
     }
   })();
 
-  // Populate ~24 boulevard benches with seated NPCs + ~12 conversational social pairs near benches
+  // Populate up to 48 boulevard benches (some with 2 seated companions!) + 32 conversational social pairs
   const benchNpcs: BenchNpc[] = [];
   const socialPairs: SocialPair[] = [];
   if (benches.length) {
-    const stride = Math.max(1, Math.floor(benches.length / 26));
-    for (let i = 0; i < benches.length && benchNpcs.length < 24; i += stride) {
+    const stride = Math.max(1, Math.floor(benches.length / 44));
+    for (let i = 0; i < benches.length && benchNpcs.length < 56; i += stride) {
       const bench = benches[i];
       const seed = 7001 + i * 37;
-      const style = pickStyle(seed);
-      const startStage: BenchNpc["stage"] = i % 3 === 0 ? "sit_phone" : "sit_idle";
-      const ctrl = api.createHumanAnimController(animLib, style.kind, startStage);
-      benchNpcs.push({
-        bench,
-        ctrl,
-        style,
-        stage: startStage,
-        timer: 6 + (hashU32(seed, 21) % 14),
-        standBlend: 0,
-      });
-      // Every other bench, also place a lively 2-person conversational pair ~3.2 m aside along the promenade
-      if (i % (stride * 2) === 0 && socialPairs.length < 12) {
+      const c = Math.cos(bench.yaw), s = Math.sin(bench.yaw);
+      const isDouble = (hashU32(seed, 29) % 100) < 38 && benchNpcs.length + 2 <= 56;
+      const lateralSeats = isDouble ? [-0.46, 0.46] : [0];
+      for (let seatIdx = 0; seatIdx < lateralSeats.length; seatIdx++) {
+        const lat = lateralSeats[seatIdx];
+        const sSeed = seed + seatIdx * 131;
+        const style = pickStyle(sSeed);
+        const startStage: BenchNpc["stage"] = (i + seatIdx) % 3 === 0 ? "sit_phone" : "sit_idle";
+        const ctrl = api.createHumanAnimController(animLib, style.kind, startStage);
+        const seatPos: V3 = [bench.position[0] + c * lat, bench.position[1], bench.position[2] - s * lat];
+        benchNpcs.push({
+          bench,
+          seatPos,
+          ctrl,
+          style,
+          stage: startStage,
+          timer: 7 + (hashU32(sSeed, 21) % 14),
+          standBlend: 0,
+          accDt: 0,
+        });
+      }
+      // Place lively 2-person conversational pairs ~2.9 m aside along the promenade
+      if (socialPairs.length < 32) {
         const sSeed = 9001 + i * 53;
-        const c = Math.cos(bench.yaw), s = Math.sin(bench.yaw);
-        // Offset along the bench's lateral axis (+X_h) and slightly forward (+Z_h)
-        const baseX = bench.position[0] + c * 2.9 + s * 0.9;
+        const sideSign = i % 2 === 0 ? 1 : -1;
+        const baseX = bench.position[0] + c * (2.8 * sideSign) + s * 0.85;
         const baseY = bench.position[1];
-        const baseZ = bench.position[2] - s * 2.9 + c * 0.9;
+        const baseZ = bench.position[2] - s * (2.8 * sideSign) + c * 0.85;
         const sep = 0.68;
         const aPos: V3 = [baseX - c * sep, baseY, baseZ + s * sep];
         const bPos: V3 = [baseX + c * sep, baseY, baseZ - s * sep];
@@ -1347,6 +1369,7 @@ export async function createHumansV3Renderer(
           aCtrl, bCtrl, aStyle, bStyle,
           timer: 4 + (hashU32(sSeed, 19) % 7),
           speaker: 0,
+          accDt: 0,
         });
       }
     }
@@ -1416,6 +1439,8 @@ export async function createHumansV3Renderer(
       rightHandIK?: {target: readonly [number, number, number]; weight?: number; grip?: string; role?: string} | null;
       playbackRate?: number;
       skipLowerLegs?: boolean;
+      cachedBones?: Float32Array;
+      farLod?: boolean;
     },
   ) => {
     if (activeCharCount >= maxChars) return;
@@ -1425,19 +1450,23 @@ export async function createHumansV3Renderer(
     const bodyPreset = api.HUMAN_BODY_PRESETS[style.bodyType] ?? api.HUMAN_BODY_PRESETS.average;
     const agePreset = api.HUMAN_AGE_PRESETS[style.ageGroup] ?? api.HUMAN_AGE_PRESETS.young;
     const boneSlice = boneMatsCpu.subarray(slot * 64 * 16, (slot + 1) * 64 * 16);
-    ctrl.update(dt, boneSlice, {
-      inPlace: true,
-      postureStoop: agePreset.postureStoop,
-      heightScale: agePreset.heightScale,
-      heavyWeight: bodyPreset.morph[0],
-      muscularWeight: bodyPreset.morph[2],
-      charPos,
-      charYaw,
-      steeringIK: opts?.steeringIK,
-      leftHandIK: opts?.leftHandIK,
-      rightHandIK: opts?.rightHandIK,
-      playbackRate: opts?.playbackRate,
-    });
+    if (opts?.cachedBones) {
+      boneSlice.set(opts.cachedBones);
+    } else {
+      ctrl.update(dt, boneSlice, {
+        inPlace: true,
+        postureStoop: agePreset.postureStoop,
+        heightScale: agePreset.heightScale,
+        heavyWeight: bodyPreset.morph[0],
+        muscularWeight: bodyPreset.morph[2],
+        charPos,
+        charYaw,
+        steeringIK: opts?.steeringIK,
+        leftHandIK: opts?.leftHandIK,
+        rightHandIK: opts?.rightHandIK,
+        playbackRate: opts?.playbackRate,
+      });
+    }
 
     const isFemale = style.kind === "adult-female" ? 1 : 0;
     const hairTint = HAIR_COLORS[style.hairColor] ?? HAIR_COLORS.brown;
@@ -1537,12 +1566,12 @@ export async function createHumansV3Renderer(
         emitDraw(slot, hairPart, bg, hairTint, isFemale, 5, 1, 0, true);
       }
     }
-    if (isFemale < 0.5 && style.facial === "beard" && entry.grooming.beard) {
+    if (!opts?.farLod && isFemale < 0.5 && style.facial === "beard" && entry.grooming.beard) {
       const hv = hairTexFor(style.kind, "beard");
       const bg = getBindGroup("hair:beard", hv, flatNormView, blackView);
       emitDraw(slot, entry.grooming.beard, bg, hairTint, isFemale, 5, 2, 0, true);
     }
-    if (isFemale < 0.5 && style.facial === "moustache" && entry.grooming.moustache) {
+    if (!opts?.farLod && isFemale < 0.5 && style.facial === "moustache" && entry.grooming.moustache) {
       const hv = hairTexFor(style.kind, "moustache");
       const bg = getBindGroup("hair:moustache", hv, flatNormView, blackView);
       emitDraw(slot, entry.grooming.moustache, bg, hairTint, isFemale, 5, 2, 0, true);
@@ -1554,12 +1583,13 @@ export async function createHumansV3Renderer(
       const bg = getBindGroup(`gar:hg-${hgKey}`, hp.diff, hp.norm, blackView);
       emitDraw(slot, hgPart, bg, hgTint, isFemale, 8, hgSub, 0, false);
     }
-    if (p.eye !== "none" && entry.parts[p.eye]) {
+    if (!opts?.farLod && p.eye !== "none" && entry.parts[p.eye]) {
       const eyeSub = p.eye === "sunglasses" ? 3 : 4;
       const ep = wardrobeTexFor(`hg-${p.eye}`);
       const bg = getBindGroup(`gar:hg-${p.eye}`, ep.diff, ep.norm, blackView);
       emitDraw(slot, entry.parts[p.eye], bg, [1, 1, 1, 0], isFemale, 8, eyeSub, 0, p.eye === "glasses");
     }
+    return slot;
   };
 
   // Register custom WebGPU draw pass on ForgeNG Scene (exact same hook as islandWater.ts!)
@@ -1697,25 +1727,26 @@ export async function createHumansV3Renderer(
       }
       walkerCands.sort((a, b) => a.d2 - b.d2);
 
-      // Reserve slots for nearby drivers + benches + social pairs so the city always has all life layers
-      const driverBudget = Math.min(18, Math.floor(maxChars * 0.25));
-      const benchBudget = Math.min(10, Math.floor(maxChars * 0.16));
-      const socialBudget = Math.min(10, Math.floor(maxChars * 0.16));
-      const walkerLimit = Math.max(12, maxChars - driverBudget - benchBudget - socialBudget);
+      // Reserve slots for nearby drivers + benches + social pairs while giving walkers a big bustling share
+      const driverBudget = Math.min(20, Math.floor(maxChars * 0.16));
+      const benchBudget = Math.min(18, Math.floor(maxChars * 0.14));
+      const socialBudget = Math.min(20, Math.floor(maxChars * 0.16));
+      const walkerLimit = Math.max(20, maxChars - driverBudget - benchBudget - socialBudget);
 
       for (let i = 0; i < walkerCands.length && activeCharCount < walkerLimit; i++) {
         const {w, floor, d2} = walkerCands[i];
         let actor = walkerActors.get(w);
         if (!actor) {
-          const style = pickStyle(1009 + w.variant * 97 + i * 13);
+          const style = pickStyle(1009 + w.variant * 97 + i * 13, w.runner ? "runner" : undefined, !!w.runner);
           const moving = w.moving ?? w.stage !== "waiting";
           const startClip = moving ? style.walkClip : style.idleClip;
           const ctrl = api.createHumanAnimController(animLib, style.kind, startClip);
-          actor = {ctrl, style, lastMoving: moving, lastClip: startClip, idleTimer: 5 + (w.variant % 6), lastSeen: nowSec};
+          actor = {ctrl, style, lastMoving: moving, lastClip: startClip, idleTimer: 5 + (w.variant % 6), lastSeen: nowSec, accDt: 0};
           walkerActors.set(w, actor);
         }
         actor.lastSeen = nowSec;
-        const moving = w.moving ?? w.stage !== "waiting";
+        const actualSpeed = w.actualSpeed ?? (w.moving === false || w.stage === "waiting" ? 0 : actor.style.isRunner ? 2.8 : 1.2);
+        const moving = (w.moving ?? w.stage !== "waiting") && actualSpeed > 0.18;
         if (moving !== actor.lastMoving) {
           actor.lastMoving = moving;
           const nextClip = moving ? actor.style.walkClip : actor.style.idleClip;
@@ -1732,6 +1763,12 @@ export async function createHumansV3Renderer(
             }
           }
         }
+        // Foot-locked playbackRate synced to actual 2D ground movement speed (zero foot sliding!)
+        const nativeSpeed = CLIP_NATIVE_SPEED[actor.lastClip];
+        const playbackRate = moving && nativeSpeed
+          ? Math.max(0.58, Math.min(1.42, actualSpeed / nativeSpeed))
+          : 1.0;
+
         // Procedural Look-At toward the player when within 16 m (naturally fades when player passes behind!)
         if (d2 < 16 * 16) {
           actor.ctrl.setLookTarget(eyeTuple, {weight: 0.9, bodyFollow: 0.58});
@@ -1740,14 +1777,28 @@ export async function createHumansV3Renderer(
         }
         const [x, , z] = w.position;
         makeCharTransformInto(charMatScratch, 0, x, floor, z, w.heading);
-        pushCharacter(actor.style, actor.ctrl, dt, [x, floor, z], w.heading, charMatScratch, moving ? (actor.style.isRunner ? 1.0 : 0.6) : 0);
+        // Distance-adaptive staggered skeleton evaluation (every frame <38m, every 2nd 38-78m, every 3rd >78m)
+        const cadence = d2 < 38 * 38 ? 1 : d2 < 78 * 78 ? 2 : 3;
+        actor.accDt += dt;
+        const doEval = cadence === 1 || !actor.bones || ((updateCallCount + i) % cadence === 0);
+        const evalDt = doEval ? Math.min(0.1, actor.accDt) : 0;
+        if (doEval) actor.accDt = 0;
+        const slot = pushCharacter(actor.style, actor.ctrl, evalDt, [x, floor, z], w.heading, charMatScratch, moving ? (actor.style.isRunner ? 1.0 : 0.6) : 0, {
+          playbackRate,
+          cachedBones: doEval ? undefined : actor.bones,
+          farLod: d2 > 68 * 68,
+        });
+        if (doEval && cadence > 1 && slot !== undefined) {
+          actor.bones ??= new Float32Array(64 * 16);
+          actor.bones.set(boneMatsCpu.subarray(slot * 1024, (slot + 1) * 1024));
+        }
       }
 
-      // 2) Bench-Sitting NPCs (0.45 m seat height: sit_down -> sit_idle <-> sit_phone -> stand_up -> look_wait)
+      // 2) Bench-Sitting NPCs (0.45 m seat height: sit_down -> sit_idle <-> sit_phone -> stand_up -> idle)
       let benchUsed = 0;
       for (let i = 0; i < benchNpcs.length && benchUsed < benchBudget && activeCharCount < maxChars; i++) {
         const bn = benchNpcs[i];
-        const [bx, by, bz] = bn.bench.position;
+        const [bx, by, bz] = bn.seatPos;
         const d2 = (bx - eye[0]) ** 2 + (by - eye[1]) ** 2 + (bz - eye[2]) ** 2;
         if (d2 > maxBenchDistSq || outside(bx, by + 0.85, bz, 1.6)) continue;
         if (d2 > 32 * 32 && occ && occ(bx, by + 1.8, bz, 1.3)) continue;
@@ -1755,15 +1806,15 @@ export async function createHumansV3Renderer(
         bn.timer -= dt;
         if (bn.timer <= 0) {
           if (bn.stage === "sit_idle") {
-            bn.stage = hashU32(i, Math.floor(nowSec)) % 3 === 0 ? "stand_up" : "sit_phone";
-            bn.timer = bn.stage === "stand_up" ? 2.2 : 8 + (i % 6);
+            bn.stage = hashU32(i, Math.floor(nowSec)) % 4 === 0 ? "stand_up" : "sit_phone";
+            bn.timer = bn.stage === "stand_up" ? 2.2 : 9 + (i % 7);
           } else if (bn.stage === "sit_phone") {
             bn.stage = "sit_idle";
-            bn.timer = 9 + (i % 7);
+            bn.timer = 10 + (i % 7);
           } else if (bn.stage === "stand_up") {
-            bn.stage = "look_wait";
+            bn.stage = "idle";
             bn.timer = 4.5;
-          } else if (bn.stage === "look_wait") {
+          } else if (bn.stage === "idle") {
             bn.stage = "sit_down";
             bn.timer = 2.4;
           } else {
@@ -1772,9 +1823,9 @@ export async function createHumansV3Renderer(
           }
           bn.ctrl.transitionTo(bn.stage);
         }
-        const targetStand = bn.stage === "look_wait" || bn.stage === "stand_up" ? 1 : 0;
+        const targetStand = bn.stage === "idle" || bn.stage === "stand_up" ? 1 : 0;
         bn.standBlend += (targetStand - bn.standBlend) * Math.min(1, dt * 2.2);
-        const fwd = bn.standBlend * 0.40;
+        const fwd = bn.standBlend * 0.42;
         const sx = bx + Math.sin(bn.bench.yaw) * fwd;
         const sz = bz + Math.cos(bn.bench.yaw) * fwd;
         if (d2 < 18 * 18) {
@@ -1783,7 +1834,19 @@ export async function createHumansV3Renderer(
           bn.ctrl.clearLookTarget();
         }
         makeCharTransformInto(charMatScratch, 0, sx, by, sz, bn.bench.yaw);
-        pushCharacter(bn.style, bn.ctrl, dt, [sx, by, sz], bn.bench.yaw, charMatScratch, 0);
+        const cadence = d2 < 35 * 35 ? 1 : 2;
+        bn.accDt += dt;
+        const doEval = cadence === 1 || !bn.bones || ((updateCallCount + i) % cadence === 0);
+        const evalDt = doEval ? Math.min(0.1, bn.accDt) : 0;
+        if (doEval) bn.accDt = 0;
+        const slot = pushCharacter(bn.style, bn.ctrl, evalDt, [sx, by, sz], bn.bench.yaw, charMatScratch, 0, {
+          cachedBones: doEval ? undefined : bn.bones,
+          farLod: d2 > 68 * 68,
+        });
+        if (doEval && cadence > 1 && slot !== undefined) {
+          bn.bones ??= new Float32Array(64 * 16);
+          bn.bones.set(boneMatsCpu.subarray(slot * 1024, (slot + 1) * 1024));
+        }
       }
 
       // 3) Social Conversational Pairs along Boulevard Promenades
@@ -1814,10 +1877,31 @@ export async function createHumansV3Renderer(
         const bEye: readonly [number, number, number] = [sp.bPos[0], sp.bPos[1] + 1.55, sp.bPos[2]];
         sp.aCtrl.setLookTarget(d2 < 8 * 8 ? eyeTuple : bEye, {weight: 0.9, bodyFollow: 0.45});
         sp.bCtrl.setLookTarget(d2 < 8 * 8 ? eyeTuple : aEye, {weight: 0.9, bodyFollow: 0.45});
+        const cadence = d2 < 35 * 35 ? 1 : 2;
+        sp.accDt += dt;
+        const doEval = cadence === 1 || !sp.aBones || !sp.bBones || ((updateCallCount + i) % cadence === 0);
+        const evalDt = doEval ? Math.min(0.1, sp.accDt) : 0;
+        if (doEval) sp.accDt = 0;
         makeCharTransformInto(charMatScratch, 0, sp.aPos[0], sp.aPos[1], sp.aPos[2], sp.aYaw);
-        pushCharacter(sp.aStyle, sp.aCtrl, dt, sp.aPos, sp.aYaw, charMatScratch, 0);
+        const slotA = pushCharacter(sp.aStyle, sp.aCtrl, evalDt, sp.aPos, sp.aYaw, charMatScratch, 0, {
+          cachedBones: doEval ? undefined : sp.aBones,
+          farLod: d2 > 68 * 68,
+        });
         makeCharTransformInto(charMatScratch, 0, sp.bPos[0], sp.bPos[1], sp.bPos[2], sp.bYaw);
-        pushCharacter(sp.bStyle, sp.bCtrl, dt, sp.bPos, sp.bYaw, charMatScratch, 0);
+        const slotB = pushCharacter(sp.bStyle, sp.bCtrl, evalDt, sp.bPos, sp.bYaw, charMatScratch, 0, {
+          cachedBones: doEval ? undefined : sp.bBones,
+          farLod: d2 > 68 * 68,
+        });
+        if (doEval && cadence > 1) {
+          if (slotA !== undefined) {
+            sp.aBones ??= new Float32Array(64 * 16);
+            sp.aBones.set(boneMatsCpu.subarray(slotA * 1024, (slotA + 1) * 1024));
+          }
+          if (slotB !== undefined) {
+            sp.bBones ??= new Float32Array(64 * 16);
+            sp.bBones.set(boneMatsCpu.subarray(slotB * 1024, (slotB + 1) * 1024));
+          }
+        }
       }
 
       // 4) Vehicle Drivers & Passengers via 1:1 `getVozilaVehicleRig` + live `steeringIK`
